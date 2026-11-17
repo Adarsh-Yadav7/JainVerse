@@ -1,0 +1,66 @@
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import type { ExpoConfig } from "expo/config";
+
+function loadRootEnv(): void {
+  const envPath = resolve(__dirname, "../../.env");
+  if (!existsSync(envPath)) return;
+  for (const line of readFileSync(envPath, "utf8").split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const eq = trimmed.indexOf("=");
+    if (eq === -1) continue;
+    const key = trimmed.slice(0, eq).trim();
+    const value = trimmed.slice(eq + 1).trim();
+    if (process.env[key] === undefined) process.env[key] = value;
+  }
+}
+
+loadRootEnv();
+
+const config: ExpoConfig = {
+  name: "Jain Yatra",
+  slug: "jain-yatra",
+  version: "0.1.0",
+  orientation: "portrait",
+  scheme: "jainyatra",
+  icon: "./assets/icon.png",
+  userInterfaceStyle: "light",
+  backgroundColor: "#FFFFFF",
+  splash: {
+    image: "./assets/brand-mark.png",
+    resizeMode: "contain",
+    backgroundColor: "#FFFEFB",
+  },
+  extra: {
+    supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL ?? "",
+    supabaseAnonKey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? "",
+  },
+  ios: {
+    bundleIdentifier: "com.jainyatra.app",
+    supportsTablet: true,
+    icon: "./assets/icon.png",
+  },
+  android: {
+    package: "com.jainyatra.app",
+    adaptiveIcon: {
+      foregroundImage: "./assets/adaptive-icon.png",
+      backgroundColor: "#4E15A0",
+    },
+  },
+  plugins: [
+    "expo-router",
+    "expo-notifications",
+    [
+      "expo-splash-screen",
+      {
+        backgroundColor: "#FFFEFB",
+        image: "./assets/brand-mark.png",
+        imageWidth: 180,
+      },
+    ],
+  ],
+  experiments: { typedRoutes: false },
+};
+
+export default config;

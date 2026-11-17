@@ -1,0 +1,106 @@
+import { router, useLocalSearchParams } from "expo-router";
+import { useEffect, useState } from "react";
+import { Text } from "react-native";
+import { Image } from "expo-image";
+import { APPROVAL_COPY } from "@jain-yatra/shared";
+import { Button, Card, ErrorText, Muted, Screen, Title } from "@/src/components/ui";
+import { mediaUrl } from "@/src/lib/env";
+import { supabase } from "@/src/lib/supabase";
+import { rpc } from "@/src/services/api";
+import { useSession } from "@/src/features/auth/SessionProvider";
+import { colors } from "@/src/theme";
+
+type Yatra = Record<string, string | number | null> & { id: string; name: string };
+type Review = { id: string; rating: number; body: string | null };
+
+export default function YatraDetailScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { profile } = useSession();
+  const [yatra, setYatra] = useState<Yatra | null>(null);
+  const [images, setImages] = useState<string[]>([]);
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [interestId, setInterestId] = useState<string | null>(null);
+  const [interestStatus, setInterestStatus] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    void (async () => {
+      const { data } = await supabase.from("yatra_cards").select("*").eq("id", id).maybeSingle();
+      setYatra((data as Yatra | null) ?? null);
+      const { data: gallery } = await supabase.from("yatra_images").select("storage_path").eq("yatra_id", id).order("sort_order");
+      setImages((gallery ?? []).map((row) => row.storage_path as string));
+      const { data: reviewRows } = await supabase.from("reviews").select("id, rating, body").eq("yatra_id", id).order("created_at", { ascending: false });
+      setReviews((reviewRows ?? []) as Review[]);
+      if (profile) {
+        const { data: mine } = await supabase.from("interest_requests").select("id, status").eq("yatra_id", id).eq("user_id", profile.userId).in("status", ["submitted", "approved", "waitlisted", "confirmed"]).maybeSingle();
+        setInterestId((mine?.id as string | undefined) ?? null);
+        setInterestStatus((mine?.status as string | undefined) ?? null);
+      }
+    })();
+  }, [id, profile]);
+
+  async function interested() {
+    setBusy(true);
+    setError(null);
+    try {
+      const created = await rpc<string>("submit_interest", { p_yatra_id: id });
+      setInterestId(created);
+      setInterestStatus("submitted");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not send your request.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!yatra) return <Screen><Title>Yatra</Title><Muted>Loading…</Muted></Screen>;
+  const cover = mediaUrl(yatra.cover_path as string | null);
+
+  return (
+    <Screen>
+      {cover ? <Image source={{ uri: cover }} style={{ height: 200, borderRadius: 16 }} /> : null}
+      <Title>{yatra.name}</Title>
+      <Muted>{String(yatra.starting_city_name)} → {String(yatra.destination_name)}</Muted>
+      <Muted>{String(yatra.departure_date)} to {String(yatra.return_date)} · ₹{Number(yatra.package_price).toLocaleString("en-IN")}</Muted>
+      <Muted>{yatra.confirmed_count}/{yatra.total_seats} confirmed · {yatra.seats_remaining} seats left</Muted>
+      {yatra.min_age || yatra.max_age ? <Muted>Age guidance: {yatra.min_age ?? "any"} to {yatra.max_age ?? "any"}. The organiser still decides.</Muted> : null}
+      <Text style={{ color: colors.ink }}>{yatra.description}</Text>
+      <Card>
+        <Text style={{ fontWeight: "700", color: colors.ink }}>Itinerary</Text>
+        <Muted>{String(yatra.itinerary_text || "The organiser has not added a day-wise plan yet.")}</Muted>
+      </Card>
+      <Card>
+        <Text style={{ fontWeight: "700" }}>Travel, stay, and food</Text>
+        <Muted>Transport: {String(yatra.transportation || "—")}</Muted>
+        <Muted>Stay: {String(yatra.accommodation || "—")}</Muted>
+        <Muted>Food: {String(yatra.food || "—")}</Muted>
+        <Muted>Included: {String(yatra.inclusions || "—")}</Muted>
+        <Muted>Not included: {String(yatra.exclusions || "—")}</Muted>
+      </Card>
+      {images.map((path) => {
+        const uri = mediaUrl(path);
+        return uri ? <Image key={path} source={{ uri }} style={{ height: 160, borderRadius: 12 }} /> : null;
+      })}
+      <Card>
+        <Text style={{ fontWeight: "700", color: colors.ink }}>{String(yatra.organiser_name)}</Text>
+        <Muted>{String(yatra.organiser_description || "")} · {Number(yatra.organiser_rating ?? 0).toFixed(1)}★ · {String(yatra.verification_status)}</Muted>
+      </Card>
+      <Card>
+        <Text style={{ fontWeight: "700" }}>Cancellation</Text>
+        <Muted>{String(yatra.terms || "The organiser’s refund policy applies.")}</Muted>
+      </Card>
+      <Title>Reviews</Title>
+      {reviews.length === 0 ? <Muted>Reviews open after the yatra is completed.</Muted> : reviews.map((review) => (
+        <Card key={review.id}><Muted>{review.rating}★ {review.body}</Muted></Card>
+      ))}
+      {interestStatus ? <Muted>Your request is {interestStatus.replace(/_/g, " ")}.</Muted> : null}
+      {interestStatus === "approved" ? <Muted>{APPROVAL_COPY}</Muted> : null}
+      {!interestStatus ? <Button label="I'm interested" busy={busy} onPress={() => void interested()} /> : null}
+      {interestStatus === "approved" && interestId ? <Button label="Pay and confirm seat" onPress={() => router.push({ pathname: "/user/pay/[interestId]", params: { interestId } })} /> : null}
+      {interestStatus === "confirmed" ? <Button label="Open trip chat" tone="ghost" onPress={() => router.push("/user/chats")} /> : null}
+      {yatra.status === "completed" ? <Button label="Write a review" tone="ghost" onPress={() => router.push({ pathname: "/user/review/[yatraId]", params: { yatraId: id } })} /> : null}
+      <ErrorText>{error}</ErrorText>
+    </Screen>
+  );
+}

@@ -1,0 +1,23 @@
+{
+  "name": "jain-yatra",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Jain Yatra — discovery and booking, one Expo app on Supabase",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "mobile": "npm --prefix apps/mobile run start",
+    "mobile:android": "npm --prefix apps/mobile run android",
+    "db:apply": "node scripts/apply-migrations.mjs",
+    "typecheck": "npm --prefix packages/shared run typecheck && npm --prefix apps/mobile run typecheck"
+  },
+  "devDependencies": {
+    "pg": "^8.16.0",
+    "supabase": "^2.107.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
