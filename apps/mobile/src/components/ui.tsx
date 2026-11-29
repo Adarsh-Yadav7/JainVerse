@@ -1,3 +1,4 @@
+import { router, usePathname } from "expo-router";
 import { ReactNode } from "react";
 import {
   ActivityIndicator,
@@ -10,9 +11,37 @@ import {
   type TextInputProps,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { NotificationBellButton } from "@/src/components/NotificationBellButton";
+import { useSession } from "@/src/features/auth/SessionProvider";
 import { colors } from "@/src/theme";
 
-export function Screen({ children, scroll = true }: { children: ReactNode; scroll?: boolean }) {
+export function Screen({
+  children,
+  scroll = true,
+  hideBell = false,
+}: {
+  children: ReactNode;
+  scroll?: boolean;
+  hideBell?: boolean;
+}) {
+  const { profile } = useSession();
+  const pathname = usePathname();
+  const showUtilityBar =
+    profile?.role === "traveller" && !hideBell && !pathname.includes("/notifications");
+
+  const utilityBar = showUtilityBar ? (
+    <View style={styles.topUtilityBar}>
+      {router.canGoBack() ? (
+        <Pressable onPress={() => router.back()} style={styles.backPill} hitSlop={8}>
+          <Text style={styles.backPillText}>← Back</Text>
+        </Pressable>
+      ) : (
+        <View />
+      )}
+      <NotificationBellButton />
+    </View>
+  ) : null;
+
   const body = scroll ? (
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       {children}
@@ -20,7 +49,12 @@ export function Screen({ children, scroll = true }: { children: ReactNode; scrol
   ) : (
     <View style={styles.content}>{children}</View>
   );
-  return <SafeAreaView style={styles.safe}>{body}</SafeAreaView>;
+  return (
+    <SafeAreaView style={styles.safe}>
+      {utilityBar}
+      {body}
+    </SafeAreaView>
+  );
 }
 
 export function Title({ children }: { children: string }) {
@@ -82,6 +116,25 @@ export function Pill({ label }: { label: string }) {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
+  topUtilityBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingTop: 6,
+    paddingBottom: 6,
+  },
+  backPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: colors.purpleSoft,
+  },
+  backPillText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: colors.purpleDark,
+  },
   content: { padding: 16, gap: 12, paddingBottom: 40 },
   title: { fontSize: 28, fontWeight: "700", color: colors.ink },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },

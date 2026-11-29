@@ -1,19 +1,25 @@
-const purple = "#4E15A0";
-const purpleSoft = "#F4EEFB";
+const purple = "#6726A6";
+const purpleDark = "#40136F";
+const purpleSoft = "#F1E8FA";
 
 export const colors = {
   bg: "#FFFFFF",
+  bgSoft: "#FCFAFD",
   card: "#FFFFFF",
-  ink: "#1A1028",
-  muted: "#6B6280",
-  line: "#E7E1F2",
-  saffron: "#C9922A",
+  ink: "#21182B",
+  muted: "#77717E",
+  line: "#EAE5EF",
+  gold: "#D8AD48",
+  saffron: "#D8AD48",
+  success: "#279653",
+  successSoft: "#EAF7EF",
   purple,
+  purpleDark,
   purpleSoft,
-  /** Brand purple. Kept so existing screens pick up the new theme. */
+  /** Brand purple alias kept for backwards compatibility across existing screens. */
   green: purple,
   greenSoft: purpleSoft,
-  danger: "#9B2C2C",
+  danger: "#C53030",
   white: "#FFFFFF",
 };
 

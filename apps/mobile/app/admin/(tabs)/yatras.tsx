@@ -32,7 +32,7 @@ export default function AdminYatras() {
   return (
     <Screen>
       <Title>Yatras</Title>
-      <Muted>The first few yatras from a new organiser wait here for approval. After that they can publish directly.</Muted>
+      <Muted>Active organisers publish directly. Admins can unpublish or cancel listings when moderation is needed.</Muted>
       {rows.map((row) => (
         <Card key={row.id}>
           <Text style={{ fontWeight: "700", color: colors.ink }}>{row.name}</Text>

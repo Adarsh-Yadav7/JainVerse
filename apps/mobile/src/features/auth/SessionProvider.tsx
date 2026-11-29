@@ -1,5 +1,15 @@
 import type { Session } from "@supabase/supabase-js";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from "react";
 import type { AppRole } from "@jain-yatra/shared";
 import { supabase } from "@/src/lib/supabase";
 import { registerPushToken } from "@/src/services/push";
@@ -15,6 +25,8 @@ export type AppProfile = {
   email: string | null;
   photoPath: string | null;
   dateOfBirth: string | null;
+  occupationCategory: string | null;
+  occupationDetail: string | null;
   organiserId: string | null;
   notifyDiscovery: boolean;
   notifyBooking: boolean;
@@ -27,6 +39,9 @@ type SessionValue = {
   loading: boolean;
   refresh: () => Promise<void>;
   signOut: () => Promise<void>;
+  unreadNotificationsCount: number;
+  setUnreadNotificationsCount: Dispatch<SetStateAction<number>>;
+  refreshUnreadNotifications: () => Promise<number>;
 };
 
 const SessionContext = createContext<SessionValue | null>(null);
@@ -41,7 +56,9 @@ async function loadProfile(userId: string): Promise<AppProfile | null> {
 
   const { data: extra } = await supabase
     .from("user_profiles")
-    .select("date_of_birth, home_city_id, email, photo_path, notify_discovery, notify_booking, notify_travel")
+    .select(
+      "date_of_birth, home_city_id, email, photo_path, occupation_category, occupation_detail, notify_discovery, notify_booking, notify_travel",
+    )
     .eq("user_id", userId)
     .maybeSingle();
 
@@ -51,18 +68,36 @@ async function loadProfile(userId: string): Promise<AppProfile | null> {
     organiserId = (data as { id?: string } | null)?.id ?? null;
   }
 
-  const role = profile.role as AppRole;
+  const rawRole = profile.role as string;
+  const role = (rawRole === "user" ? "traveller" : rawRole) as AppRole;
+  const occCategory = (extra?.occupation_category as string | null) ?? null;
+  const occDetail = (extra?.occupation_detail as string | null) ?? null;
+  const occComplete =
+    Boolean(occCategory) &&
+    (occCategory === "homemaker" || occCategory === "prefer_not_to_say" || Boolean(occDetail?.trim()));
+
   return {
     userId,
     role,
     fullName: profile.full_name ?? "",
     phone: profile.phone,
     isActive: profile.is_active,
-    profileComplete: role !== "user" || Boolean(extra?.date_of_birth && extra.home_city_id && profile.full_name),
+    profileComplete:
+      role !== "traveller" ||
+      Boolean(
+        profile.full_name?.trim() &&
+          profile.phone?.trim() &&
+          extra?.date_of_birth &&
+          extra.home_city_id &&
+          extra.photo_path?.trim() &&
+          occComplete,
+      ),
     homeCityId: extra?.home_city_id ?? null,
     email: extra?.email ?? null,
     photoPath: extra?.photo_path ?? null,
     dateOfBirth: extra?.date_of_birth ?? null,
+    occupationCategory: occCategory,
+    occupationDetail: occDetail,
     organiserId,
     notifyDiscovery: extra?.notify_discovery ?? true,
     notifyBooking: extra?.notify_booking ?? true,
@@ -74,6 +109,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<AppProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [unreadNotificationsCount, setUnreadNotificationsCount] = useState(0);
+
+  const refreshUnreadNotifications = useCallback(async (explicitUserId?: string) => {
+    const uid = explicitUserId ?? session?.user.id;
+    if (!uid) {
+      setUnreadNotificationsCount(0);
+      return 0;
+    }
+    const { count, error } = await supabase
+      .from("notifications")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", uid)
+      .is("read_at", null);
+    if (!error) {
+      const nextCount = count ?? 0;
+      setUnreadNotificationsCount(nextCount);
+      return nextCount;
+    }
+    return 0;
+  }, [session?.user.id]);
 
   const refresh = useCallback(async () => {
     const { data } = await supabase.auth.getSession();
@@ -81,12 +136,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setSession(next);
     if (!next) {
       setProfile(null);
+      setUnreadNotificationsCount(0);
       return;
     }
     const loaded = await loadProfile(next.user.id);
     setProfile(loaded);
+    await refreshUnreadNotifications(next.user.id);
     if (loaded?.isActive) void registerPushToken(next.user.id);
-  }, []);
+  }, [refreshUnreadNotifications]);
 
   useEffect(() => {
     void refresh().finally(() => setLoading(false));
@@ -95,6 +152,32 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     });
     return () => sub.subscription.unsubscribe();
   }, [refresh]);
+
+  useEffect(() => {
+    const uid = profile?.userId;
+    if (!uid) return;
+    void refreshUnreadNotifications(uid);
+
+    const channel = supabase
+      .channel(`unread-notifications-${uid}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "notifications",
+          filter: `user_id=eq.${uid}`,
+        },
+        () => {
+          void refreshUnreadNotifications(uid);
+        },
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [profile?.userId, refreshUnreadNotifications]);
 
   const value = useMemo<SessionValue>(
     () => ({
@@ -106,9 +189,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         await supabase.auth.signOut();
         setSession(null);
         setProfile(null);
+        setUnreadNotificationsCount(0);
       },
+      unreadNotificationsCount,
+      setUnreadNotificationsCount,
+      refreshUnreadNotifications: () => refreshUnreadNotifications(),
     }),
-    [session, profile, loading, refresh],
+    [session, profile, loading, refresh, unreadNotificationsCount, refreshUnreadNotifications],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

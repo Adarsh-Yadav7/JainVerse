@@ -125,8 +125,8 @@ export default function YatraEditor() {
         setError("Save the draft first.");
         return;
       }
-      const status = await rpc<string>("publish_yatra", { p_yatra_id: yatraId });
-      setError(status === "pending_review" ? "Sent to admin for review. The first few yatras need approval." : "Published.");
+      await rpc<string>("publish_yatra", { p_yatra_id: yatraId });
+      setError("Published.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not publish.");
     }

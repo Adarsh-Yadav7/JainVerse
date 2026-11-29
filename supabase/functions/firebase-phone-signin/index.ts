@@ -40,7 +40,7 @@ Deno.serve(async (req) => {
         phone_confirm: true,
         email,
         email_confirm: true,
-        user_metadata: { role: "user", full_name: "", phone },
+        user_metadata: { role: "traveller", full_name: "", phone },
       });
       if (error || !created.user) return jsonError(error?.message ?? "Could not create the account.", 500);
       userId = created.user.id;
@@ -49,7 +49,7 @@ Deno.serve(async (req) => {
     return jsonResponse({
       access_token: session.access_token,
       refresh_token: session.refresh_token,
-      user_type: "user",
+      user_type: "traveller",
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unexpected server error.";

@@ -6,7 +6,7 @@ import { useSession } from "@/src/features/auth/SessionProvider";
 import { rpc, uploadImage } from "@/src/services/api";
 
 export default function OrganiserProfile() {
-  const { signOut } = useSession();
+  const { profile, signOut } = useSession();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [business, setBusiness] = useState("");
@@ -26,7 +26,9 @@ export default function OrganiserProfile() {
   async function pick() {
     const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.7 });
     if (picked.canceled || !picked.assets[0]) return;
-    const path = `organisers/${Date.now()}.jpg`;
+    const path = profile?.organiserId
+      ? `organisers/${profile.organiserId}/${Date.now()}.jpg`
+      : `organisers/${Date.now()}.jpg`;
     await uploadImage("yatra-media", path, picked.assets[0].uri);
     setLogo(path);
   }

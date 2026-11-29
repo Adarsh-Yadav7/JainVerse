@@ -39,13 +39,13 @@ Deno.serve(async (req) => {
         phone_confirm: true,
         email,
         email_confirm: true,
-        user_metadata: { role: "user", full_name: "", phone },
+        user_metadata: { role: "traveller", full_name: "", phone },
       });
       if (createError || !created.user) {
         return jsonError(createError?.message ?? "Could not create the account.", 500, "USER_CREATE_FAILED");
       }
       userId = created.user.id;
-      await admin.from("profiles").update({ phone, role: "user" }).eq("id", userId);
+      await admin.from("profiles").update({ phone, role: "traveller" }).eq("id", userId);
     } else {
       const { data: authUser } = await admin.auth.admin.getUserById(userId);
       if (authUser.user?.email) {
@@ -61,7 +61,7 @@ Deno.serve(async (req) => {
       refresh_token: session.refresh_token,
       expires_in: session.expires_in,
       token_type: session.token_type,
-      user_type: "user",
+      user_type: "traveller",
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unexpected server error.";

@@ -6,7 +6,6 @@ import { colors } from "@/src/theme";
 export default function UserLayout() {
   const { profile, loading } = useSession();
   if (loading) return <View style={{ flex: 1, justifyContent: "center" }}><ActivityIndicator color={colors.green} /></View>;
-  if (!profile || profile.role !== "user") return <Redirect href="/" />;
-  if (!profile.profileComplete) return <Redirect href="/complete-profile" />;
+  if (!profile || profile.role !== "traveller") return <Redirect href="/" />;
   return <Stack screenOptions={{ headerShown: false }} />;
 }

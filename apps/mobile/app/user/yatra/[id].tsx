@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Text } from "react-native";
+import { Pressable, Text } from "react-native";
 import { Image } from "expo-image";
 import { APPROVAL_COPY } from "@jain-yatra/shared";
 import { Button, Card, ErrorText, Muted, Screen, Title } from "@/src/components/ui";
@@ -22,6 +22,7 @@ export default function YatraDetailScreen() {
   const [interestId, setInterestId] = useState<string | null>(null);
   const [interestStatus, setInterestStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [needsProfile, setNeedsProfile] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -43,12 +44,22 @@ export default function YatraDetailScreen() {
   async function interested() {
     setBusy(true);
     setError(null);
+    setNeedsProfile(false);
     try {
+      if (!profile?.profileComplete) {
+        setNeedsProfile(true);
+        setError("Please complete your profile (including photo and occupation) before expressing interest.");
+        return;
+      }
       const created = await rpc<string>("submit_interest", { p_yatra_id: id });
       setInterestId(created);
       setInterestStatus("submitted");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not send your request.");
+      const msg = err instanceof Error ? err.message : "Could not send your request.";
+      if (msg.toLowerCase().includes("complete your profile") || msg.includes("PROFILE_INCOMPLETE")) {
+        setNeedsProfile(true);
+      }
+      setError(msg);
     } finally {
       setBusy(false);
     }
@@ -82,10 +93,18 @@ export default function YatraDetailScreen() {
         const uri = mediaUrl(path);
         return uri ? <Image key={path} source={{ uri }} style={{ height: 160, borderRadius: 12 }} /> : null;
       })}
-      <Card>
-        <Text style={{ fontWeight: "700", color: colors.ink }}>{String(yatra.organiser_name)}</Text>
-        <Muted>{String(yatra.organiser_description || "")} · {Number(yatra.organiser_rating ?? 0).toFixed(1)}★ · {String(yatra.verification_status)}</Muted>
-      </Card>
+      <Pressable
+        onPress={() =>
+          yatra.organiser_id &&
+          router.push({ pathname: "/user/organiser/[id]", params: { id: String(yatra.organiser_id) } })
+        }
+      >
+        <Card>
+          <Text style={{ fontWeight: "700", color: colors.ink }}>{String(yatra.organiser_name)}</Text>
+          <Muted>{String(yatra.organiser_description || "")} · {Number(yatra.organiser_rating ?? 0).toFixed(1)}★ · {String(yatra.verification_status)}</Muted>
+          <Text style={{ color: colors.purple, fontWeight: "600", fontSize: 13 }}>View organiser profile →</Text>
+        </Card>
+      </Pressable>
       <Card>
         <Text style={{ fontWeight: "700" }}>Cancellation</Text>
         <Muted>{String(yatra.terms || "The organiser’s refund policy applies.")}</Muted>
@@ -101,6 +120,9 @@ export default function YatraDetailScreen() {
       {interestStatus === "confirmed" ? <Button label="Open trip chat" tone="ghost" onPress={() => router.push("/user/chats")} /> : null}
       {yatra.status === "completed" ? <Button label="Write a review" tone="ghost" onPress={() => router.push({ pathname: "/user/review/[yatraId]", params: { yatraId: id } })} /> : null}
       <ErrorText>{error}</ErrorText>
+      {needsProfile ? (
+        <Button label="Complete profile now" onPress={() => router.push("/user/edit-profile")} />
+      ) : null}
     </Screen>
   );
 }

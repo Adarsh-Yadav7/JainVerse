@@ -1,5 +1,69 @@
-export const APP_ROLES = ["user", "organiser", "admin"] as const;
+export const APP_ROLES = ["traveller", "organiser", "admin"] as const;
 export type AppRole = (typeof APP_ROLES)[number];
+
+export const OCCUPATION_CATEGORIES = [
+  {
+    key: "student",
+    label: "Student",
+    requiresDetail: true,
+    prompt: "What are you studying? Include course/field; institution is optional.",
+  },
+  {
+    key: "business_owner",
+    label: "Business owner",
+    requiresDetail: true,
+    prompt: "What business or industry are you in?",
+  },
+  {
+    key: "employed",
+    label: "Job / Employed",
+    requiresDetail: true,
+    prompt: "What is your role and industry?",
+  },
+  {
+    key: "freelancer",
+    label: "Freelancer",
+    requiresDetail: true,
+    prompt: "What services or skills do you offer?",
+  },
+  {
+    key: "content_creator",
+    label: "Influencer / Content creator",
+    requiresDetail: true,
+    prompt: "What type of content do you create?",
+  },
+  {
+    key: "homemaker",
+    label: "Homemaker",
+    requiresDetail: false,
+    prompt: "Short description (optional)",
+  },
+  {
+    key: "professional",
+    label: "Professional / Self-employed",
+    requiresDetail: true,
+    prompt: "What is your profession or area of practice?",
+  },
+  {
+    key: "other",
+    label: "Other",
+    requiresDetail: true,
+    prompt: "Tell us a little about what you do.",
+  },
+  {
+    key: "prefer_not_to_say",
+    label: "Prefer not to say",
+    requiresDetail: false,
+    prompt: "",
+  },
+] as const;
+
+export type OccupationCategory = (typeof OCCUPATION_CATEGORIES)[number]["key"];
+
+export function occupationLabel(key: string | null | undefined): string {
+  if (!key) return "";
+  return OCCUPATION_CATEGORIES.find((item) => item.key === key)?.label ?? key;
+}
 
 export const INTEREST_STATUSES = [
   "submitted",
