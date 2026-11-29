@@ -761,21 +761,21 @@ export default function ProfileScreen() {
                 <Text style={s.ghostBtnText}>Contact Support</Text>
               </Pressable>
             </View>
-
-            {/* Settings: Logout */}
-            <Pressable
-              style={[s.logoutBtn, logoutBusy && { opacity: 0.65 }]}
-              onPress={() => void handleLogout()}
-              disabled={logoutBusy}
-            >
-              {logoutBusy ? (
-                <ActivityIndicator color={colors.white} />
-              ) : (
-                <Text style={s.logoutBtnText}>Log Out</Text>
-              )}
-            </Pressable>
           </View>
         )}
+
+        {/* Always-accessible Logout */}
+        <Pressable
+          style={[s.logoutBtn, logoutBusy && { opacity: 0.65 }]}
+          onPress={() => void handleLogout()}
+          disabled={logoutBusy}
+        >
+          {logoutBusy ? (
+            <ActivityIndicator color={colors.white} />
+          ) : (
+            <Text style={s.logoutBtnText}>Log Out</Text>
+          )}
+        </Pressable>
       </ScrollView>
 
       {/* Receipt Details Modal */}

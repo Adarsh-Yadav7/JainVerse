@@ -1,6 +1,6 @@
-# Jain Yatra
+# Jain Yatra (JainVerse)
 
-Expo mobile app for discovering, approving, and booking Jain Yatras. Users, organisers, and admins share one app. Supabase is the backend.
+JainVerse is a single mobile application with three role-based interfaces: Traveller, Organiser and Admin. All three are accessed through the same iOS/Android application. There are no separate web dashboards for Admin or Organiser. Supabase is the backend.
 
 See [docs/SETUP.md](docs/SETUP.md) to connect the database and run the app.
 

@@ -69,9 +69,11 @@ partner for JainVerse.
     migration. Do not rely on manual dashboard-only schema changes.
 8.  **Use environment variables for secrets.** Never commit service-role
     keys, payment secrets, OTP credentials, or private API keys.
-9.  **Accessible and mobile-first.** The traveller experience is
-    primarily mobile. Organiser and admin dashboards must work on
-    desktop and tablet, and remain usable on mobile.
+9.  **Unified mobile-first architecture.** JainVerse is a single mobile
+    application with three role-based interfaces: Traveller, Organiser
+    and Admin. All three are accessed through the same iOS/Android
+    application. There are no separate web dashboards for Admin or
+    Organiser.
 10. **Do not invent product decisions.** Follow this document. If an
     implementation detail is genuinely unspecified and materially
     affects data, money, permissions, or user experience, identify the
@@ -104,16 +106,18 @@ JainVerse helps Jain community members discover Jain Yatras and helps
 trusted organisers manage interest requests, approvals, payments,
 participants, and trip communication in one place.
 
-Phase 1 has three interfaces:
+JainVerse is a single mobile application with three role-based interfaces: Traveller, Organiser and Admin. All three are accessed through the same iOS/Android application. There are no separate web dashboards for Admin or Organiser.
 
-1.  **Traveller mobile application** --- registration, organiser photo
+Phase 1 has three role-based mobile interfaces inside the same Expo app:
+
+1.  **Traveller Mobile App (`apps/mobile/app/user/`)** --- registration, organiser photo
     feed, Yatra discovery/search, interest requests, payment, booking
     history, notifications, and Yatra group chat access.
-2.  **Organiser dashboard** --- create/manage Yatras, review interested
+2.  **Organiser Mobile App (`apps/mobile/app/organiser/`)** --- create/manage Yatras, review interested
     travellers, approve/reject requests, monitor payments and seats,
     manage participants and group communication, upload post-Yatra
     photos, and manage organiser profile.
-3.  **Admin dashboard** --- create organiser accounts, manage
+3.  **Admin Mobile App (`apps/mobile/app/admin/`)** --- create organiser accounts, manage
     users/organisers/Yatras, monitor platform activity, moderate
     content, and oversee payment/refund records.
 
@@ -283,16 +287,17 @@ elements.
 
 ## 3.2 Navigation
 
-Traveller mobile bottom navigation has exactly five primary tabs:
+After successful authentication, the app identifies the user's role and redirects them to the appropriate mobile interface inside `apps/mobile`:
+
+Traveller mobile bottom navigation has exactly four primary tabs:
 1. Home
 2. Search
 3. Chats
-4. Notifications
-5. Profile
+4. Profile
 
-Other pages (Yatra detail, organiser profile, booking, payment, receipts, reviews) are pushed onto the navigation stack and are not bottom tabs.
+Notifications are accessible through the notification bell in the Home header (not as a bottom navigation tab). Other pages (Yatra detail, organiser profile, booking, payment, receipts, reviews) are pushed onto the navigation stack.
 
-Organiser and Admin use separate dashboard navigation appropriate to their workflows.
+Organiser and Admin use separate role-based mobile navigation (`apps/mobile/app/organiser/` and `apps/mobile/app/admin/`) inside the same iOS/Android application, guarded by `SessionProvider`, layout role checks, and Supabase RLS.
 
 ## 3.3 Approved Home and Search visual reference
 
@@ -1301,22 +1306,18 @@ Enforce one eligible review per booking/Yatra.
 First inspect the current project and preserve its stack. If starting
 from an empty repository, use this recommended architecture:
 
-## 8.1 Traveller app
+## 8.1 Unified Mobile Application (Traveller, Organiser, and Admin)
 
--   React Native with Expo and TypeScript.
--   Expo Router or an equivalent typed navigation solution.
--   Mobile-first reusable component system.
--   Push notifications through a suitable provider (e.g. Expo
-    Notifications/FCM/APNs depending on final setup).
+JainVerse is a single mobile application with three role-based interfaces: Traveller, Organiser and Admin. All three are accessed through the same iOS/Android application. There are no separate web dashboards for Admin or Organiser.
 
-## 8.2 Web dashboards and public pages
-
--   Next.js with TypeScript.
--   Organiser dashboard.
--   Admin dashboard.
--   Public Yatra detail pages and organiser profile pages that can be
-    opened from shared links.
--   Responsive design.
+-   React Native with Expo and TypeScript (`apps/mobile`).
+-   Expo Router role-based route groups:
+    - `apps/mobile/app/user/` — Traveller Mobile App
+    - `apps/mobile/app/organiser/` — Organiser Mobile App
+    - `apps/mobile/app/admin/` — Admin Mobile App
+-   Shared domain helpers and types in `packages/shared`.
+-   Mobile-first reusable component system in `apps/mobile/src/components`.
+-   Push notifications through Expo Notifications (`apps/mobile/src/services/push.ts`).
 
 ## 8.3 Backend
 
@@ -1734,4 +1735,6 @@ These decisions were confirmed after the initial specification. If any earlier p
 8. **Image performance:** High-quality uploads are processed into optimized responsive variants asynchronously. Serve thumbnails/cards for feed and list views; load large variants only in full-screen viewing.
 9. **Storage bucket:** Inspect existing Supabase buckets. Reuse `yatra-media` if its access policies safely support Yatra cover and gallery images. Create a separate bucket only if the existing bucket cannot meet access/security needs; document the reason. Do not ask the product owner to choose before inspecting.
 10. **Existing engineering foundation:** Preserve existing auth, Supabase client, SessionProvider, role routing, migrations, RLS, PostgreSQL functions (including `allocate_seat`), Edge Functions, UI system and existing screens. Inspect first and implement only verified gaps. If gallery tables are still missing, create them in Migration 005 or the next unused migration number, without duplicating existing schema.
+11. **Single mobile application for all three roles:** JainVerse is a single mobile application with three role-based interfaces: Traveller, Organiser and Admin. All three are accessed through the same iOS/Android application. There are no separate web dashboards for Admin or Organiser.
+12. **Traveller bottom navigation:** Traveller mobile bottom navigation has exactly four tabs (`Home`, `Search`, `Chats`, `Profile`). Notifications are accessed via the Home header bell icon.
 
