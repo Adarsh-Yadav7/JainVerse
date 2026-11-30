@@ -103,3 +103,6 @@ export function toE164India(input: string): string {
 export function phoneDigits(input: string): string {
   return toE164India(input).replace(/\D/g, "");
 }
+
+export * from "./dates.ts";
+export * from "./locations.ts";

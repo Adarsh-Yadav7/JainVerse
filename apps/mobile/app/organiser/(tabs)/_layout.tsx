@@ -1,5 +1,5 @@
 import { Tabs } from "expo-router";
-import { BellIcon, CalendarIcon, HomeIcon, UserIcon } from "@/src/components/Icons";
+import { CalendarIcon, ChatIcon, HomeIcon, UserIcon } from "@/src/components/Icons";
 import { tabScreenOptions } from "@/src/theme";
 
 export default function OrganiserTabs() {
@@ -8,7 +8,7 @@ export default function OrganiserTabs() {
       <Tabs.Screen
         name="home"
         options={{
-          title: "Dashboard",
+          title: "Home",
           tabBarIcon: ({ color }) => <HomeIcon color={color} />,
         }}
       />
@@ -20,10 +20,10 @@ export default function OrganiserTabs() {
         }}
       />
       <Tabs.Screen
-        name="alerts"
+        name="chats"
         options={{
-          title: "Alerts",
-          tabBarIcon: ({ color }) => <BellIcon color={color} />,
+          title: "Group Chats",
+          tabBarIcon: ({ color }) => <ChatIcon color={color} />,
         }}
       />
       <Tabs.Screen

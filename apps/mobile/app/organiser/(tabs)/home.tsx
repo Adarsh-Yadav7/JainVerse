@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { APPROVAL_COPY } from "@jain-yatra/shared";
+import { OrganiserNotificationBell } from "@/src/components/OrganiserNotificationBell";
 import { Button, Card, Muted, Pill } from "@/src/components/ui";
 import { useSession } from "@/src/features/auth/SessionProvider";
 import { supabase } from "@/src/lib/supabase";
@@ -120,9 +121,7 @@ export default function OrganiserHome() {
             <Text style={styles.kicker}>JainVerse Organiser</Text>
             <Text style={styles.title}>{profile?.fullName || "Dashboard"}</Text>
           </View>
-          <Pressable onPress={() => router.push("/organiser/alerts")} style={styles.alertsBtn}>
-            <Text style={styles.alertsBtnText}>Alerts</Text>
-          </Pressable>
+          <OrganiserNotificationBell />
         </View>
 
         <View style={styles.noticeBanner}>

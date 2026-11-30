@@ -2,6 +2,7 @@ import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
+  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -14,6 +15,20 @@ import { rpc } from "@/src/services/api";
 import { colors } from "@/src/theme";
 
 type AdminStats = Record<string, number>;
+
+const ADMIN_SECTIONS: { title: string; subtitle: string; route: string }[] = [
+  { title: "Organisers", subtitle: "Verify, edit, block/unblock, inspect Yatras", route: "/admin/organisers" },
+  { title: "Travellers", subtitle: "Profiles, booking history, block/unblock", route: "/admin/users" },
+  { title: "Yatras", subtitle: "Hide, unpublish, republish, cancel", route: "/admin/yatras" },
+  { title: "Payments", subtitle: "Collections, organiser totals, refunds, CSV", route: "/admin/payments" },
+  {
+    title: "Complaints & Moderation",
+    subtitle: "Complaints, photo galleries & review moderation",
+    route: "/admin/complaints",
+  },
+  { title: "Audit Logs", subtitle: "Immutable Admin action trail", route: "/admin/audit-logs" },
+  { title: "Settings", subtitle: "Support, policies, fees, lists & OTP", route: "/admin/settings" },
+];
 
 export default function AdminHome() {
   const [stats, setStats] = useState<AdminStats | null>(null);
@@ -44,8 +59,8 @@ export default function AdminHome() {
 
   const metrics: { label: string; value: string; accent?: boolean }[] = stats
     ? [
-        { label: "Registered users", value: String(stats.users ?? 0) },
-        { label: "Active users", value: String(stats.active_users ?? 0) },
+        { label: "Registered travellers", value: String(stats.travellers ?? stats.users ?? 0) },
+        { label: "Active travellers", value: String(stats.active_travellers ?? stats.active_users ?? 0) },
         { label: "Organisers", value: String(stats.organisers ?? 0) },
         { label: "Published Yatras", value: String(stats.published ?? 0) },
         { label: "Upcoming Yatras", value: String(stats.upcoming ?? 0) },
@@ -81,7 +96,7 @@ export default function AdminHome() {
         <View>
           <Text style={styles.kicker}>JainVerse Admin</Text>
           <Text style={styles.title}>Platform overview</Text>
-          <Muted>Only admins can provision and verify organiser accounts.</Muted>
+          <Muted>Only authorised Admins can provision organisers, moderate content, and manage accounts.</Muted>
         </View>
 
         <View style={styles.actionsRow}>
@@ -89,7 +104,7 @@ export default function AdminHome() {
             <Button label="Create organiser" onPress={() => router.push("/admin/organiser-form")} />
           </View>
           <View style={{ flex: 1 }}>
-            <Button label="Moderate photos" tone="ghost" onPress={() => router.push("/admin/galleries")} />
+            <Button label="Audit logs" tone="ghost" onPress={() => router.push("/admin/audit-logs")} />
           </View>
         </View>
 
@@ -116,6 +131,23 @@ export default function AdminHome() {
             ))}
           </View>
         )}
+
+        <Text style={styles.sectionTitle}>Admin sections</Text>
+        <View style={styles.sectionList}>
+          {ADMIN_SECTIONS.map((sec) => (
+            <Pressable
+              key={sec.route}
+              onPress={() => router.push(sec.route as never)}
+              style={styles.sectionCard}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={styles.secTitle}>{sec.title}</Text>
+                <Text style={styles.secSub}>{sec.subtitle}</Text>
+              </View>
+              <Text style={styles.arrow}>→</Text>
+            </Pressable>
+          ))}
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -142,4 +174,19 @@ const styles = StyleSheet.create({
   metricLabel: { fontSize: 12.5, color: colors.muted, fontWeight: "600" },
   metricValue: { fontSize: 21, fontWeight: "700", color: colors.ink },
   metricValueAccent: { color: colors.purpleDark },
+  sectionTitle: { fontSize: 17, fontWeight: "700", color: colors.ink, marginTop: 6 },
+  sectionList: { gap: 8 },
+  sectionCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.card,
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: colors.line,
+    gap: 10,
+  },
+  secTitle: { fontSize: 15, fontWeight: "700", color: colors.ink },
+  secSub: { fontSize: 12.5, color: colors.muted, marginTop: 2 },
+  arrow: { fontSize: 16, fontWeight: "700", color: colors.purple },
 });

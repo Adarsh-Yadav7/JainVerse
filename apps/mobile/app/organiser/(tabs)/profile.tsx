@@ -1,16 +1,22 @@
+import {
+  validateSelectedLocation,
+  type SelectedLocation,
+} from "@jain-yatra/shared";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { StatePlacePicker } from "@/src/components/StatePlacePicker";
+import { OrganiserNotificationBell } from "@/src/components/OrganiserNotificationBell";
 import { Button, Card, ErrorText, Field, Muted, Pill, Screen, Title } from "@/src/components/ui";
 import { useSession } from "@/src/features/auth/SessionProvider";
 import { mediaUrl } from "@/src/lib/env";
 import { supabase } from "@/src/lib/supabase";
 import { rpc, uploadImage } from "@/src/services/api";
+import { fetchSavedLocation, resolveLocationId } from "@/src/services/locations";
 import { colors } from "@/src/theme";
 
-type City = { id: string; name: string };
 type OrganiserRecord = {
   id: string;
   organiser_name: string | null;
@@ -31,14 +37,14 @@ type SummaryYatra = { id: string; name: string; status: string; departure_date: 
 export default function OrganiserProfile() {
   const { profile, signOut } = useSession();
 
-  const [cities, setCities] = useState<City[]>([]);
   const [name, setName] = useState("");
   const [business, setBusiness] = useState("");
   const [description, setDescription] = useState("");
   const [logo, setLogo] = useState<string | null>(null);
   const [instagramUrl, setInstagramUrl] = useState("");
   const [websiteUrl, setWebsiteUrl] = useState("");
-  const [publicCityId, setPublicCityId] = useState<string | null>(null);
+  const [publicCityState, setPublicCityState] = useState<string | null>(null);
+  const [publicCityPlace, setPublicCityPlace] = useState<SelectedLocation | null>(null);
   const [upiId, setUpiId] = useState("");
   const [upiQrPath, setUpiQrPath] = useState<string | null>(null);
   const [verificationStatus, setVerificationStatus] = useState("unverified");
@@ -57,11 +63,7 @@ export default function OrganiserProfile() {
     setLoading(true);
     setError(null);
     try {
-      const [row, cityRes] = await Promise.all([
-        rpc<OrganiserRecord | null>("get_my_organiser"),
-        supabase.from("cities").select("id, name").order("name"),
-      ]);
-      setCities((cityRes.data ?? []) as City[]);
+      const row = await rpc<OrganiserRecord | null>("get_my_organiser");
       if (row) {
         setName(row.organiser_name ?? "");
         setBusiness(row.business_name ?? "");
@@ -69,7 +71,9 @@ export default function OrganiserProfile() {
         setLogo(row.logo_path ?? null);
         setInstagramUrl(row.instagram_url ?? "");
         setWebsiteUrl(row.website_url ?? "");
-        setPublicCityId(row.public_city_id ?? null);
+        const savedCity = await fetchSavedLocation("city", row.public_city_id);
+        setPublicCityState(savedCity?.state ?? null);
+        setPublicCityPlace(savedCity?.place ?? null);
         setUpiId(row.upi_id ?? "");
         setUpiQrPath(row.upi_qr_path ?? null);
         setVerificationStatus(row.verification_status ?? "unverified");
@@ -154,10 +158,23 @@ export default function OrganiserProfile() {
       setError("Display name is required.");
       return;
     }
+    const cityValidation = validateSelectedLocation({
+      label: "Public city",
+      selectedState: publicCityState,
+      selectedPlace: publicCityPlace,
+      required: false,
+    });
+    if (cityValidation) {
+      setError(cityValidation);
+      return;
+    }
     setBusy(true);
     setError(null);
     setStatusMessage(null);
     try {
+      const resolvedCityId = publicCityPlace
+        ? await resolveLocationId("city", publicCityPlace)
+        : null;
       await rpc("upsert_my_organiser_profile", {
         p_organiser_name: name.trim(),
         p_description: description.trim(),
@@ -166,10 +183,13 @@ export default function OrganiserProfile() {
         p_upi_note: null,
         p_instagram_url: instagramUrl.trim(),
         p_website_url: websiteUrl.trim(),
-        p_public_city_id: publicCityId,
+        p_public_city_id: resolvedCityId,
         p_upi_id: upiId.trim(),
         p_upi_qr_path: upiQrPath,
       });
+      if (publicCityPlace && resolvedCityId) {
+        setPublicCityPlace({ ...publicCityPlace, id: resolvedCityId });
+      }
       setStatusMessage("Organiser profile saved.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save profile.");
@@ -183,7 +203,10 @@ export default function OrganiserProfile() {
 
   return (
     <Screen>
-      <Title>Organiser profile</Title>
+      <View style={styles.headerRow}>
+        <Title>Organiser profile</Title>
+        <OrganiserNotificationBell />
+      </View>
 
       {loading ? (
         <Card>
@@ -208,7 +231,7 @@ export default function OrganiserProfile() {
                     label="Preview public profile"
                     tone="ghost"
                     onPress={() =>
-                      router.push({ pathname: "/user/organiser/[id]", params: { id: profile.organiserId! } })
+                      router.push({ pathname: "/organiser/preview-profile", params: { id: profile.organiserId! } })
                     }
                   />
                 </View>
@@ -275,23 +298,16 @@ export default function OrganiserProfile() {
               onPress={() => void pickQr()}
             />
 
-            <Text style={styles.fieldLabel}>Public city</Text>
-            <View style={styles.chipWrap}>
-              {cities.map((city) => {
-                const selected = publicCityId === city.id;
-                return (
-                  <Pressable
-                    key={city.id}
-                    onPress={() => setPublicCityId(city.id)}
-                    style={[styles.chip, selected && styles.chipActive]}
-                  >
-                    <Text style={[styles.chipText, selected && styles.chipTextActive]}>
-                      {city.name}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <StatePlacePicker
+              label="Public city"
+              kind="city"
+              selectedState={publicCityState}
+              selectedPlace={publicCityPlace}
+              onChangeState={setPublicCityState}
+              onChangePlace={setPublicCityPlace}
+              placePlaceholder="Type your city or town..."
+              allowClear
+            />
 
             <Button label="Save profile" busy={busy} onPress={() => void save()} />
           </Card>
@@ -336,6 +352,7 @@ export default function OrganiserProfile() {
 }
 
 const styles = StyleSheet.create({
+  headerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   badgeRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   statsLine: { fontSize: 13.5, fontWeight: "600", color: colors.ink, marginTop: 4 },
   logoRow: { flexDirection: "row", alignItems: "center", gap: 12 },

@@ -29,7 +29,16 @@ Deno.serve(async (req) => {
     if (otp !== settings.dev_otp_code) return jsonError("That code is not correct.", 401, "OTP_INVALID");
 
     const email = internalEmail(phone);
-    const { data: existing } = await admin.from("profiles").select("id").eq("phone", phone).maybeSingle();
+    const { data: existing } = await admin
+      .from("profiles")
+      .select("id, is_active, account_status, blocked_reason")
+      .eq("phone", phone)
+      .maybeSingle();
+
+    if (existing && (!existing.is_active || existing.account_status !== "active")) {
+      const reason = existing.blocked_reason ? ` Reason: ${existing.blocked_reason}` : "";
+      return jsonError(`Your account has been blocked or suspended.${reason}`, 403, "ACCOUNT_BLOCKED");
+    }
 
     let userId = existing?.id as string | undefined;
     let sessionEmail = email;

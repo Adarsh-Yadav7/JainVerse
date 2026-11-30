@@ -10,6 +10,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { OrganiserNotificationBell } from "@/src/components/OrganiserNotificationBell";
 import { Button, Card, Muted, Pill, Title } from "@/src/components/ui";
 import { useSession } from "@/src/features/auth/SessionProvider";
 import { supabase } from "@/src/lib/supabase";
@@ -90,7 +91,10 @@ export default function OrganiserYatras() {
           />
         }
       >
-        <Title>Your yatras</Title>
+        <View style={styles.headerRow}>
+          <Title>Your yatras</Title>
+          <OrganiserNotificationBell />
+        </View>
         <Button label="Create new yatra" onPress={() => router.push("/organiser/yatra/edit")} />
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
@@ -167,6 +171,7 @@ export default function OrganiserYatras() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 16, gap: 12, paddingBottom: 40 },
+  headerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   filterRow: { gap: 8, paddingVertical: 2 },
   chip: {
     paddingHorizontal: 14,

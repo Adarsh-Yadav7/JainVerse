@@ -6,16 +6,29 @@ export default function AdminMore() {
   const { signOut } = useSession();
   return (
     <Screen>
-      <Title>Admin tools</Title>
+      <Title>Admin sections</Title>
       <Card>
-        <Muted>Operations & moderation</Muted>
+        <Muted>Directory & operations</Muted>
         <Button label="Travellers" onPress={() => router.push("/admin/users")} />
-        <Button label="Photo galleries moderation" tone="ghost" onPress={() => router.push("/admin/galleries")} />
-        <Button label="Reviews and complaints" tone="ghost" onPress={() => router.push("/admin/complaints")} />
-        <Button label="Payments & exports" tone="ghost" onPress={() => router.push("/admin/payments")} />
+        <Button label="Payments & refunds" tone="ghost" onPress={() => router.push("/admin/payments")} />
+        <Button
+          label="Complaints & moderation"
+          tone="ghost"
+          onPress={() => router.push("/admin/complaints")}
+        />
+        <Button
+          label="Photo galleries moderation"
+          tone="ghost"
+          onPress={() => router.push("/admin/galleries")}
+        />
+        <Button label="Audit logs" tone="ghost" onPress={() => router.push("/admin/audit-logs")} />
         <Button label="Platform settings" tone="ghost" onPress={() => router.push("/admin/settings")} />
       </Card>
-      <Button label="Log out" tone="danger" onPress={() => void signOut().then(() => router.replace("/login"))} />
+      <Button
+        label="Log out"
+        tone="danger"
+        onPress={() => void signOut().then(() => router.replace("/login"))}
+      />
     </Screen>
   );
 }

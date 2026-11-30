@@ -49,10 +49,12 @@ const SessionContext = createContext<SessionValue | null>(null);
 async function loadProfile(userId: string): Promise<AppProfile | null> {
   const { data: profile, error } = await supabase
     .from("profiles")
-    .select("role, full_name, phone, is_active")
+    .select("role, full_name, phone, is_active, account_status")
     .eq("id", userId)
     .maybeSingle();
   if (error || !profile) return null;
+
+  const accountActive = Boolean(profile.is_active) && (profile.account_status ?? "active") === "active";
 
   const { data: extra } = await supabase
     .from("user_profiles")
@@ -63,9 +65,12 @@ async function loadProfile(userId: string): Promise<AppProfile | null> {
     .maybeSingle();
 
   let organiserId: string | null = null;
+  let organiserActive = true;
   if (profile.role === "organiser") {
     const { data } = await supabase.rpc("get_my_organiser");
-    organiserId = (data as { id?: string } | null)?.id ?? null;
+    const orgRow = data as { id?: string; account_status?: string } | null;
+    organiserId = orgRow?.id ?? null;
+    organiserActive = (orgRow?.account_status ?? "active") === "active";
   }
 
   const rawRole = profile.role as string;
@@ -81,7 +86,7 @@ async function loadProfile(userId: string): Promise<AppProfile | null> {
     role,
     fullName: profile.full_name ?? "",
     phone: profile.phone,
-    isActive: profile.is_active,
+    isActive: accountActive && (role !== "organiser" || organiserActive),
     profileComplete:
       role !== "traveller" ||
       Boolean(
@@ -140,6 +145,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       return;
     }
     const loaded = await loadProfile(next.user.id);
+    if (loaded && !loaded.isActive) {
+      await supabase.auth.signOut();
+      setSession(null);
+      setProfile(null);
+      setUnreadNotificationsCount(0);
+      return;
+    }
     setProfile(loaded);
     await refreshUnreadNotifications(next.user.id);
     if (loaded?.isActive) void registerPushToken(next.user.id);
@@ -172,12 +184,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           void refreshUnreadNotifications(uid);
         },
       )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "profiles",
+          filter: `id=eq.${uid}`,
+        },
+        () => {
+          void refresh();
+        },
+      )
       .subscribe();
 
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [profile?.userId, refreshUnreadNotifications]);
+  }, [profile?.userId, refreshUnreadNotifications, refresh]);
 
   const value = useMemo<SessionValue>(
     () => ({

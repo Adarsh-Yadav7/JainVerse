@@ -1,3 +1,9 @@
+import {
+  isoToDdmmyyyy,
+  validateSelectedLocation,
+  validateYatraDateRange,
+  type SelectedLocation,
+} from "@jain-yatra/shared";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
@@ -10,23 +16,17 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { DateAutoInput } from "@/src/components/DateAutoInput";
+import { StatePlacePicker } from "@/src/components/StatePlacePicker";
 import { Button, Card, ErrorText, Field, Muted, Screen, Title } from "@/src/components/ui";
 import { useSession } from "@/src/features/auth/SessionProvider";
 import { mediaUrl } from "@/src/lib/env";
 import { supabase } from "@/src/lib/supabase";
 import { rpc, uploadImage } from "@/src/services/api";
+import { fetchSavedLocation, resolveLocationId } from "@/src/services/locations";
 import { colors } from "@/src/theme";
 
-type Named = { id: string; name: string };
 type ItineraryDay = { day_number: number; title: string; details: string };
-
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-function isValidIsoDate(value: string): boolean {
-  if (!ISO_DATE_RE.test(value)) return false;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
-}
 
 function formatItineraryText(days: ItineraryDay[], fallback: string): string {
   const nonEmpty = days.filter((d) => d.title.trim() || d.details.trim());
@@ -43,11 +43,11 @@ export default function YatraEditor() {
   const params = useLocalSearchParams<{ id?: string }>();
   const { profile } = useSession();
 
-  const [cities, setCities] = useState<Named[]>([]);
-  const [destinations, setDestinations] = useState<Named[]>([]);
   const [name, setName] = useState("");
-  const [cityId, setCityId] = useState<string | null>(null);
-  const [destinationId, setDestinationId] = useState<string | null>(null);
+  const [startingCityState, setStartingCityState] = useState<string | null>(null);
+  const [startingCityPlace, setStartingCityPlace] = useState<SelectedLocation | null>(null);
+  const [destinationState, setDestinationState] = useState<string | null>(null);
+  const [destinationPlace, setDestinationPlace] = useState<SelectedLocation | null>(null);
   const [departure, setDeparture] = useState("");
   const [ret, setRet] = useState("");
   const [seats, setSeats] = useState("40");
@@ -77,13 +77,6 @@ export default function YatraEditor() {
     void (async () => {
       setLoading(true);
       try {
-        const [cityRes, destRes] = await Promise.all([
-          supabase.from("cities").select("id, name").order("name"),
-          supabase.from("destinations").select("id, name").order("name"),
-        ]);
-        setCities((cityRes.data ?? []) as Named[]);
-        setDestinations((destRes.data ?? []) as Named[]);
-
         if (params.id) {
           const [{ data }, { data: dayRows }] = await Promise.all([
             supabase.from("yatras").select("*").eq("id", params.id).maybeSingle(),
@@ -95,10 +88,16 @@ export default function YatraEditor() {
           ]);
           if (data) {
             setName(data.name as string);
-            setCityId(data.starting_city_id as string);
-            setDestinationId(data.destination_id as string);
-            setDeparture(data.departure_date as string);
-            setRet(data.return_date as string);
+            const [savedCity, savedDest] = await Promise.all([
+              fetchSavedLocation("city", data.starting_city_id as string | null),
+              fetchSavedLocation("destination", data.destination_id as string | null),
+            ]);
+            setStartingCityState(savedCity?.state ?? null);
+            setStartingCityPlace(savedCity?.place ?? null);
+            setDestinationState(savedDest?.state ?? null);
+            setDestinationPlace(savedDest?.place ?? null);
+            setDeparture(isoToDdmmyyyy(data.departure_date as string));
+            setRet(isoToDdmmyyyy(data.return_date as string));
             setSeats(String(data.total_seats));
             setPrice(String(data.package_price));
             setDescription((data.description as string | null) ?? "");
@@ -128,11 +127,22 @@ export default function YatraEditor() {
   function validate(): string | null {
     if (!profile?.organiserId) return "Organiser account not found.";
     if (!name.trim()) return "Yatra name is required.";
-    if (!cityId) return "Select a starting city.";
-    if (!destinationId) return "Select a destination.";
-    if (!isValidIsoDate(departure.trim())) return "Enter a valid departure date (YYYY-MM-DD).";
-    if (!isValidIsoDate(ret.trim())) return "Enter a valid return date (YYYY-MM-DD).";
-    if (ret.trim() < departure.trim()) return "Return date cannot be before departure date.";
+    const cityProblem = validateSelectedLocation({
+      label: "Starting city",
+      selectedState: startingCityState,
+      selectedPlace: startingCityPlace,
+      required: true,
+    });
+    if (cityProblem) return cityProblem;
+    const destProblem = validateSelectedLocation({
+      label: "Destination",
+      selectedState: destinationState,
+      selectedPlace: destinationPlace,
+      required: true,
+    });
+    if (destProblem) return destProblem;
+    const dateCheck = validateYatraDateRange(departure, ret);
+    if (!dateCheck.ok) return dateCheck.error;
     const seatNum = Number(seats);
     if (!Number.isInteger(seatNum) || seatNum <= 0) return "Total seats must be a whole number above 0.";
     const priceNum = Number(price);
@@ -162,13 +172,17 @@ export default function YatraEditor() {
     }
   }
 
-  function payload() {
+  function payload(resolvedCityId: string, resolvedDestinationId: string) {
+    const dateRange = validateYatraDateRange(departure, ret);
+    if (!dateRange.ok) {
+      throw new Error(dateRange.error);
+    }
     return {
       name: name.trim(),
-      starting_city_id: cityId,
-      destination_id: destinationId,
-      departure_date: departure.trim(),
-      return_date: ret.trim(),
+      starting_city_id: resolvedCityId,
+      destination_id: resolvedDestinationId,
+      departure_date: dateRange.departureIso,
+      return_date: dateRange.returnIso,
       total_seats: Number(seats),
       package_price: Number(price),
       description: description.trim(),
@@ -198,7 +212,23 @@ export default function YatraEditor() {
     }
     setBusy(true);
     try {
-      const body = { ...payload(), organiser_id: profile!.organiserId };
+      const [resolvedCityId, resolvedDestinationId] = await Promise.all([
+        resolveLocationId("city", startingCityPlace),
+        resolveLocationId("destination", destinationPlace),
+      ]);
+      if (!resolvedCityId || !resolvedDestinationId) {
+        throw new Error("Select verified places for Starting city and Destination.");
+      }
+      if (startingCityPlace) {
+        setStartingCityPlace({ ...startingCityPlace, id: resolvedCityId });
+      }
+      if (destinationPlace) {
+        setDestinationPlace({ ...destinationPlace, id: resolvedDestinationId });
+      }
+      const body = {
+        ...payload(resolvedCityId, resolvedDestinationId),
+        organiser_id: profile!.organiserId,
+      };
       let targetId = yatraId;
       if (targetId) {
         const { error: updateError } = await supabase.from("yatras").update(body).eq("id", targetId);
@@ -294,40 +324,36 @@ export default function YatraEditor() {
         <>
           <Field label="Yatra name *" value={name} onChangeText={setName} />
 
-          <Text style={styles.fieldLabel}>Starting city *</Text>
-          <View style={styles.chipWrap}>
-            {cities.map((city) => {
-              const selected = cityId === city.id;
-              return (
-                <Pressable
-                  key={city.id}
-                  onPress={() => setCityId(city.id)}
-                  style={[styles.chip, selected && styles.chipActive]}
-                >
-                  <Text style={[styles.chipText, selected && styles.chipTextActive]}>{city.name}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <StatePlacePicker
+            label="Starting city *"
+            kind="city"
+            selectedState={startingCityState}
+            selectedPlace={startingCityPlace}
+            onChangeState={setStartingCityState}
+            onChangePlace={setStartingCityPlace}
+            placePlaceholder="Type departure city or town..."
+          />
 
-          <Text style={styles.fieldLabel}>Destination *</Text>
-          <View style={styles.chipWrap}>
-            {destinations.map((item) => {
-              const selected = destinationId === item.id;
-              return (
-                <Pressable
-                  key={item.id}
-                  onPress={() => setDestinationId(item.id)}
-                  style={[styles.chip, selected && styles.chipActive]}
-                >
-                  <Text style={[styles.chipText, selected && styles.chipTextActive]}>{item.name}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <StatePlacePicker
+            label="Destination *"
+            kind="destination"
+            selectedState={destinationState}
+            selectedPlace={destinationPlace}
+            onChangeState={setDestinationState}
+            onChangePlace={setDestinationPlace}
+            placePlaceholder="Type destination city, town, or tirth..."
+          />
 
-          <Field label="Departure date *" placeholder="YYYY-MM-DD" value={departure} onChangeText={setDeparture} />
-          <Field label="Return date *" placeholder="YYYY-MM-DD" value={ret} onChangeText={setRet} />
+          <DateAutoInput
+            label="Departure date * (DD-MM-YYYY)"
+            value={departure}
+            onChangeText={setDeparture}
+          />
+          <DateAutoInput
+            label="Return date * (DD-MM-YYYY)"
+            value={ret}
+            onChangeText={setRet}
+          />
           <Field label="Total seats *" keyboardType="numeric" value={seats} onChangeText={setSeats} />
           <Field label="Price per person (₹) *" keyboardType="numeric" value={price} onChangeText={setPrice} />
           <Field label="Minimum age (optional)" keyboardType="numeric" value={minAge} onChangeText={setMinAge} />
@@ -440,18 +466,6 @@ const styles = StyleSheet.create({
   },
   backText: { fontSize: 13, fontWeight: "700", color: colors.purpleDark },
   fieldLabel: { color: colors.ink, fontWeight: "600", fontSize: 14 },
-  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: colors.bgSoft,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  chipActive: { backgroundColor: colors.purple, borderColor: colors.purple },
-  chipText: { fontSize: 13, fontWeight: "600", color: colors.ink },
-  chipTextActive: { color: colors.white },
   rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   sectionTitle: { fontSize: 15, fontWeight: "700", color: colors.ink },
   addDayBtn: {

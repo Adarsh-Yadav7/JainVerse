@@ -32,7 +32,16 @@ Deno.serve(async (req) => {
 
     const admin = createAdminClient();
     const email = internalEmail(phone);
-    const { data: existing } = await admin.from("profiles").select("id").eq("phone", phone).maybeSingle();
+    const { data: existing } = await admin
+      .from("profiles")
+      .select("id, is_active, account_status, blocked_reason")
+      .eq("phone", phone)
+      .maybeSingle();
+
+    if (existing && (!existing.is_active || existing.account_status !== "active")) {
+      const reason = existing.blocked_reason ? ` Reason: ${existing.blocked_reason}` : "";
+      return jsonError(`Your account has been blocked or suspended.${reason}`, 403, "ACCOUNT_BLOCKED");
+    }
     let userId = existing?.id as string | undefined;
     if (!userId) {
       const { data: created, error } = await admin.auth.admin.createUser({
