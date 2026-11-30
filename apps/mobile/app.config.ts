@@ -19,7 +19,7 @@ function loadRootEnv(): void {
 loadRootEnv();
 
 const config: ExpoConfig = {
-  name: "Jain Yatra",
+  name: "JainVerse",
   slug: "jain-yatra",
   version: "0.1.0",
   orientation: "portrait",

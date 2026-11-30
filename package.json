@@ -11,6 +11,7 @@
     "mobile": "npm --prefix apps/mobile run start",
     "mobile:android": "npm --prefix apps/mobile run android",
     "db:apply": "node scripts/apply-migrations.mjs",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
     "typecheck": "npm --prefix packages/shared run typecheck && npm --prefix apps/mobile run typecheck"
   },
   "devDependencies": {

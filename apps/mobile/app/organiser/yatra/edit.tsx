@@ -1,18 +1,48 @@
+import { Image } from "expo-image";
+import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, Text } from "react-native";
-import * as ImagePicker from "expo-image-picker";
-import { Button, ErrorText, Field, Muted, Screen, Title } from "@/src/components/ui";
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { Button, Card, ErrorText, Field, Muted, Screen, Title } from "@/src/components/ui";
 import { useSession } from "@/src/features/auth/SessionProvider";
+import { mediaUrl } from "@/src/lib/env";
 import { supabase } from "@/src/lib/supabase";
 import { rpc, uploadImage } from "@/src/services/api";
 import { colors } from "@/src/theme";
 
 type Named = { id: string; name: string };
+type ItineraryDay = { day_number: number; title: string; details: string };
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isValidIsoDate(value: string): boolean {
+  if (!ISO_DATE_RE.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+function formatItineraryText(days: ItineraryDay[], fallback: string): string {
+  const nonEmpty = days.filter((d) => d.title.trim() || d.details.trim());
+  if (nonEmpty.length === 0) return fallback.trim();
+  return nonEmpty
+    .map((d, idx) => {
+      const head = `Day ${idx + 1}${d.title.trim() ? `: ${d.title.trim()}` : ""}`;
+      return d.details.trim() ? `${head}\n${d.details.trim()}` : head;
+    })
+    .join("\n\n");
+}
 
 export default function YatraEditor() {
   const params = useLocalSearchParams<{ id?: string }>();
   const { profile } = useSession();
+
   const [cities, setCities] = useState<Named[]>([]);
   const [destinations, setDestinations] = useState<Named[]>([]);
   const [name, setName] = useState("");
@@ -24,6 +54,7 @@ export default function YatraEditor() {
   const [price, setPrice] = useState("");
   const [description, setDescription] = useState("");
   const [itinerary, setItinerary] = useState("");
+  const [days, setDays] = useState<ItineraryDay[]>([{ day_number: 1, title: "", details: "" }]);
   const [stay, setStay] = useState("");
   const [transport, setTransport] = useState("");
   const [food, setFood] = useState("");
@@ -35,146 +66,426 @@ export default function YatraEditor() {
   const [upi, setUpi] = useState("");
   const [qrPath, setQrPath] = useState<string | null>(null);
   const [cover, setCover] = useState<string | null>(null);
+
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [yatraId, setYatraId] = useState<string | null>(params.id ?? null);
 
   useEffect(() => {
-    void Promise.all([
-      supabase.from("cities").select("id, name").order("name"),
-      supabase.from("destinations").select("id, name").order("name"),
-    ]).then(([cityRes, destRes]) => {
-      setCities((cityRes.data ?? []) as Named[]);
-      setDestinations((destRes.data ?? []) as Named[]);
-    });
-    if (!params.id) return;
-    void supabase.from("yatras").select("*").eq("id", params.id).maybeSingle().then(({ data }) => {
-      if (!data) return;
-      setName(data.name as string);
-      setCityId(data.starting_city_id as string);
-      setDestinationId(data.destination_id as string);
-      setDeparture(data.departure_date as string);
-      setRet(data.return_date as string);
-      setSeats(String(data.total_seats));
-      setPrice(String(data.package_price));
-      setDescription((data.description as string | null) ?? "");
-      setItinerary((data.itinerary_text as string | null) ?? "");
-      setStay((data.accommodation as string | null) ?? "");
-      setTransport((data.transportation as string | null) ?? "");
-      setFood((data.food as string | null) ?? "");
-      setIncluded((data.inclusions as string | null) ?? "");
-      setExcluded((data.exclusions as string | null) ?? "");
-      setTerms((data.terms as string | null) ?? "");
-      setMinAge(data.min_age ? String(data.min_age) : "");
-      setMaxAge(data.max_age ? String(data.max_age) : "");
-      setUpi((data.upi_id as string | null) ?? "");
-      setQrPath((data.upi_qr_path as string | null) ?? null);
-      setCover((data.cover_path as string | null) ?? null);
-    });
+    void (async () => {
+      setLoading(true);
+      try {
+        const [cityRes, destRes] = await Promise.all([
+          supabase.from("cities").select("id, name").order("name"),
+          supabase.from("destinations").select("id, name").order("name"),
+        ]);
+        setCities((cityRes.data ?? []) as Named[]);
+        setDestinations((destRes.data ?? []) as Named[]);
+
+        if (params.id) {
+          const [{ data }, { data: dayRows }] = await Promise.all([
+            supabase.from("yatras").select("*").eq("id", params.id).maybeSingle(),
+            supabase
+              .from("yatra_days")
+              .select("day_number, title, details")
+              .eq("yatra_id", params.id)
+              .order("day_number"),
+          ]);
+          if (data) {
+            setName(data.name as string);
+            setCityId(data.starting_city_id as string);
+            setDestinationId(data.destination_id as string);
+            setDeparture(data.departure_date as string);
+            setRet(data.return_date as string);
+            setSeats(String(data.total_seats));
+            setPrice(String(data.package_price));
+            setDescription((data.description as string | null) ?? "");
+            setItinerary((data.itinerary_text as string | null) ?? "");
+            setStay((data.accommodation as string | null) ?? "");
+            setTransport((data.transportation as string | null) ?? "");
+            setFood((data.food as string | null) ?? "");
+            setIncluded((data.inclusions as string | null) ?? "");
+            setExcluded((data.exclusions as string | null) ?? "");
+            setTerms((data.terms as string | null) ?? "");
+            setMinAge(data.min_age ? String(data.min_age) : "");
+            setMaxAge(data.max_age ? String(data.max_age) : "");
+            setUpi((data.upi_id as string | null) ?? "");
+            setQrPath((data.upi_qr_path as string | null) ?? null);
+            setCover((data.cover_path as string | null) ?? null);
+          }
+          if (dayRows && dayRows.length > 0) {
+            setDays(dayRows as ItineraryDay[]);
+          }
+        }
+      } finally {
+        setLoading(false);
+      }
+    })();
   }, [params.id]);
+
+  function validate(): string | null {
+    if (!profile?.organiserId) return "Organiser account not found.";
+    if (!name.trim()) return "Yatra name is required.";
+    if (!cityId) return "Select a starting city.";
+    if (!destinationId) return "Select a destination.";
+    if (!isValidIsoDate(departure.trim())) return "Enter a valid departure date (YYYY-MM-DD).";
+    if (!isValidIsoDate(ret.trim())) return "Enter a valid return date (YYYY-MM-DD).";
+    if (ret.trim() < departure.trim()) return "Return date cannot be before departure date.";
+    const seatNum = Number(seats);
+    if (!Number.isInteger(seatNum) || seatNum <= 0) return "Total seats must be a whole number above 0.";
+    const priceNum = Number(price);
+    if (price.trim() === "" || Number.isNaN(priceNum) || priceNum < 0) return "Enter a valid package price.";
+    const min = minAge.trim() ? Number(minAge) : null;
+    const max = maxAge.trim() ? Number(maxAge) : null;
+    if (min !== null && (Number.isNaN(min) || min < 0)) return "Minimum age must be 0 or higher.";
+    if (max !== null && (Number.isNaN(max) || max < 0)) return "Maximum age must be 0 or higher.";
+    if (min !== null && max !== null && min > max) return "Minimum age cannot exceed maximum age.";
+    return null;
+  }
+
+  async function syncItineraryDays(targetYatraId: string) {
+    const cleanDays = days
+      .map((d, index) => ({
+        yatra_id: targetYatraId,
+        day_number: index + 1,
+        title: d.title.trim(),
+        details: d.details.trim(),
+      }))
+      .filter((d) => d.title || d.details);
+
+    await supabase.from("yatra_days").delete().eq("yatra_id", targetYatraId);
+    if (cleanDays.length > 0) {
+      const { error: dayErr } = await supabase.from("yatra_days").insert(cleanDays);
+      if (dayErr) throw dayErr;
+    }
+  }
 
   function payload() {
     return {
       name: name.trim(),
       starting_city_id: cityId,
       destination_id: destinationId,
-      departure_date: departure,
-      return_date: ret,
+      departure_date: departure.trim(),
+      return_date: ret.trim(),
       total_seats: Number(seats),
       package_price: Number(price),
-      description,
-      itinerary_text: itinerary,
-      accommodation: stay,
-      transportation: transport,
-      food,
-      inclusions: included,
-      exclusions: excluded,
-      terms,
-      min_age: minAge ? Number(minAge) : null,
-      max_age: maxAge ? Number(maxAge) : null,
-      upi_id: upi,
+      description: description.trim(),
+      itinerary_text: formatItineraryText(days, itinerary),
+      accommodation: stay.trim(),
+      transportation: transport.trim(),
+      food: food.trim(),
+      inclusions: included.trim(),
+      exclusions: excluded.trim(),
+      terms: terms.trim(),
+      min_age: minAge.trim() ? Number(minAge) : null,
+      max_age: maxAge.trim() ? Number(maxAge) : null,
+      upi_id: upi.trim(),
       upi_qr_path: qrPath,
       cover_path: cover,
       updated_at: new Date().toISOString(),
     };
   }
 
-  async function save() {
+  async function save(): Promise<string | null> {
     setError(null);
-    if (!profile?.organiserId || !cityId || !destinationId || !name.trim()) {
-      setError("Name, city, and destination are required.");
-      return;
+    setStatusMessage(null);
+    const problem = validate();
+    if (problem) {
+      setError(problem);
+      return null;
     }
-    const body = { ...payload(), organiser_id: profile.organiserId };
-    if (yatraId) {
-      const { error: updateError } = await supabase.from("yatras").update(body).eq("id", yatraId);
-      if (updateError) setError(updateError.message);
-      else setError("Draft saved.");
-      return;
-    }
-    const { data, error: insertError } = await supabase.from("yatras").insert(body).select("id").single();
-    if (insertError) setError(insertError.message);
-    else {
-      setYatraId(data.id as string);
-      setError("Draft saved.");
+    setBusy(true);
+    try {
+      const body = { ...payload(), organiser_id: profile!.organiserId };
+      let targetId = yatraId;
+      if (targetId) {
+        const { error: updateError } = await supabase.from("yatras").update(body).eq("id", targetId);
+        if (updateError) throw updateError;
+      } else {
+        const { data, error: insertError } = await supabase
+          .from("yatras")
+          .insert(body)
+          .select("id")
+          .single();
+        if (insertError) throw insertError;
+        targetId = data.id as string;
+        setYatraId(targetId);
+      }
+      await syncItineraryDays(targetId);
+      setStatusMessage("Draft saved.");
+      return targetId;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save draft.");
+      return null;
+    } finally {
+      setBusy(false);
     }
   }
 
   async function publish() {
+    setError(null);
+    setStatusMessage(null);
+    const savedId = await save();
+    if (!savedId) return;
+    setBusy(true);
     try {
-      if (!yatraId) {
-        setError("Save the draft first.");
-        return;
-      }
-      await rpc<string>("publish_yatra", { p_yatra_id: yatraId });
-      setError("Published.");
+      const nextStatus = await rpc<string>("publish_yatra", { p_yatra_id: savedId });
+      setStatusMessage(
+        nextStatus === "pending_review"
+          ? "Submitted for admin approval."
+          : "Yatra published.",
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not publish.");
+    } finally {
+      setBusy(false);
     }
   }
 
   async function pick(kind: "cover" | "qr") {
-    if (!yatraId) {
-      setError("Save the draft before uploading images.");
-      return;
+    setError(null);
+    setStatusMessage(null);
+    let targetId = yatraId;
+    if (!targetId) {
+      targetId = await save();
+      if (!targetId) return;
     }
-    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.7 });
+    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.75 });
     if (picked.canceled || !picked.assets[0]) return;
-    const path = `${yatraId}/${kind}.jpg`;
-    await uploadImage("yatra-media", path, picked.assets[0].uri);
-    if (kind === "cover") setCover(path);
-    else setQrPath(path);
-    await supabase.from("yatras").update(kind === "cover" ? { cover_path: path } : { upi_qr_path: path }).eq("id", yatraId);
+    setBusy(true);
+    try {
+      const path = `${targetId}/${kind}-${Date.now()}.jpg`;
+      await uploadImage("yatra-media", path, picked.assets[0].uri);
+      const patch = kind === "cover" ? { cover_path: path } : { upi_qr_path: path };
+      const { error: updErr } = await supabase.from("yatras").update(patch).eq("id", targetId);
+      if (updErr) throw updErr;
+      if (kind === "cover") setCover(path);
+      else setQrPath(path);
+      setStatusMessage(kind === "cover" ? "Cover image uploaded." : "Payment QR uploaded.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not upload image.");
+    } finally {
+      setBusy(false);
+    }
   }
+
+  function updateDay(index: number, patch: Partial<ItineraryDay>) {
+    setDays((prev) => prev.map((d, i) => (i === index ? { ...d, ...patch } : d)));
+  }
+
+  const coverUri = mediaUrl(cover);
+  const qrUri = mediaUrl(qrPath);
 
   return (
     <Screen>
+      <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={8}>
+        <Text style={styles.backText}>← Back</Text>
+      </Pressable>
       <Title>{yatraId ? "Edit yatra" : "New yatra"}</Title>
-      <Field label="Yatra name" value={name} onChangeText={setName} />
-      <Muted>Starting city</Muted>
-      {cities.map((city) => <Pressable key={city.id} onPress={() => setCityId(city.id)}><Text style={{ color: cityId === city.id ? colors.green : colors.ink }}>{city.name}</Text></Pressable>)}
-      <Muted>Destination</Muted>
-      {destinations.map((item) => <Pressable key={item.id} onPress={() => setDestinationId(item.id)}><Text style={{ color: destinationId === item.id ? colors.green : colors.ink }}>{item.name}</Text></Pressable>)}
-      <Field label="Departure date" placeholder="YYYY-MM-DD" value={departure} onChangeText={setDeparture} />
-      <Field label="Return date" placeholder="YYYY-MM-DD" value={ret} onChangeText={setRet} />
-      <Field label="Total seats" keyboardType="numeric" value={seats} onChangeText={setSeats} />
-      <Field label="Price per person" keyboardType="numeric" value={price} onChangeText={setPrice} />
-      <Field label="Minimum age" keyboardType="numeric" value={minAge} onChangeText={setMinAge} />
-      <Field label="Maximum age" keyboardType="numeric" value={maxAge} onChangeText={setMaxAge} />
-      <Field label="Description" value={description} onChangeText={setDescription} multiline />
-      <Field label="Day-wise itinerary" value={itinerary} onChangeText={setItinerary} multiline />
-      <Field label="Accommodation" value={stay} onChangeText={setStay} />
-      <Field label="Transportation" value={transport} onChangeText={setTransport} />
-      <Field label="Food" value={food} onChangeText={setFood} />
-      <Field label="Included" value={included} onChangeText={setIncluded} multiline />
-      <Field label="Excluded" value={excluded} onChangeText={setExcluded} multiline />
-      <Field label="Cancellation policy" value={terms} onChangeText={setTerms} multiline />
-      <Field label="UPI ID for this yatra" value={upi} onChangeText={setUpi} autoCapitalize="none" />
-      <Button label="Save draft" onPress={() => void save()} />
-      <Button label="Upload cover" tone="ghost" onPress={() => void pick("cover")} />
-      <Button label="Upload payment QR" tone="ghost" onPress={() => void pick("qr")} />
-      <Button label="Preview public page" tone="ghost" onPress={() => yatraId && router.push({ pathname: "/yatra/[id]", params: { id: yatraId } })} />
-      <Button label="Publish" onPress={() => void publish()} />
+
+      {loading ? (
+        <Card>
+          <ActivityIndicator color={colors.purple} />
+          <Muted>Loading Yatra editor…</Muted>
+        </Card>
+      ) : (
+        <>
+          <Field label="Yatra name *" value={name} onChangeText={setName} />
+
+          <Text style={styles.fieldLabel}>Starting city *</Text>
+          <View style={styles.chipWrap}>
+            {cities.map((city) => {
+              const selected = cityId === city.id;
+              return (
+                <Pressable
+                  key={city.id}
+                  onPress={() => setCityId(city.id)}
+                  style={[styles.chip, selected && styles.chipActive]}
+                >
+                  <Text style={[styles.chipText, selected && styles.chipTextActive]}>{city.name}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Text style={styles.fieldLabel}>Destination *</Text>
+          <View style={styles.chipWrap}>
+            {destinations.map((item) => {
+              const selected = destinationId === item.id;
+              return (
+                <Pressable
+                  key={item.id}
+                  onPress={() => setDestinationId(item.id)}
+                  style={[styles.chip, selected && styles.chipActive]}
+                >
+                  <Text style={[styles.chipText, selected && styles.chipTextActive]}>{item.name}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Field label="Departure date *" placeholder="YYYY-MM-DD" value={departure} onChangeText={setDeparture} />
+          <Field label="Return date *" placeholder="YYYY-MM-DD" value={ret} onChangeText={setRet} />
+          <Field label="Total seats *" keyboardType="numeric" value={seats} onChangeText={setSeats} />
+          <Field label="Price per person (₹) *" keyboardType="numeric" value={price} onChangeText={setPrice} />
+          <Field label="Minimum age (optional)" keyboardType="numeric" value={minAge} onChangeText={setMinAge} />
+          <Field label="Maximum age (optional)" keyboardType="numeric" value={maxAge} onChangeText={setMaxAge} />
+          <Field label="Description" value={description} onChangeText={setDescription} multiline />
+
+          <Card>
+            <View style={styles.rowBetween}>
+              <Text style={styles.sectionTitle}>Day-wise itinerary</Text>
+              <Pressable
+                onPress={() =>
+                  setDays((prev) => [
+                    ...prev,
+                    { day_number: prev.length + 1, title: "", details: "" },
+                  ])
+                }
+                style={styles.addDayBtn}
+              >
+                <Text style={styles.addDayText}>+ Add day</Text>
+              </Pressable>
+            </View>
+            {days.map((day, idx) => (
+              <View key={idx} style={styles.dayBox}>
+                <View style={styles.rowBetween}>
+                  <Text style={styles.dayHeading}>Day {idx + 1}</Text>
+                  {days.length > 1 ? (
+                    <Pressable
+                      onPress={() => setDays((prev) => prev.filter((_, i) => i !== idx))}
+                    >
+                      <Text style={styles.removeDayText}>Remove</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Day title (e.g. Arrival & Darshan)"
+                  placeholderTextColor={colors.muted}
+                  value={day.title}
+                  onChangeText={(text) => updateDay(idx, { title: text })}
+                />
+                <TextInput
+                  style={[styles.input, { minHeight: 68 }]}
+                  placeholder="Activities, darshan timings, travel notes"
+                  placeholderTextColor={colors.muted}
+                  value={day.details}
+                  onChangeText={(text) => updateDay(idx, { details: text })}
+                  multiline
+                />
+              </View>
+            ))}
+          </Card>
+
+          <Field label="Accommodation" value={stay} onChangeText={setStay} />
+          <Field label="Transportation" value={transport} onChangeText={setTransport} />
+          <Field label="Food" value={food} onChangeText={setFood} />
+          <Field label="Included" value={included} onChangeText={setIncluded} multiline />
+          <Field label="Excluded" value={excluded} onChangeText={setExcluded} multiline />
+          <Field label="Cancellation policy" value={terms} onChangeText={setTerms} multiline />
+          <Field
+            label="UPI ID override (optional — uses account UPI by default)"
+            value={upi}
+            onChangeText={setUpi}
+            autoCapitalize="none"
+          />
+
+          {coverUri ? (
+            <Card>
+              <Text style={styles.fieldLabel}>Cover preview</Text>
+              <Image source={{ uri: coverUri }} style={styles.coverPreview} contentFit="cover" />
+            </Card>
+          ) : null}
+          {qrUri ? (
+            <Card>
+              <Text style={styles.fieldLabel}>Payment QR preview</Text>
+              <Image source={{ uri: qrUri }} style={styles.qrPreview} contentFit="contain" />
+            </Card>
+          ) : null}
+
+          <Button label="Save draft" busy={busy} onPress={() => void save()} />
+          <Button label="Upload cover image" tone="ghost" busy={busy} onPress={() => void pick("cover")} />
+          <Button label="Upload Yatra QR override (optional)" tone="ghost" busy={busy} onPress={() => void pick("qr")} />
+          {yatraId ? (
+            <Button
+              label="Preview public page"
+              tone="ghost"
+              onPress={() => router.push({ pathname: "/yatra/[id]", params: { id: yatraId } })}
+            />
+          ) : null}
+          <Button label="Publish" busy={busy} onPress={() => void publish()} />
+        </>
+      )}
+
+      {statusMessage ? (
+        <View style={styles.successBox}>
+          <Text style={styles.successText}>{statusMessage}</Text>
+        </View>
+      ) : null}
       <ErrorText>{error}</ErrorText>
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  backBtn: {
+    alignSelf: "flex-start",
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: colors.purpleSoft,
+  },
+  backText: { fontSize: 13, fontWeight: "700", color: colors.purpleDark },
+  fieldLabel: { color: colors.ink, fontWeight: "600", fontSize: 14 },
+  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: colors.bgSoft,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  chipActive: { backgroundColor: colors.purple, borderColor: colors.purple },
+  chipText: { fontSize: 13, fontWeight: "600", color: colors.ink },
+  chipTextActive: { color: colors.white },
+  rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  sectionTitle: { fontSize: 15, fontWeight: "700", color: colors.ink },
+  addDayBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: colors.purpleSoft,
+  },
+  addDayText: { fontSize: 12, fontWeight: "700", color: colors.purpleDark },
+  dayBox: {
+    gap: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+  },
+  dayHeading: { fontSize: 13, fontWeight: "700", color: colors.purpleDark },
+  removeDayText: { fontSize: 12, fontWeight: "600", color: colors.danger },
+  input: {
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    color: colors.ink,
+  },
+  coverPreview: { width: "100%", height: 170, borderRadius: 12, backgroundColor: colors.purpleSoft },
+  qrPreview: { width: "100%", height: 180, borderRadius: 12, backgroundColor: colors.bgSoft },
+  successBox: {
+    backgroundColor: colors.successSoft,
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: colors.success,
+  },
+  successText: { color: colors.success, fontSize: 13, fontWeight: "600" },
+});

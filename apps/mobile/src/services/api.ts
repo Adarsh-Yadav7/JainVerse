@@ -26,13 +26,30 @@ export async function invoke<T>(name: string, body: Record<string, unknown>): Pr
   return data as T;
 }
 
+function contentTypeForPath(path: string): string {
+  const lower = path.toLowerCase();
+  if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".webp")) return "image/webp";
+  return "image/jpeg";
+}
+
 export async function uploadImage(bucket: "yatra-media" | "chat-files" | "organiser-docs", path: string, uri: string) {
   const response = await fetch(uri);
   const bytes = await response.arrayBuffer();
   const { error } = await supabase.storage.from(bucket).upload(path, bytes, {
-    contentType: "image/jpeg",
+    contentType: contentTypeForPath(path),
     upsert: true,
   });
   if (error) throw new Error(error.message);
   return path;
+}
+
+export async function removeStorageFiles(
+  bucket: "yatra-media" | "chat-files" | "organiser-docs",
+  paths: string[],
+) {
+  const cleaned = paths.filter((p) => Boolean(p && p.trim()));
+  if (cleaned.length === 0) return;
+  const { error } = await supabase.storage.from(bucket).remove(cleaned);
+  if (error) throw new Error(error.message);
 }

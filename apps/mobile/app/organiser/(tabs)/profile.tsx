@@ -1,64 +1,376 @@
-import { router } from "expo-router";
-import { useEffect, useState } from "react";
+import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
-import { Button, ErrorText, Field, Muted, Screen, Title } from "@/src/components/ui";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useState } from "react";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { Button, Card, ErrorText, Field, Muted, Pill, Screen, Title } from "@/src/components/ui";
 import { useSession } from "@/src/features/auth/SessionProvider";
+import { mediaUrl } from "@/src/lib/env";
+import { supabase } from "@/src/lib/supabase";
 import { rpc, uploadImage } from "@/src/services/api";
+import { colors } from "@/src/theme";
+
+type City = { id: string; name: string };
+type OrganiserRecord = {
+  id: string;
+  organiser_name: string | null;
+  business_name: string | null;
+  description: string | null;
+  logo_path: string | null;
+  instagram_url: string | null;
+  website_url: string | null;
+  public_city_id: string | null;
+  upi_id: string | null;
+  upi_qr_path: string | null;
+  verification_status: string;
+  account_status: string;
+};
+
+type SummaryYatra = { id: string; name: string; status: string; departure_date: string };
 
 export default function OrganiserProfile() {
   const { profile, signOut } = useSession();
+
+  const [cities, setCities] = useState<City[]>([]);
   const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
   const [business, setBusiness] = useState("");
+  const [description, setDescription] = useState("");
   const [logo, setLogo] = useState<string | null>(null);
+  const [instagramUrl, setInstagramUrl] = useState("");
+  const [websiteUrl, setWebsiteUrl] = useState("");
+  const [publicCityId, setPublicCityId] = useState<string | null>(null);
+  const [upiId, setUpiId] = useState("");
+  const [upiQrPath, setUpiQrPath] = useState<string | null>(null);
+  const [verificationStatus, setVerificationStatus] = useState("unverified");
+  const [accountStatus, setAccountStatus] = useState("active");
+  const [rating, setRating] = useState(0);
+  const [reviewCount, setReviewCount] = useState(0);
+  const [completedYatras, setCompletedYatras] = useState<SummaryYatra[]>([]);
+  const [publishedGalleries, setPublishedGalleries] = useState(0);
+
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    void rpc<Record<string, string | null>>("get_my_organiser").then((row) => {
-      if (!row) return;
-      setName(row.organiser_name ?? "");
-      setDescription(row.description ?? "");
-      setBusiness(row.business_name ?? "");
-      setLogo(row.logo_path);
-    }).catch((err: Error) => setError(err.message));
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [row, cityRes] = await Promise.all([
+        rpc<OrganiserRecord | null>("get_my_organiser"),
+        supabase.from("cities").select("id, name").order("name"),
+      ]);
+      setCities((cityRes.data ?? []) as City[]);
+      if (row) {
+        setName(row.organiser_name ?? "");
+        setBusiness(row.business_name ?? "");
+        setDescription(row.description ?? "");
+        setLogo(row.logo_path ?? null);
+        setInstagramUrl(row.instagram_url ?? "");
+        setWebsiteUrl(row.website_url ?? "");
+        setPublicCityId(row.public_city_id ?? null);
+        setUpiId(row.upi_id ?? "");
+        setUpiQrPath(row.upi_qr_path ?? null);
+        setVerificationStatus(row.verification_status ?? "unverified");
+        setAccountStatus(row.account_status ?? "active");
+
+        const [avg, count, completedRes, galleriesRes] = await Promise.all([
+          rpc<number>("organiser_rating", { p_organiser_id: row.id }).catch(() => 0),
+          rpc<number>("organiser_review_count", { p_organiser_id: row.id }).catch(() => 0),
+          supabase
+            .from("yatras")
+            .select("id, name, status, departure_date")
+            .eq("organiser_id", row.id)
+            .eq("status", "completed")
+            .order("departure_date", { ascending: false })
+            .limit(5),
+          supabase
+            .from("organiser_yatra_galleries")
+            .select("id", { count: "exact", head: true })
+            .eq("organiser_id", row.id)
+            .eq("status", "published"),
+        ]);
+        setRating(Number(avg ?? 0));
+        setReviewCount(Number(count ?? 0));
+        setCompletedYatras((completedRes.data ?? []) as SummaryYatra[]);
+        setPublishedGalleries(galleriesRes.count ?? 0);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load organiser profile.");
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  async function pick() {
-    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.7 });
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load]),
+  );
+
+  async function pickLogo() {
+    setError(null);
+    setStatusMessage(null);
+    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.75 });
     if (picked.canceled || !picked.assets[0]) return;
-    const path = profile?.organiserId
-      ? `organisers/${profile.organiserId}/${Date.now()}.jpg`
-      : `organisers/${Date.now()}.jpg`;
-    await uploadImage("yatra-media", path, picked.assets[0].uri);
-    setLogo(path);
+    setBusy(true);
+    try {
+      const path = profile?.organiserId
+        ? `organisers/${profile.organiserId}/${Date.now()}.jpg`
+        : `organisers/${Date.now()}.jpg`;
+      await uploadImage("yatra-media", path, picked.assets[0].uri);
+      setLogo(path);
+      setStatusMessage("Logo uploaded. Tap Save profile to apply.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not upload logo.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function pickQr() {
+    setError(null);
+    setStatusMessage(null);
+    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
+    if (picked.canceled || !picked.assets[0]) return;
+    setBusy(true);
+    try {
+      const path = profile?.organiserId
+        ? `organisers/${profile.organiserId}/qr-${Date.now()}.jpg`
+        : `organisers/qr-${Date.now()}.jpg`;
+      await uploadImage("yatra-media", path, picked.assets[0].uri);
+      setUpiQrPath(path);
+      setStatusMessage("Payment QR uploaded. Tap Save profile to apply.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not upload payment QR.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function save() {
+    if (!name.trim()) {
+      setError("Display name is required.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setStatusMessage(null);
     try {
       await rpc("upsert_my_organiser_profile", {
-        p_organiser_name: name,
-        p_description: description,
+        p_organiser_name: name.trim(),
+        p_description: description.trim(),
         p_logo_path: logo,
-        p_business_name: business,
+        p_business_name: business.trim(),
         p_upi_note: null,
+        p_instagram_url: instagramUrl.trim(),
+        p_website_url: websiteUrl.trim(),
+        p_public_city_id: publicCityId,
+        p_upi_id: upiId.trim(),
+        p_upi_qr_path: upiQrPath,
       });
-      setError("Saved.");
+      setStatusMessage("Organiser profile saved.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save.");
+      setError(err instanceof Error ? err.message : "Could not save profile.");
+    } finally {
+      setBusy(false);
     }
   }
+
+  const logoUri = mediaUrl(logo);
+  const qrUri = mediaUrl(upiQrPath);
 
   return (
     <Screen>
       <Title>Organiser profile</Title>
-      <Field label="Name" value={name} onChangeText={setName} />
-      <Field label="Business name" value={business} onChangeText={setBusiness} />
-      <Field label="Description" value={description} onChangeText={setDescription} multiline />
-      <Button label="Upload logo" tone="ghost" onPress={() => void pick()} />
-      <Button label="Save" onPress={() => void save()} />
-      <Muted>Completed yatras and ratings show on each public yatra page.</Muted>
-      <Button label="Log out" tone="danger" onPress={() => void signOut().then(() => router.replace("/login"))} />
+
+      {loading ? (
+        <Card>
+          <ActivityIndicator color={colors.purple} />
+          <Muted>Loading profile…</Muted>
+        </Card>
+      ) : (
+        <>
+          <Card>
+            <View style={styles.badgeRow}>
+              <Pill label={`Verification: ${verificationStatus}`} />
+              <Pill label={`Account: ${accountStatus}`} />
+            </View>
+            <Text style={styles.statsLine}>
+              Rating: {reviewCount > 0 ? `${rating.toFixed(1)} ★ (${reviewCount} reviews)` : "No reviews yet"} ·{" "}
+              {publishedGalleries} published galleries
+            </Text>
+            {profile?.organiserId ? (
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <View style={{ flex: 1 }}>
+                  <Button
+                    label="Preview public profile"
+                    tone="ghost"
+                    onPress={() =>
+                      router.push({ pathname: "/user/organiser/[id]", params: { id: profile.organiserId! } })
+                    }
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Button
+                    label="View reviews"
+                    tone="ghost"
+                    onPress={() => router.push("/organiser/reviews")}
+                  />
+                </View>
+              </View>
+            ) : null}
+          </Card>
+
+          <Card>
+            <View style={styles.logoRow}>
+              {logoUri ? (
+                <Image source={{ uri: logoUri }} style={styles.logo} contentFit="cover" />
+              ) : (
+                <View style={[styles.logo, styles.logoFallback]}>
+                  <Text style={styles.logoInitials}>
+                    {(name || "JV").slice(0, 2).toUpperCase()}
+                  </Text>
+                </View>
+              )}
+              <View style={{ flex: 1 }}>
+                <Button label="Upload logo" tone="ghost" busy={busy} onPress={() => void pickLogo()} />
+              </View>
+            </View>
+
+            <Field label="Display name *" value={name} onChangeText={setName} />
+            <Field label="Business / Sangh name" value={business} onChangeText={setBusiness} />
+            <Field label="Description" value={description} onChangeText={setDescription} multiline />
+            <Field
+              label="Instagram URL"
+              value={instagramUrl}
+              onChangeText={setInstagramUrl}
+              placeholder="https://instagram.com/..."
+              autoCapitalize="none"
+            />
+            <Field
+              label="Website URL"
+              value={websiteUrl}
+              onChangeText={setWebsiteUrl}
+              placeholder="https://..."
+              autoCapitalize="none"
+            />
+            <Field
+              label="Default UPI ID (used across Yatras unless overridden)"
+              value={upiId}
+              onChangeText={setUpiId}
+              placeholder="sangh@upi"
+              autoCapitalize="none"
+            />
+            {qrUri ? (
+              <Image source={{ uri: qrUri }} style={{ width: "100%", height: 170, borderRadius: 12, backgroundColor: colors.bgSoft }} contentFit="contain" />
+            ) : (
+              <Muted>No default payment QR uploaded yet.</Muted>
+            )}
+            <Button
+              label={upiQrPath ? "Replace default payment QR" : "Upload default payment QR"}
+              tone="ghost"
+              busy={busy}
+              onPress={() => void pickQr()}
+            />
+
+            <Text style={styles.fieldLabel}>Public city</Text>
+            <View style={styles.chipWrap}>
+              {cities.map((city) => {
+                const selected = publicCityId === city.id;
+                return (
+                  <Pressable
+                    key={city.id}
+                    onPress={() => setPublicCityId(city.id)}
+                    style={[styles.chip, selected && styles.chipActive]}
+                  >
+                    <Text style={[styles.chipText, selected && styles.chipTextActive]}>
+                      {city.name}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Button label="Save profile" busy={busy} onPress={() => void save()} />
+          </Card>
+
+          {completedYatras.length > 0 ? (
+            <Card>
+              <Text style={styles.sectionTitle}>Completed Yatras & photo galleries</Text>
+              {completedYatras.map((item) => (
+                <Pressable
+                  key={item.id}
+                  onPress={() =>
+                    router.push({ pathname: "/organiser/gallery/[yatraId]", params: { yatraId: item.id } })
+                  }
+                  style={styles.yatraLinkRow}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.yatraLinkName}>{item.name}</Text>
+                    <Muted>{item.departure_date}</Muted>
+                  </View>
+                  <Text style={styles.yatraLinkAction}>Photos →</Text>
+                </Pressable>
+              ))}
+            </Card>
+          ) : null}
+
+          <Button
+            label="Log out"
+            tone="danger"
+            onPress={() => void signOut().then(() => router.replace("/login"))}
+          />
+        </>
+      )}
+
+      {statusMessage ? (
+        <View style={styles.successBox}>
+          <Text style={styles.successText}>{statusMessage}</Text>
+        </View>
+      ) : null}
       <ErrorText>{error}</ErrorText>
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  badgeRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  statsLine: { fontSize: 13.5, fontWeight: "600", color: colors.ink, marginTop: 4 },
+  logoRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  logo: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.purpleSoft },
+  logoFallback: { alignItems: "center", justifyContent: "center" },
+  logoInitials: { fontSize: 20, fontWeight: "700", color: colors.purpleDark },
+  fieldLabel: { color: colors.ink, fontWeight: "600", fontSize: 14, marginTop: 4 },
+  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: colors.bgSoft,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  chipActive: { backgroundColor: colors.purple, borderColor: colors.purple },
+  chipText: { fontSize: 13, fontWeight: "600", color: colors.ink },
+  chipTextActive: { color: colors.white },
+  sectionTitle: { fontSize: 15, fontWeight: "700", color: colors.ink },
+  yatraLinkRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+  },
+  yatraLinkName: { fontSize: 14, fontWeight: "700", color: colors.ink },
+  yatraLinkAction: { fontSize: 13, fontWeight: "700", color: colors.purple },
+  successBox: {
+    backgroundColor: colors.successSoft,
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: colors.success,
+  },
+  successText: { color: colors.success, fontSize: 13, fontWeight: "600" },
+});

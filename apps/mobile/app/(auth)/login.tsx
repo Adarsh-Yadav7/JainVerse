@@ -258,6 +258,15 @@ export default function LoginScreen() {
                   <Text style={s.primaryBtnText}>Sign In</Text>
                 )}
               </Pressable>
+
+              <Pressable
+                onPress={() => router.push("/set-password")}
+                style={({ pressed }) => [s.secondaryBtn, pressed && s.secondaryBtnPressed]}
+                accessibilityRole="button"
+                accessibilityLabel="Set password from invite link"
+              >
+                <Text style={s.secondaryBtnText}>Set password from invite link</Text>
+              </Pressable>
             </View>
           )}
 

@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
-import { Pressable, Text } from "react-native";
+import { useCallback, useEffect, useState } from "react";
+import { Pressable, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { APPROVAL_COPY } from "@jain-yatra/shared";
 import { Button, Card, ErrorText, Muted, Screen, Title } from "@/src/components/ui";
@@ -23,23 +23,48 @@ export default function YatraDetailScreen() {
   const [interestStatus, setInterestStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [needsProfile, setNeedsProfile] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    void (async () => {
-      const { data } = await supabase.from("yatra_cards").select("*").eq("id", id).maybeSingle();
-      setYatra((data as Yatra | null) ?? null);
-      const { data: gallery } = await supabase.from("yatra_images").select("storage_path").eq("yatra_id", id).order("sort_order");
-      setImages((gallery ?? []).map((row) => row.storage_path as string));
-      const { data: reviewRows } = await supabase.from("reviews").select("id, rating, body").eq("yatra_id", id).order("created_at", { ascending: false });
-      setReviews((reviewRows ?? []) as Review[]);
-      if (profile) {
-        const { data: mine } = await supabase.from("interest_requests").select("id, status").eq("yatra_id", id).eq("user_id", profile.userId).in("status", ["submitted", "approved", "waitlisted", "confirmed"]).maybeSingle();
-        setInterestId((mine?.id as string | undefined) ?? null);
-        setInterestStatus((mine?.status as string | undefined) ?? null);
-      }
-    })();
+  const load = useCallback(async () => {
+    const { data } = await supabase.from("yatra_cards").select("*").eq("id", id).maybeSingle();
+    setYatra((data as Yatra | null) ?? null);
+    const { data: gallery } = await supabase.from("yatra_images").select("storage_path").eq("yatra_id", id).order("sort_order");
+    setImages((gallery ?? []).map((row) => row.storage_path as string));
+    const { data: reviewRows } = await supabase.from("reviews").select("id, rating, body").eq("yatra_id", id).order("created_at", { ascending: false });
+    setReviews((reviewRows ?? []) as Review[]);
+    if (profile) {
+      const { data: mine } = await supabase.from("interest_requests").select("id, status").eq("yatra_id", id).eq("user_id", profile.userId).in("status", ["submitted", "approved", "waitlisted", "confirmed"]).maybeSingle();
+      setInterestId((mine?.id as string | undefined) ?? null);
+      setInterestStatus((mine?.status as string | undefined) ?? null);
+    }
   }, [id, profile]);
+
+  useEffect(() => {
+    void load();
+    if (!id) return;
+    const channel = supabase
+      .channel(`yatra-detail-${id}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "bookings", filter: `yatra_id=eq.${id}` },
+        () => {
+          void load();
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "yatras", filter: `id=eq.${id}` },
+        () => {
+          void load();
+        },
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [id, load]);
 
   async function interested() {
     setBusy(true);
@@ -49,6 +74,10 @@ export default function YatraDetailScreen() {
       if (!profile?.profileComplete) {
         setNeedsProfile(true);
         setError("Please complete your profile (including photo and occupation) before expressing interest.");
+        return;
+      }
+      if (!acceptedTerms) {
+        setError("Please confirm that you have read the cancellation policy and approval terms.");
         return;
       }
       const created = await rpc<string>("submit_interest", { p_yatra_id: id });
@@ -115,7 +144,45 @@ export default function YatraDetailScreen() {
       ))}
       {interestStatus ? <Muted>Your request is {interestStatus.replace(/_/g, " ")}.</Muted> : null}
       {interestStatus === "approved" ? <Muted>{APPROVAL_COPY}</Muted> : null}
-      {!interestStatus ? <Button label="I'm interested" busy={busy} onPress={() => void interested()} /> : null}
+      {!interestStatus && yatra.status === "published" && Number(yatra.seats_remaining ?? 0) > 0 ? (
+        <>
+          <Pressable
+            onPress={() => setAcceptedTerms((prev) => !prev)}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 10,
+              padding: 12,
+              borderRadius: 12,
+              borderWidth: 1,
+              borderColor: acceptedTerms ? colors.purple : colors.line,
+              backgroundColor: acceptedTerms ? colors.purpleSoft : colors.bgSoft,
+            }}
+          >
+            <View
+              style={{
+                width: 20,
+                height: 20,
+                borderRadius: 6,
+                borderWidth: 2,
+                borderColor: colors.purple,
+                backgroundColor: acceptedTerms ? colors.purple : colors.white,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              {acceptedTerms ? <Text style={{ color: colors.white, fontSize: 12, fontWeight: "700" }}>✓</Text> : null}
+            </View>
+            <Text style={{ flex: 1, fontSize: 13, color: colors.ink }}>
+              I accept the Yatra cancellation policy and understand organiser approval does not reserve a seat.
+            </Text>
+          </Pressable>
+          <Button label="I'm interested" busy={busy} onPress={() => void interested()} />
+        </>
+      ) : null}
+      {!interestStatus && (yatra.status !== "published" || Number(yatra.seats_remaining ?? 0) <= 0) ? (
+        <Muted>Registration is closed or seats are sold out for this Yatra.</Muted>
+      ) : null}
       {interestStatus === "approved" && interestId ? <Button label="Pay and confirm seat" onPress={() => router.push({ pathname: "/user/pay/[interestId]", params: { interestId } })} /> : null}
       {interestStatus === "confirmed" ? <Button label="Open trip chat" tone="ghost" onPress={() => router.push("/user/chats")} /> : null}
       {yatra.status === "completed" ? <Button label="Write a review" tone="ghost" onPress={() => router.push({ pathname: "/user/review/[yatraId]", params: { yatraId: id } })} /> : null}
