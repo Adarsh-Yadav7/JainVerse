@@ -16,6 +16,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useSession } from "@/src/features/auth/SessionProvider";
 import { supabase } from "@/src/lib/supabase";
 import { rpc } from "@/src/services/api";
 import { colors } from "@/src/theme";
@@ -29,6 +30,7 @@ type PublicLegalSettings = {
 };
 
 export default function LoginScreen() {
+  const { refresh } = useSession();
   const [mode, setMode] = useState<"phone" | "staff">("phone");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -75,16 +77,29 @@ export default function LoginScreen() {
 
     setBusy(true);
     setError(null);
-    const { error: signError } = await supabase.auth.signInWithPassword({
+    const { data: signData, error: signError } = await supabase.auth.signInWithPassword({
       email: trimmedEmail,
       password,
     });
-    setBusy(false);
 
     if (signError) {
+      setBusy(false);
       setError(signError.message);
       return;
     }
+
+    const loadedProfile = await refresh(signData.session);
+    setBusy(false);
+
+    if (!loadedProfile) {
+      setError("Could not load your account profile. Please try again.");
+      return;
+    }
+    if (!loadedProfile.isActive) {
+      setError("Your account is inactive or suspended. Please contact support.");
+      return;
+    }
+
     router.replace("/");
   }
 

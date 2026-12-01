@@ -12,6 +12,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useSession } from "@/src/features/auth/SessionProvider";
 import { supabase } from "@/src/lib/supabase";
 import { invoke, rpc } from "@/src/services/api";
 import { colors } from "@/src/theme";
@@ -20,6 +21,7 @@ const RESEND_COOLDOWN_SECONDS = 30;
 
 export default function OtpScreen() {
   const { phone } = useLocalSearchParams<{ phone: string }>();
+  const { refresh } = useSession();
   const [otp, setOtp] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
@@ -59,11 +61,18 @@ export default function OtpScreen() {
           otp: cleanOtp,
         },
       );
-      const { error: sessionError } = await supabase.auth.setSession({
+      const { data: sessData, error: sessionError } = await supabase.auth.setSession({
         access_token: session.access_token,
         refresh_token: session.refresh_token,
       });
       if (sessionError) throw new Error(sessionError.message);
+      const loadedProfile = await refresh(sessData.session);
+      if (!loadedProfile) {
+        throw new Error("Could not load your profile. Please try again.");
+      }
+      if (!loadedProfile.isActive) {
+        throw new Error("Your account is inactive or suspended. Please contact support.");
+      }
       router.replace("/");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not verify the code.");

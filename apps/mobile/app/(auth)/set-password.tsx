@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Button, Card, ErrorText, Field, Muted, Screen, Title } from "@/src/components/ui";
+import { useSession } from "@/src/features/auth/SessionProvider";
 import { supabase } from "@/src/lib/supabase";
 import { colors } from "@/src/theme";
 
@@ -30,6 +31,7 @@ function parseTokensFromUrl(url: string | null): {
 }
 
 export default function SetPasswordScreen() {
+  const { refresh } = useSession();
   const params = useLocalSearchParams<{
     access_token?: string;
     refresh_token?: string;
@@ -94,6 +96,7 @@ export default function SetPasswordScreen() {
     try {
       const { error: updErr } = await supabase.auth.updateUser({ password });
       if (updErr) throw updErr;
+      await refresh();
       setStatusMessage("Password updated. Redirecting…");
       router.replace("/");
     } catch (err) {

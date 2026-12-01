@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type Dispatch,
   type ReactNode,
@@ -37,7 +38,7 @@ type SessionValue = {
   session: Session | null;
   profile: AppProfile | null;
   loading: boolean;
-  refresh: () => Promise<void>;
+  refresh: (overrideSession?: Session | null) => Promise<AppProfile | null>;
   signOut: () => Promise<void>;
   unreadNotificationsCount: number;
   setUnreadNotificationsCount: Dispatch<SetStateAction<number>>;
@@ -116,8 +117,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [unreadNotificationsCount, setUnreadNotificationsCount] = useState(0);
 
+  const userIdRef = useRef<string | null>(null);
+  const inFlightRefreshRef = useRef<{ userId: string | null; promise: Promise<AppProfile | null> } | null>(null);
+
   const refreshUnreadNotifications = useCallback(async (explicitUserId?: string) => {
-    const uid = explicitUserId ?? session?.user.id;
+    const uid = explicitUserId ?? userIdRef.current;
     if (!uid) {
       setUnreadNotificationsCount(0);
       return 0;
@@ -133,34 +137,82 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       return nextCount;
     }
     return 0;
-  }, [session?.user.id]);
+  }, []);
 
-  const refresh = useCallback(async () => {
-    const { data } = await supabase.auth.getSession();
-    const next = data.session;
-    setSession(next);
-    if (!next) {
-      setProfile(null);
-      setUnreadNotificationsCount(0);
-      return;
-    }
-    const loaded = await loadProfile(next.user.id);
-    if (loaded && !loaded.isActive) {
-      await supabase.auth.signOut();
-      setSession(null);
-      setProfile(null);
-      setUnreadNotificationsCount(0);
-      return;
-    }
-    setProfile(loaded);
-    await refreshUnreadNotifications(next.user.id);
-    if (loaded?.isActive) void registerPushToken(next.user.id);
-  }, [refreshUnreadNotifications]);
+  const refresh = useCallback(
+    async (overrideSession?: Session | null): Promise<AppProfile | null> => {
+      const targetUserId = overrideSession?.user.id ?? null;
+      if (
+        inFlightRefreshRef.current &&
+        (overrideSession === undefined || inFlightRefreshRef.current.userId === targetUserId)
+      ) {
+        return inFlightRefreshRef.current.promise;
+      }
+
+      const task = (async (): Promise<AppProfile | null> => {
+        const next =
+          overrideSession !== undefined
+            ? overrideSession
+            : (await supabase.auth.getSession()).data.session;
+
+        if (!next) {
+          userIdRef.current = null;
+          setSession(null);
+          setProfile(null);
+          setUnreadNotificationsCount(0);
+          return null;
+        }
+
+        const loaded = await loadProfile(next.user.id);
+        if (!loaded || !loaded.isActive) {
+          if (loaded && !loaded.isActive) {
+            await supabase.auth.signOut();
+          }
+          userIdRef.current = null;
+          setSession(null);
+          setProfile(null);
+          setUnreadNotificationsCount(0);
+          return loaded;
+        }
+
+        userIdRef.current = next.user.id;
+        setSession(next);
+        setProfile(loaded);
+        await refreshUnreadNotifications(next.user.id);
+        void registerPushToken(next.user.id);
+        return loaded;
+      })();
+
+      const entry = { userId: targetUserId, promise: task };
+      inFlightRefreshRef.current = entry;
+      try {
+        return await task;
+      } finally {
+        if (inFlightRefreshRef.current === entry) {
+          inFlightRefreshRef.current = null;
+        }
+      }
+    },
+    [refreshUnreadNotifications],
+  );
 
   useEffect(() => {
     void refresh().finally(() => setLoading(false));
-    const { data: sub } = supabase.auth.onAuthStateChange(() => {
-      void refresh();
+    const { data: sub } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      if (event === "SIGNED_OUT") {
+        userIdRef.current = null;
+        setSession(null);
+        setProfile(null);
+        setUnreadNotificationsCount(0);
+        return;
+      }
+      if (
+        event === "SIGNED_IN" ||
+        event === "TOKEN_REFRESHED" ||
+        event === "USER_UPDATED"
+      ) {
+        void refresh(nextSession);
+      }
     });
     return () => sub.subscription.unsubscribe();
   }, [refresh]);
@@ -210,6 +262,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       loading,
       refresh,
       signOut: async () => {
+        userIdRef.current = null;
         await supabase.auth.signOut();
         setSession(null);
         setProfile(null);

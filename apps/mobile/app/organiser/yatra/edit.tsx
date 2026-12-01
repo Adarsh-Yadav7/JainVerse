@@ -262,11 +262,21 @@ export default function YatraEditor() {
     setBusy(true);
     try {
       const nextStatus = await rpc<string>("publish_yatra", { p_yatra_id: savedId });
-      setStatusMessage(
-        nextStatus === "pending_review"
-          ? "Submitted for admin approval."
-          : "Yatra published.",
-      );
+      const dateRange = validateYatraDateRange(departure, ret);
+      router.replace({
+        pathname: "/organiser/yatra/published",
+        params: {
+          id: savedId,
+          name: name.trim(),
+          startingCity: startingCityPlace?.name ?? "",
+          destination: destinationPlace?.name ?? "",
+          departureDate: dateRange.ok ? dateRange.departureIso : departure.trim(),
+          returnDate: dateRange.ok ? dateRange.returnIso : ret.trim(),
+          seats: seats.trim(),
+          price: price.trim(),
+          status: nextStatus,
+        },
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not publish.");
     } finally {
