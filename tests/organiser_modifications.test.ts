@@ -56,6 +56,19 @@ test("date validation enforces real calendar dates and departure/return ordering
   if (!reversed.ok) {
     assert.match(reversed.error, /earlier than departure date/i);
   }
+
+  const pastDeparture = validateYatraDateRange("30-11-2026", "05-12-2026", {
+    minDepartureIso: "2026-12-01",
+  });
+  assert.equal(pastDeparture.ok, false);
+  if (!pastDeparture.ok) {
+    assert.match(pastDeparture.error, /earlier than today/i);
+  }
+
+  const todayDeparture = validateYatraDateRange("01-12-2026", "05-12-2026", {
+    minDepartureIso: "2026-12-01",
+  });
+  assert.equal(todayDeparture.ok, true);
 });
 
 test("organiser bottom tabs replace Alerts with Group Chats and move Alerts to header bell", () => {

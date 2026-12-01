@@ -99,15 +99,30 @@ export function isoToDdmmyyyy(iso: string | null | undefined): string {
 }
 
 /**
+ * Returns today's local calendar date formatted as YYYY-MM-DD.
+ */
+export function localTodayIso(now = new Date()): string {
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, "0");
+  const dd = String(now.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+/**
  * Validates Yatra departure & return dates in DD-MM-YYYY format and returns ISO equivalents on success.
+ * When minDepartureIso is provided, rejects departure dates earlier than minDepartureIso.
  */
 export function validateYatraDateRange(
   departureDisplay: string,
   returnDisplay: string,
+  options?: { minDepartureIso?: string },
 ): { ok: true; departureIso: string; returnIso: string } | { ok: false; error: string } {
   const depIso = ddmmyyyyToIso(departureDisplay);
   if (!depIso) {
     return { ok: false, error: "Enter a valid departure date in DD-MM-YYYY format." };
+  }
+  if (options?.minDepartureIso && depIso < options.minDepartureIso) {
+    return { ok: false, error: "Departure date cannot be earlier than today's date." };
   }
   const retIso = ddmmyyyyToIso(returnDisplay);
   if (!retIso) {

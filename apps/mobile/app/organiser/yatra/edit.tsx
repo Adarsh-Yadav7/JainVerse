@@ -1,5 +1,6 @@
 import {
   isoToDdmmyyyy,
+  localTodayIso,
   validateSelectedLocation,
   validateYatraDateRange,
   type SelectedLocation,
@@ -72,6 +73,7 @@ export default function YatraEditor() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [yatraId, setYatraId] = useState<string | null>(params.id ?? null);
+  const [yatraStatus, setYatraStatus] = useState<string>("draft");
 
   useEffect(() => {
     void (async () => {
@@ -113,6 +115,7 @@ export default function YatraEditor() {
             setUpi((data.upi_id as string | null) ?? "");
             setQrPath((data.upi_qr_path as string | null) ?? null);
             setCover((data.cover_path as string | null) ?? null);
+            setYatraStatus((data.status as string | null) ?? "draft");
           }
           if (dayRows && dayRows.length > 0) {
             setDays(dayRows as ItineraryDay[]);
@@ -124,7 +127,7 @@ export default function YatraEditor() {
     })();
   }, [params.id]);
 
-  function validate(): string | null {
+  function validate(forPublish = false): string | null {
     if (!profile?.organiserId) return "Organiser account not found.";
     if (!name.trim()) return "Yatra name is required.";
     const cityProblem = validateSelectedLocation({
@@ -141,7 +144,13 @@ export default function YatraEditor() {
       required: true,
     });
     if (destProblem) return destProblem;
-    const dateCheck = validateYatraDateRange(departure, ret);
+    const enforceFutureDeparture =
+      forPublish || !yatraId || yatraStatus === "draft" || yatraStatus === "pending_review";
+    const dateCheck = validateYatraDateRange(
+      departure,
+      ret,
+      enforceFutureDeparture ? { minDepartureIso: localTodayIso() } : undefined,
+    );
     if (!dateCheck.ok) return dateCheck.error;
     const seatNum = Number(seats);
     if (!Number.isInteger(seatNum) || seatNum <= 0) return "Total seats must be a whole number above 0.";
@@ -202,10 +211,10 @@ export default function YatraEditor() {
     };
   }
 
-  async function save(): Promise<string | null> {
+  async function save(forPublish = false): Promise<string | null> {
     setError(null);
     setStatusMessage(null);
-    const problem = validate();
+    const problem = validate(forPublish);
     if (problem) {
       setError(problem);
       return null;
@@ -257,12 +266,15 @@ export default function YatraEditor() {
   async function publish() {
     setError(null);
     setStatusMessage(null);
-    const savedId = await save();
+    const savedId = await save(true);
     if (!savedId) return;
     setBusy(true);
     try {
       const nextStatus = await rpc<string>("publish_yatra", { p_yatra_id: savedId });
-      const dateRange = validateYatraDateRange(departure, ret);
+      const dateRange = validateYatraDateRange(departure, ret, { minDepartureIso: localTodayIso() });
+      if (!dateRange.ok) {
+        throw new Error(dateRange.error);
+      }
       router.replace({
         pathname: "/organiser/yatra/published",
         params: {
@@ -270,8 +282,8 @@ export default function YatraEditor() {
           name: name.trim(),
           startingCity: startingCityPlace?.name ?? "",
           destination: destinationPlace?.name ?? "",
-          departureDate: dateRange.ok ? dateRange.departureIso : departure.trim(),
-          returnDate: dateRange.ok ? dateRange.returnIso : ret.trim(),
+          departureDate: dateRange.departureIso,
+          returnDate: dateRange.returnIso,
           seats: seats.trim(),
           price: price.trim(),
           status: nextStatus,

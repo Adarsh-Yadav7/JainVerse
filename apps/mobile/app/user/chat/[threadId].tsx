@@ -52,8 +52,23 @@ type ThreadYatraMeta = {
   organiserVerified: boolean;
 };
 
+function extractChatError(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message) return err.message;
+  if (
+    err &&
+    typeof err === "object" &&
+    "message" in err &&
+    typeof (err as { message?: unknown }).message === "string"
+  ) {
+    const e = err as { message: string; details?: string | null; hint?: string | null };
+    return [e.message, e.details, e.hint].filter(Boolean).join(" — ") || fallback;
+  }
+  return fallback;
+}
+
 export default function ChatScreen() {
-  const { threadId } = useLocalSearchParams<{ threadId: string }>();
+  const { threadId: rawThreadId } = useLocalSearchParams<{ threadId: string | string[] }>();
+  const threadId = Array.isArray(rawThreadId) ? rawThreadId[0] : rawThreadId;
   const { profile } = useSession();
 
   const [loading, setLoading] = useState(true);
@@ -215,7 +230,7 @@ export default function ChatScreen() {
         : new Date().toISOString();
       await markThreadRead(profile.userId, threadId, latestIso);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load chat.");
+      setError(extractChatError(err, "Could not load chat."));
     } finally {
       setLoading(false);
     }
@@ -256,23 +271,38 @@ export default function ChatScreen() {
 
   async function send() {
     if (!profile?.userId || !threadId || !authorized || !text.trim() || sending) return;
+    const body = text.trim();
+    const isAnnouncement = sendAnnouncementMode && isGroupAdmin;
     setSending(true);
     setError(null);
     setFeedback(null);
 
     try {
-      const { error: insertError } = await supabase.from("chat_messages").insert({
-        thread_id: threadId,
-        sender_id: profile.userId,
-        body: text.trim(),
-        is_announcement: sendAnnouncementMode && isGroupAdmin,
-      });
+      const { data: inserted, error: insertError } = await supabase
+        .from("chat_messages")
+        .insert({
+          thread_id: threadId,
+          sender_id: profile.userId,
+          body,
+          is_announcement: isAnnouncement,
+        })
+        .select("id, body, sender_id, is_pinned, is_announcement, created_at, attachment_path")
+        .single();
       if (insertError) throw insertError;
+
+      if (inserted) {
+        const nextMsg = inserted as Message;
+        setMessages((prev) =>
+          prev.some((m) => m.id === nextMsg.id) ? prev : [...prev, nextMsg],
+        );
+        void markThreadRead(profile.userId, threadId, nextMsg.created_at);
+      } else {
+        await load();
+      }
       setText("");
       setSendAnnouncementMode(false);
-      await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not send message.");
+      setError(extractChatError(err, "Could not send message."));
     } finally {
       setSending(false);
     }
@@ -302,7 +332,7 @@ export default function ChatScreen() {
       if (msgErr) throw msgErr;
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not share image.");
+      setError(extractChatError(err, "Could not share image."));
     } finally {
       setAttaching(false);
     }
@@ -466,7 +496,7 @@ export default function ChatScreen() {
       {/* Messages + Sticky Composer */}
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
         keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 0}
       >
         <FlatList
@@ -475,6 +505,7 @@ export default function ChatScreen() {
           keyExtractor={(item) => item.id}
           style={s.list}
           contentContainerStyle={s.listContent}
+          keyboardShouldPersistTaps="handled"
           onContentSizeChange={() => {
             if (messages.length > 0) {
               listRef.current?.scrollToEnd({ animated: false });
