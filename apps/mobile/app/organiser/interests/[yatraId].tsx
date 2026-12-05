@@ -12,7 +12,9 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { ReportTravellerModal } from "@/src/components/ReportTravellerModal";
 import { Button, Card, ErrorText, Field, Muted, Pill, Title } from "@/src/components/ui";
+import { supabase } from "@/src/lib/supabase";
 import { rpc } from "@/src/services/api";
 import { colors } from "@/src/theme";
 
@@ -45,6 +47,8 @@ export default function InterestsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [reportByTraveller, setReportByTraveller] = useState<Record<string, string>>({});
+  const [reportingTarget, setReportingTarget] = useState<{ id: string; name: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -54,8 +58,20 @@ export default function InterestsScreen() {
     else setLoading(true);
     setError(null);
     try {
-      const data = await rpc<Interest[]>("list_organiser_interests", { p_yatra_id: yatraId });
+      const [data, reportsRes] = await Promise.all([
+        rpc<Interest[]>("list_organiser_interests", { p_yatra_id: yatraId }),
+        supabase
+          .from("traveller_reports")
+          .select("traveller_id, status")
+          .eq("yatra_id", yatraId)
+          .neq("status", "dismissed"),
+      ]);
       setRows(data ?? []);
+      const reportMap: Record<string, string> = {};
+      for (const r of (reportsRes.data ?? []) as { traveller_id: string; status: string }[]) {
+        reportMap[r.traveller_id] = r.status;
+      }
+      setReportByTraveller(reportMap);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load interest requests.");
     } finally {
@@ -251,11 +267,33 @@ export default function InterestsScreen() {
                 {row.status === "waitlisted" ? (
                   <Button label="Invite to pay" tone="ghost" busy={isBusy} onPress={() => void invite(row.id)} />
                 ) : null}
+                {reportByTraveller[row.user_id] ? (
+                  <Muted>Reported to Admin ({reportByTraveller[row.user_id].replace(/_/g, " ")})</Muted>
+                ) : (
+                  <Button
+                    label="Report traveller"
+                    tone="ghost"
+                    onPress={() => setReportingTarget({ id: row.user_id, name: row.full_name })}
+                  />
+                )}
               </Card>
             );
           })
         )}
       </ScrollView>
+
+      <ReportTravellerModal
+        visible={Boolean(reportingTarget)}
+        travellerId={reportingTarget?.id ?? null}
+        travellerName={reportingTarget?.name ?? ""}
+        yatraId={yatraId ?? ""}
+        onCancel={() => setReportingTarget(null)}
+        onSubmitted={(name) => {
+          setReportingTarget(null);
+          setMessage(`Report submitted for ${name}. Admin will review it.`);
+          void load(true);
+        }}
+      />
     </SafeAreaView>
   );
 }

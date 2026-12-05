@@ -12,6 +12,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { ReportTravellerModal } from "@/src/components/ReportTravellerModal";
 import { Button, Card, ErrorText, Field, Muted, Pill, Title } from "@/src/components/ui";
 import { supabase } from "@/src/lib/supabase";
 import { rpc } from "@/src/services/api";
@@ -46,6 +47,8 @@ export default function ParticipantsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [reportByTraveller, setReportByTraveller] = useState<Record<string, string>>({});
+  const [reportingTarget, setReportingTarget] = useState<{ id: string; name: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,14 +58,24 @@ export default function ParticipantsScreen() {
     else setLoading(true);
     setError(null);
     try {
-      const [data, memberIds, threadRes] = await Promise.all([
+      const [data, memberIds, threadRes, reportsRes] = await Promise.all([
         rpc<Person[]>("list_participants", { p_yatra_id: yatraId }),
         rpc<string[]>("list_yatra_group_member_ids", { p_yatra_id: yatraId }).catch(() => [] as string[]),
         supabase.from("chat_threads").select("id").eq("yatra_id", yatraId).maybeSingle(),
+        supabase
+          .from("traveller_reports")
+          .select("traveller_id, status")
+          .eq("yatra_id", yatraId)
+          .neq("status", "dismissed"),
       ]);
       setRows(data ?? []);
       setGroupMemberIds(memberIds ?? []);
       setThreadId((threadRes.data?.id as string | undefined) ?? null);
+      const reportMap: Record<string, string> = {};
+      for (const r of (reportsRes.data ?? []) as { traveller_id: string; status: string }[]) {
+        reportMap[r.traveller_id] = r.status;
+      }
+      setReportByTraveller(reportMap);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load participants.");
     } finally {
@@ -318,11 +331,33 @@ export default function ParticipantsScreen() {
                     />
                   </View>
                 </View>
+                {reportByTraveller[row.user_id] ? (
+                  <Muted>Reported to Admin ({reportByTraveller[row.user_id].replace(/_/g, " ")})</Muted>
+                ) : (
+                  <Button
+                    label="Report traveller"
+                    tone="ghost"
+                    onPress={() => setReportingTarget({ id: row.user_id, name: row.full_name })}
+                  />
+                )}
               </Card>
             );
           })
         )}
       </ScrollView>
+
+      <ReportTravellerModal
+        visible={Boolean(reportingTarget)}
+        travellerId={reportingTarget?.id ?? null}
+        travellerName={reportingTarget?.name ?? ""}
+        yatraId={yatraId ?? ""}
+        onCancel={() => setReportingTarget(null)}
+        onSubmitted={(name) => {
+          setReportingTarget(null);
+          setMessage(`Report submitted for ${name}. Admin will review it.`);
+          void load(true);
+        }}
+      />
     </SafeAreaView>
   );
 }

@@ -10,6 +10,11 @@ export default function AdminMore() {
       <Card>
         <Muted>Directory & operations</Muted>
         <Button label="Travellers" onPress={() => router.push("/admin/users")} />
+        <Button
+          label="Traveller reports"
+          tone="ghost"
+          onPress={() => router.push("/admin/reports")}
+        />
         <Button label="Payments & refunds" tone="ghost" onPress={() => router.push("/admin/payments")} />
         <Button
           label="Complaints & moderation"

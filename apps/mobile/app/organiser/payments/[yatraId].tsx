@@ -1,8 +1,10 @@
+import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -27,6 +29,13 @@ type Payment = {
   refund_requested: boolean;
   note: string | null;
   created_at: string;
+  proof_path: string | null;
+  transaction_reference: string | null;
+  verification_status: string;
+  verified_at: string | null;
+  verified_by_name: string | null;
+  verification_note: string | null;
+  proof_deleted_at: string | null;
 };
 
 type PaymentFilter = "all" | "successful" | "failed" | "pending" | "refund";
@@ -39,6 +48,8 @@ export default function PaymentsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [proofPreviewUrl, setProofPreviewUrl] = useState<string | null>(null);
+  const [proofPreviewTitle, setProofPreviewTitle] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async (isRefresh = false) => {
@@ -111,6 +122,43 @@ export default function PaymentsScreen() {
       await load(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not mark refunded.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function toggleVerify(payment: Payment, nextStatus: "verified" | "unverified") {
+    setBusyId(payment.id);
+    setError(null);
+    try {
+      await rpc("verify_yatra_payment_submission", {
+        p_payment_id: payment.id,
+        p_verification_status: nextStatus,
+        p_note: null,
+      });
+      await load(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update payment verification.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function viewProof(payment: Payment) {
+    if (!payment.proof_path) return;
+    setBusyId(payment.id);
+    setError(null);
+    try {
+      const { data, error: signErr } = await supabase.storage
+        .from("payment-proofs")
+        .createSignedUrl(payment.proof_path, 180);
+      if (signErr || !data?.signedUrl) {
+        throw new Error(signErr?.message || "Could not load payment proof screenshot.");
+      }
+      setProofPreviewTitle(`${payment.full_name} · ₹${Number(payment.amount).toLocaleString("en-IN")}`);
+      setProofPreviewUrl(data.signedUrl);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load payment proof.");
     } finally {
       setBusyId(null);
     }
@@ -207,7 +255,10 @@ export default function PaymentsScreen() {
             <Card key={row.id}>
               <View style={styles.cardTop}>
                 <Text style={styles.nameText}>{row.full_name}</Text>
-                <Pill label={row.status} />
+                <View style={styles.pillsRow}>
+                  <Pill label={row.status} />
+                  <Pill label={row.verification_status === "verified" ? "Verified" : row.verification_status} />
+                </View>
               </View>
               <Text style={styles.amountText}>
                 ₹{Number(row.amount).toLocaleString("en-IN")} · {row.provider.toUpperCase()}
@@ -215,9 +266,41 @@ export default function PaymentsScreen() {
               <Muted>
                 {row.receipt_number ? `Receipt ${row.receipt_number}` : "No receipt"} ·{" "}
                 {row.created_at.slice(0, 10)}
+                {row.transaction_reference ? ` · Ref ${row.transaction_reference}` : ""}
                 {row.refund_requested ? " · Refund requested" : ""}
               </Muted>
+              {row.verified_at ? (
+                <Muted>
+                  Verified {row.verified_at.slice(0, 10)}
+                  {row.verified_by_name ? ` by ${row.verified_by_name}` : ""}
+                </Muted>
+              ) : null}
+              {row.proof_deleted_at ? (
+                <Muted>Payment screenshot permanently deleted after 72h retention.</Muted>
+              ) : null}
               {row.note ? <Muted>{row.note}</Muted> : null}
+              <View style={styles.cardActions}>
+                {row.proof_path ? (
+                  <View style={{ flex: 1 }}>
+                    <Button
+                      label="View screenshot"
+                      tone="ghost"
+                      busy={busyId === row.id}
+                      onPress={() => void viewProof(row)}
+                    />
+                  </View>
+                ) : null}
+                <View style={{ flex: 1 }}>
+                  <Button
+                    label={row.verification_status === "verified" ? "Mark unverified" : "Verify payment"}
+                    tone="ghost"
+                    busy={busyId === row.id}
+                    onPress={() =>
+                      void toggleVerify(row, row.verification_status === "verified" ? "unverified" : "verified")
+                    }
+                  />
+                </View>
+              </View>
               {row.refund_requested ? (
                 <Button
                   label="Mark refunded"
@@ -230,6 +313,27 @@ export default function PaymentsScreen() {
           ))
         )}
       </ScrollView>
+
+      <Modal
+        visible={Boolean(proofPreviewUrl)}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setProofPreviewUrl(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>{proofPreviewTitle || "Payment proof"}</Text>
+              <Pressable onPress={() => setProofPreviewUrl(null)} hitSlop={8}>
+                <Text style={styles.modalClose}>Close</Text>
+              </Pressable>
+            </View>
+            {proofPreviewUrl ? (
+              <Image source={{ uri: proofPreviewUrl }} style={styles.proofImg} contentFit="contain" />
+            ) : null}
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -271,7 +375,25 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 13, fontWeight: "600", color: colors.ink },
   chipTextActive: { color: colors.white },
   cardTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
+  pillsRow: { flexDirection: "row", gap: 6, flexWrap: "wrap" },
+  cardActions: { flexDirection: "row", gap: 8, marginTop: 4 },
   nameText: { fontSize: 16, fontWeight: "700", color: colors.ink, flex: 1 },
   amountText: { fontSize: 14, fontWeight: "700", color: colors.ink },
   emptyTitle: { fontSize: 15, fontWeight: "700", color: colors.ink },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.72)",
+    justifyContent: "center",
+    padding: 18,
+  },
+  modalCard: {
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    padding: 14,
+    gap: 10,
+  },
+  modalHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
+  modalTitle: { fontSize: 14, fontWeight: "700", color: colors.ink, flex: 1 },
+  modalClose: { fontSize: 14, fontWeight: "700", color: colors.purple },
+  proofImg: { width: "100%", height: 380, borderRadius: 12, backgroundColor: colors.bgSoft },
 });

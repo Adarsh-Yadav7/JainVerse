@@ -27,6 +27,16 @@ PostgreSQL on Supabase is the single backend database. Schema changes are manage
    - Updates `allocate_seat` to automatically add confirmed, paid travellers into the Yatra's `chat_members` (`on conflict (thread_id, user_id) do nothing`) while keeping unpaid, interested, and waitlisted users excluded.
    - Adds `sync_chat_membership_on_booking_status` trigger so cancelled bookings automatically lose non-admin group chat access.
    - Backfills existing published/closed/completed Yatra groups and confirmed bookings, enables realtime on `chat_threads` and `chat_members`, and adds `list_organiser_group_chats()` RPC.
+11. `011_publish_future_date_and_chat_guard.sql`: Enforces `departure_date >= current IST date` on Yatra publish and ensures owning organisers always have group chat membership/access.
+12. `012_yatra_export_and_retention.sql`:
+   - Enables `pg_cron` and `pg_net`; creates private `payment-proofs` and `yatra-exports` storage buckets with strict owner/organiser/admin RLS.
+   - Adds `data_deletion_at` and `temp_data_deleted_at` on `public.yatras`, and payment proof/verification columns (`proof_path`, `transaction_reference`, `verification_status`, `verified_at`, `verified_by`, `verification_note`, `proof_deleted_at`) on `public.payments`.
+   - Adds `yatra_retention_jobs`, `yatra_retention_notifications`, and `yatra_exports` tables with idempotent triggers setting `data_deletion_at = completed_at + interval '72 hours'`.
+   - Schedules 10-minute advance notification checks (`completed_notice`, `reminder_24h`, `reminder_3h`, `deleted_notice`) and 15-minute retention deletion worker execution preserving bookings, financial payment records, reviews, and published galleries.
+13. `013_fix_retention_audit_columns.sql`: Aligns `complete_yatra_data_deletion` and `fail_yatra_data_deletion` audit inserts with `audit_logs` (`entity_type`, `entity_id`, `payload`).
+14. `014_traveller_reports.sql`:
+   - Adds `public.traveller_reports` with statuses `('pending', 'reviewed', 'action_taken', 'dismissed')`, scoped uniqueness `(organiser_id, traveller_id, yatra_id) where status <> 'dismissed'` (preventing duplicate accidental reports while allowing independent reports from different organisers), and strict Admin + owning-organiser SELECT RLS.
+   - Adds `submit_traveller_report` (organiser-only, non-auto-blocking), `admin_list_traveller_reports`, `admin_get_traveller_report_detail`, `admin_update_traveller_report_status`, and `admin_block_traveller_from_report` (calling `admin_set_user_block` and recording audit logs).
 
 ## Key Integrity & Business Rules Enforced in Postgres
 

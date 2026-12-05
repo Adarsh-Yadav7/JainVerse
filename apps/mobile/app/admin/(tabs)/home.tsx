@@ -22,6 +22,11 @@ const ADMIN_SECTIONS: { title: string; subtitle: string; route: string }[] = [
   { title: "Yatras", subtitle: "Hide, unpublish, republish, cancel", route: "/admin/yatras" },
   { title: "Payments", subtitle: "Collections, organiser totals, refunds, CSV", route: "/admin/payments" },
   {
+    title: "Traveller Reports",
+    subtitle: "Organiser reports, history & traveller blocking",
+    route: "/admin/reports",
+  },
+  {
     title: "Complaints & Moderation",
     subtitle: "Complaints, photo galleries & review moderation",
     route: "/admin/complaints",

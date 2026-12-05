@@ -1,6 +1,7 @@
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import { YatraDataRetentionCard } from "@/src/components/YatraDataRetentionCard";
 import { Button, Card, ErrorText, Muted, Pill, Screen, Title } from "@/src/components/ui";
 import { supabase } from "@/src/lib/supabase";
 import { rpc } from "@/src/services/api";
@@ -15,6 +16,8 @@ type YatraDetail = {
   total_seats: number;
   package_price: number;
   completed_at: string | null;
+  data_deletion_at: string | null;
+  temp_data_deleted_at: string | null;
 };
 
 export default function OrganiserYatraScreen() {
@@ -37,7 +40,9 @@ export default function OrganiserYatraScreen() {
         await Promise.all([
           supabase
             .from("yatras")
-            .select("id, name, status, departure_date, return_date, total_seats, package_price, completed_at")
+            .select(
+              "id, name, status, departure_date, return_date, total_seats, package_price, completed_at, data_deletion_at, temp_data_deleted_at",
+            )
             .eq("id", id)
             .maybeSingle(),
           supabase.from("yatra_cards").select("confirmed_count").eq("id", id).maybeSingle(),
@@ -198,6 +203,8 @@ export default function OrganiserYatraScreen() {
               onPress={() => router.push({ pathname: "/yatra/[id]", params: { id } })}
             />
           </Card>
+
+          <YatraDataRetentionCard yatra={yatra} />
         </>
       )}
 
