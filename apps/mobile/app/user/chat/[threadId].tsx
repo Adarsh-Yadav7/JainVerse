@@ -26,7 +26,7 @@ import {
 } from "@/src/features/chat/chatHelpers";
 import { mediaUrl } from "@/src/lib/env";
 import { supabase } from "@/src/lib/supabase";
-import { uploadImage } from "@/src/services/api";
+import { detectImageExtension, uploadImage } from "@/src/services/api";
 import { colors } from "@/src/theme";
 
 type Message = {
@@ -85,7 +85,12 @@ export default function ChatScreen() {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [attaching, setAttaching] = useState(false);
-  const [pendingPhoto, setPendingPhoto] = useState<{ uri: string; caption: string } | null>(null);
+  const [pendingPhoto, setPendingPhoto] = useState<{
+    uri: string;
+    base64?: string | null;
+    ext: "jpg" | "png" | "webp";
+    caption: string;
+  } | null>(null);
   const [sendAnnouncementMode, setSendAnnouncementMode] = useState(false);
 
   const [infoOpen, setInfoOpen] = useState(false);
@@ -316,10 +321,17 @@ export default function ChatScreen() {
       allowsMultipleSelection: false,
       selectionLimit: 1,
       quality: 0.75,
+      base64: true,
     });
     if (picked.canceled || !picked.assets[0]?.uri) return;
 
-    setPendingPhoto({ uri: picked.assets[0].uri, caption: "" });
+    const asset = picked.assets[0];
+    setPendingPhoto({
+      uri: asset.uri,
+      base64: asset.base64,
+      ext: detectImageExtension(asset),
+      caption: "",
+    });
   }
 
   function cancelPendingPhoto() {
@@ -329,14 +341,14 @@ export default function ChatScreen() {
 
   async function confirmSendPhoto() {
     if (!profile?.userId || !threadId || !authorized || !pendingPhoto || attaching) return;
-    const { uri, caption } = pendingPhoto;
+    const { uri, base64, ext, caption } = pendingPhoto;
     const isAnnouncement = sendAnnouncementMode && isGroupAdmin;
     setAttaching(true);
     setError(null);
 
     try {
-      const storagePath = `${threadId}/${Date.now()}.jpg`;
-      await uploadImage("chat-files", storagePath, uri);
+      const storagePath = `${threadId}/${Date.now()}.${ext}`;
+      await uploadImage("chat-files", storagePath, uri, { base64 });
       const { data: inserted, error: msgErr } = await supabase
         .from("chat_messages")
         .insert({

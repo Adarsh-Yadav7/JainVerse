@@ -13,6 +13,73 @@ import { colors } from "@/src/theme";
 type Yatra = Record<string, string | number | null> & { id: string; name: string };
 type Review = { id: string; rating: number; body: string | null };
 
+function YatraMediaImage({
+  path,
+  height,
+  borderRadius,
+  fallbackLabel,
+}: {
+  path: string | null | undefined;
+  height: number;
+  borderRadius: number;
+  fallbackLabel?: string;
+}) {
+  const [uri, setUri] = useState<string | null>(() => mediaUrl(path));
+  const [triedSigned, setTriedSigned] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setUri(mediaUrl(path));
+    setTriedSigned(false);
+    setFailed(false);
+  }, [path]);
+
+  async function handleError() {
+    if (!triedSigned && path) {
+      setTriedSigned(true);
+      const { data } = await supabase.storage.from("yatra-media").createSignedUrl(path, 3600);
+      if (data?.signedUrl) {
+        setUri(data.signedUrl);
+        return;
+      }
+    }
+    setFailed(true);
+  }
+
+  if (!path) return null;
+  if (failed || !uri) {
+    if (!fallbackLabel) return null;
+    return (
+      <View
+        style={{
+          width: "100%",
+          height,
+          borderRadius,
+          backgroundColor: colors.purpleSoft,
+          alignItems: "center",
+          justifyContent: "center",
+          padding: 16,
+        }}
+      >
+        <Text style={{ color: colors.ink, fontWeight: "700", fontSize: 15, textAlign: "center" }}>
+          {fallbackLabel}
+        </Text>
+        <Muted>Cover photo unavailable</Muted>
+      </View>
+    );
+  }
+
+  return (
+    <Image
+      source={{ uri }}
+      style={{ width: "100%", height, borderRadius, backgroundColor: colors.purpleSoft }}
+      contentFit="cover"
+      cachePolicy="memory-disk"
+      onError={() => void handleError()}
+    />
+  );
+}
+
 export default function YatraDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { profile } = useSession();
@@ -95,11 +162,15 @@ export default function YatraDetailScreen() {
   }
 
   if (!yatra) return <Screen><Title>Yatra</Title><Muted>Loading…</Muted></Screen>;
-  const cover = mediaUrl(yatra.cover_path as string | null);
 
   return (
     <Screen>
-      {cover ? <Image source={{ uri: cover }} style={{ height: 200, borderRadius: 16 }} /> : null}
+      <YatraMediaImage
+        path={yatra.cover_path as string | null}
+        height={200}
+        borderRadius={16}
+        fallbackLabel={String(yatra.destination_name ?? yatra.name)}
+      />
       <Title>{yatra.name}</Title>
       <Muted>{String(yatra.starting_city_name)} → {String(yatra.destination_name)}</Muted>
       <Muted>{String(yatra.departure_date)} to {String(yatra.return_date)} · ₹{Number(yatra.package_price).toLocaleString("en-IN")}</Muted>
@@ -118,10 +189,9 @@ export default function YatraDetailScreen() {
         <Muted>Included: {String(yatra.inclusions || "—")}</Muted>
         <Muted>Not included: {String(yatra.exclusions || "—")}</Muted>
       </Card>
-      {images.map((path) => {
-        const uri = mediaUrl(path);
-        return uri ? <Image key={path} source={{ uri }} style={{ height: 160, borderRadius: 12 }} /> : null;
-      })}
+      {images.map((path) => (
+        <YatraMediaImage key={path} path={path} height={160} borderRadius={12} />
+      ))}
       <Pressable
         onPress={() =>
           yatra.organiser_id &&

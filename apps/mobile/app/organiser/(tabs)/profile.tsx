@@ -2,18 +2,17 @@ import {
   validateSelectedLocation,
   type SelectedLocation,
 } from "@jain-yatra/shared";
-import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { StatePlacePicker } from "@/src/components/StatePlacePicker";
 import { OrganiserNotificationBell } from "@/src/components/OrganiserNotificationBell";
+import { StorageImage } from "@/src/components/StorageImage";
 import { Button, Card, ErrorText, Field, Muted, Pill, Screen, Title } from "@/src/components/ui";
 import { useSession } from "@/src/features/auth/SessionProvider";
-import { mediaUrl } from "@/src/lib/env";
 import { supabase } from "@/src/lib/supabase";
-import { rpc, uploadImage } from "@/src/services/api";
+import { detectImageExtension, rpc, uploadImage } from "@/src/services/api";
 import { fetchSavedLocation, resolveLocationId } from "@/src/services/locations";
 import { colors } from "@/src/theme";
 
@@ -37,16 +36,19 @@ type SummaryYatra = { id: string; name: string; status: string; departure_date: 
 export default function OrganiserProfile() {
   const { profile, signOut } = useSession();
 
+  const [organiserId, setOrganiserId] = useState<string | null>(profile?.organiserId ?? null);
   const [name, setName] = useState("");
   const [business, setBusiness] = useState("");
   const [description, setDescription] = useState("");
   const [logo, setLogo] = useState<string | null>(null);
+  const [logoErrorReason, setLogoErrorReason] = useState<string | null>(null);
   const [instagramUrl, setInstagramUrl] = useState("");
   const [websiteUrl, setWebsiteUrl] = useState("");
   const [publicCityState, setPublicCityState] = useState<string | null>(null);
   const [publicCityPlace, setPublicCityPlace] = useState<SelectedLocation | null>(null);
   const [upiId, setUpiId] = useState("");
   const [upiQrPath, setUpiQrPath] = useState<string | null>(null);
+  const [qrErrorReason, setQrErrorReason] = useState<string | null>(null);
   const [verificationStatus, setVerificationStatus] = useState("unverified");
   const [accountStatus, setAccountStatus] = useState("active");
   const [rating, setRating] = useState(0);
@@ -58,6 +60,7 @@ export default function OrganiserProfile() {
   const [busy, setBusy] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const pickingMediaRef = useRef(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -65,10 +68,12 @@ export default function OrganiserProfile() {
     try {
       const row = await rpc<OrganiserRecord | null>("get_my_organiser");
       if (row) {
+        setOrganiserId(row.id);
         setName(row.organiser_name ?? "");
         setBusiness(row.business_name ?? "");
         setDescription(row.description ?? "");
         setLogo(row.logo_path ?? null);
+        setLogoErrorReason(null);
         setInstagramUrl(row.instagram_url ?? "");
         setWebsiteUrl(row.website_url ?? "");
         const savedCity = await fetchSavedLocation("city", row.public_city_id);
@@ -76,6 +81,7 @@ export default function OrganiserProfile() {
         setPublicCityPlace(savedCity?.place ?? null);
         setUpiId(row.upi_id ?? "");
         setUpiQrPath(row.upi_qr_path ?? null);
+        setQrErrorReason(null);
         setVerificationStatus(row.verification_status ?? "unverified");
         setAccountStatus(row.account_status ?? "active");
 
@@ -109,47 +115,93 @@ export default function OrganiserProfile() {
 
   useFocusEffect(
     useCallback(() => {
+      if (pickingMediaRef.current) return;
       void load();
     }, [load]),
   );
 
+  async function persistMediaPatch(patch: { logoPath?: string | null; qrPath?: string | null }) {
+    if (!name.trim()) return false;
+    await rpc("upsert_my_organiser_profile", {
+      p_organiser_name: name.trim(),
+      p_description: description.trim(),
+      p_logo_path: patch.logoPath ?? logo,
+      p_business_name: business.trim(),
+      p_upi_note: null,
+      p_instagram_url: null,
+      p_website_url: null,
+      p_public_city_id: null,
+      p_upi_id: null,
+      p_upi_qr_path: patch.qrPath ?? upiQrPath,
+    });
+    return true;
+  }
+
   async function pickLogo() {
     setError(null);
     setStatusMessage(null);
-    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.75 });
-    if (picked.canceled || !picked.assets[0]) return;
-    setBusy(true);
+    pickingMediaRef.current = true;
     try {
-      const path = profile?.organiserId
-        ? `organisers/${profile.organiserId}/${Date.now()}.jpg`
-        : `organisers/${Date.now()}.jpg`;
-      await uploadImage("yatra-media", path, picked.assets[0].uri);
+      const picked = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        quality: 0.75,
+        base64: true,
+      });
+      if (picked.canceled || !picked.assets[0]) return;
+      setBusy(true);
+      const asset = picked.assets[0];
+      const targetOrgId = organiserId ?? profile?.organiserId;
+      const ext = detectImageExtension(asset);
+      const path = targetOrgId
+        ? `organisers/${targetOrgId}/${Date.now()}.${ext}`
+        : `organisers/${Date.now()}.${ext}`;
+      await uploadImage("yatra-media", path, asset.uri, { base64: asset.base64 });
       setLogo(path);
-      setStatusMessage("Logo uploaded. Tap Save profile to apply.");
+      setLogoErrorReason(null);
+      const savedNow = await persistMediaPatch({ logoPath: path });
+      setStatusMessage(
+        savedNow ? "Logo uploaded and saved." : "Logo uploaded. Enter Display name and tap Save profile to apply.",
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not upload logo.");
     } finally {
       setBusy(false);
+      pickingMediaRef.current = false;
     }
   }
 
   async function pickQr() {
     setError(null);
     setStatusMessage(null);
-    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
-    if (picked.canceled || !picked.assets[0]) return;
-    setBusy(true);
+    pickingMediaRef.current = true;
     try {
-      const path = profile?.organiserId
-        ? `organisers/${profile.organiserId}/qr-${Date.now()}.jpg`
-        : `organisers/qr-${Date.now()}.jpg`;
-      await uploadImage("yatra-media", path, picked.assets[0].uri);
+      const picked = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        quality: 0.8,
+        base64: true,
+      });
+      if (picked.canceled || !picked.assets[0]) return;
+      setBusy(true);
+      const asset = picked.assets[0];
+      const targetOrgId = organiserId ?? profile?.organiserId;
+      const ext = detectImageExtension(asset);
+      const path = targetOrgId
+        ? `organisers/${targetOrgId}/qr-${Date.now()}.${ext}`
+        : `organisers/qr-${Date.now()}.${ext}`;
+      await uploadImage("yatra-media", path, asset.uri, { base64: asset.base64 });
       setUpiQrPath(path);
-      setStatusMessage("Payment QR uploaded. Tap Save profile to apply.");
+      setQrErrorReason(null);
+      const savedNow = await persistMediaPatch({ qrPath: path });
+      setStatusMessage(
+        savedNow
+          ? "Payment QR uploaded and saved."
+          : "Payment QR uploaded. Enter Display name and tap Save profile to apply.",
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not upload payment QR.");
     } finally {
       setBusy(false);
+      pickingMediaRef.current = false;
     }
   }
 
@@ -198,9 +250,6 @@ export default function OrganiserProfile() {
     }
   }
 
-  const logoUri = mediaUrl(logo);
-  const qrUri = mediaUrl(upiQrPath);
-
   return (
     <Screen>
       <View style={styles.headerRow}>
@@ -248,19 +297,32 @@ export default function OrganiserProfile() {
 
           <Card>
             <View style={styles.logoRow}>
-              {logoUri ? (
-                <Image source={{ uri: logoUri }} style={styles.logo} contentFit="cover" />
-              ) : (
-                <View style={[styles.logo, styles.logoFallback]}>
-                  <Text style={styles.logoInitials}>
-                    {(name || "JV").slice(0, 2).toUpperCase()}
-                  </Text>
-                </View>
-              )}
-              <View style={{ flex: 1 }}>
+              <StorageImage
+                path={logo}
+                style={styles.logo}
+                contentFit="cover"
+                onLoadFailed={(reason) => setLogoErrorReason(reason ?? "Could not load image")}
+                fallback={
+                  <View style={[styles.logo, styles.logoFallback]}>
+                    <Text style={styles.logoInitials}>
+                      {(name || "JV").slice(0, 2).toUpperCase()}
+                    </Text>
+                  </View>
+                }
+              />
+              <View style={{ flex: 1, gap: 4 }}>
                 <Button label="Upload logo" tone="ghost" busy={busy} onPress={() => void pickLogo()} />
+                {logoErrorReason ? (
+                  <Muted>Stored logo could not be loaded. Tap Upload logo to re-upload.</Muted>
+                ) : null}
               </View>
             </View>
+            {statusMessage ? (
+              <View style={styles.successBox}>
+                <Text style={styles.successText}>{statusMessage}</Text>
+              </View>
+            ) : null}
+            <ErrorText>{error}</ErrorText>
 
             <Field label="Display name *" value={name} onChangeText={setName} />
             <Field label="Business / Sangh name" value={business} onChangeText={setBusiness} />
@@ -286,11 +348,19 @@ export default function OrganiserProfile() {
               placeholder="sangh@upi"
               autoCapitalize="none"
             />
-            {qrUri ? (
-              <Image source={{ uri: qrUri }} style={{ width: "100%", height: 170, borderRadius: 12, backgroundColor: colors.bgSoft }} contentFit="contain" />
-            ) : (
-              <Muted>No default payment QR uploaded yet.</Muted>
-            )}
+            <StorageImage
+              path={upiQrPath}
+              style={{ width: "100%", height: 170, borderRadius: 12, backgroundColor: colors.bgSoft }}
+              contentFit="contain"
+              onLoadFailed={(reason) => setQrErrorReason(reason ?? "Could not load image")}
+              fallback={
+                <Muted>
+                  {upiQrPath && qrErrorReason
+                    ? "Stored payment QR could not be loaded. Tap Replace default payment QR to re-upload."
+                    : "No default payment QR uploaded yet."}
+                </Muted>
+              }
+            />
             <Button
               label={upiQrPath ? "Replace default payment QR" : "Upload default payment QR"}
               tone="ghost"

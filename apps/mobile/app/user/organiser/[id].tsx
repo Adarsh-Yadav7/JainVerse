@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { Card, Muted, Pill, Screen, Title } from "@/src/components/ui";
+import { StorageImage } from "@/src/components/StorageImage";
 import { YatraCard, type YatraCardData } from "@/src/components/YatraCard";
 import { mediaUrl, resolveVariantUrl } from "@/src/lib/env";
 import { supabase } from "@/src/lib/supabase";
@@ -157,18 +158,19 @@ export default function OrganiserPublicProfileScreen() {
     );
   }
 
-  const logoUri = mediaUrl(org.logo_path);
-
   return (
     <Screen>
       <View style={styles.topRow}>
-        {logoUri ? (
-          <Image source={{ uri: logoUri }} style={styles.logo} contentFit="cover" />
-        ) : (
-          <View style={[styles.logo, styles.logoFallback]}>
-            <Text style={styles.logoInitials}>{org.organiser_name.slice(0, 2).toUpperCase()}</Text>
-          </View>
-        )}
+        <StorageImage
+          path={org.logo_path}
+          style={styles.logo}
+          contentFit="cover"
+          fallback={
+            <View style={[styles.logo, styles.logoFallback]}>
+              <Text style={styles.logoInitials}>{org.organiser_name.slice(0, 2).toUpperCase()}</Text>
+            </View>
+          }
+        />
         <View style={{ flex: 1, gap: 4 }}>
           <Title>{org.organiser_name}</Title>
           <View style={styles.badgesRow}>
