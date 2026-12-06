@@ -74,7 +74,6 @@ export default function ChatScreen() {
   const [loading, setLoading] = useState(true);
   const [authorized, setAuthorized] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
 
   const [yatraMeta, setYatraMeta] = useState<ThreadYatraMeta | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -86,6 +85,7 @@ export default function ChatScreen() {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [attaching, setAttaching] = useState(false);
+  const [pendingPhoto, setPendingPhoto] = useState<{ uri: string; caption: string } | null>(null);
   const [sendAnnouncementMode, setSendAnnouncementMode] = useState(false);
 
   const [infoOpen, setInfoOpen] = useState(false);
@@ -275,7 +275,6 @@ export default function ChatScreen() {
     const isAnnouncement = sendAnnouncementMode && isGroupAdmin;
     setSending(true);
     setError(null);
-    setFeedback(null);
 
     try {
       const { data: inserted, error: insertError } = await supabase
@@ -311,26 +310,58 @@ export default function ChatScreen() {
   async function attach() {
     if (!profile?.userId || !threadId || !authorized || attaching) return;
     setError(null);
-    setFeedback(null);
 
     const picked = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
+      allowsMultipleSelection: false,
+      selectionLimit: 1,
       quality: 0.75,
     });
-    if (picked.canceled || !picked.assets[0]) return;
+    if (picked.canceled || !picked.assets[0]?.uri) return;
 
+    setPendingPhoto({ uri: picked.assets[0].uri, caption: "" });
+  }
+
+  function cancelPendingPhoto() {
+    if (attaching) return;
+    setPendingPhoto(null);
+  }
+
+  async function confirmSendPhoto() {
+    if (!profile?.userId || !threadId || !authorized || !pendingPhoto || attaching) return;
+    const { uri, caption } = pendingPhoto;
+    const isAnnouncement = sendAnnouncementMode && isGroupAdmin;
     setAttaching(true);
+    setError(null);
+
     try {
       const storagePath = `${threadId}/${Date.now()}.jpg`;
-      await uploadImage("chat-files", storagePath, picked.assets[0].uri);
-      const { error: msgErr } = await supabase.from("chat_messages").insert({
-        thread_id: threadId,
-        sender_id: profile.userId,
-        body: "",
-        attachment_path: storagePath,
-      });
+      await uploadImage("chat-files", storagePath, uri);
+      const { data: inserted, error: msgErr } = await supabase
+        .from("chat_messages")
+        .insert({
+          thread_id: threadId,
+          sender_id: profile.userId,
+          body: caption.trim(),
+          attachment_path: storagePath,
+          is_announcement: isAnnouncement,
+        })
+        .select("id, body, sender_id, is_pinned, is_announcement, created_at, attachment_path")
+        .single();
       if (msgErr) throw msgErr;
-      await load();
+
+      setPendingPhoto(null);
+      setSendAnnouncementMode(false);
+      if (inserted) {
+        const nextMsg = inserted as Message;
+        void resolveSignedAttachments([nextMsg]);
+        setMessages((prev) =>
+          prev.some((m) => m.id === nextMsg.id) ? prev : [...prev, nextMsg],
+        );
+        void markThreadRead(profile.userId, threadId, nextMsg.created_at);
+      } else {
+        await load();
+      }
     } catch (err) {
       setError(extractChatError(err, "Could not share image."));
     } finally {
@@ -338,31 +369,19 @@ export default function ChatScreen() {
     }
   }
 
-  async function togglePin(id: string, currentPinned: boolean) {
+  async function togglePin(msg: Message) {
     if (!isGroupAdmin) return;
+    const sender = participantMap.get(msg.sender_id);
+    if (sender?.memberRole !== "admin" && msg.sender_id !== profile?.userId) return;
     const { error: pinErr } = await supabase
       .from("chat_messages")
-      .update({ is_pinned: !currentPinned })
-      .eq("id", id);
+      .update({ is_pinned: !msg.is_pinned })
+      .eq("id", msg.id);
     if (pinErr) {
-      setError(pinErr.message);
+      setError(extractChatError(pinErr, "Could not update pin state."));
       return;
     }
     await load();
-  }
-
-  async function reportMessage(id: string) {
-    if (!profile?.userId) return;
-    const { error: repErr } = await supabase.from("chat_reports").insert({
-      message_id: id,
-      reporter_id: profile.userId,
-      reason: "Reported from the yatra group",
-    });
-    if (repErr) {
-      setError(repErr.message);
-      return;
-    }
-    setFeedback("Message reported to admin for review.");
   }
 
   const pinnedMessages = useMemo(() => messages.filter((m) => m.is_pinned), [messages]);
@@ -481,15 +500,10 @@ export default function ChatScreen() {
         </View>
       ) : null}
 
-      {/* Feedback / Error Strip */}
+      {/* Error Strip */}
       {error ? (
         <View style={s.errorBar}>
           <Text style={s.errorBarText}>{error}</Text>
-        </View>
-      ) : null}
-      {feedback ? (
-        <View style={s.feedbackBar}>
-          <Text style={s.feedbackBarText}>{feedback}</Text>
         </View>
       ) : null}
 
@@ -583,19 +597,12 @@ export default function ChatScreen() {
                     </Text>
 
                     <View style={s.msgActions}>
-                      {/* Organiser-only controls */}
-                      {isGroupAdmin ? (
-                        <Pressable onPress={() => void togglePin(item.id, item.is_pinned)} hitSlop={6}>
+                      {/* Organiser-only controls: only organiser messages can be pinned, never traveller messages */}
+                      {isGroupAdmin && senderIsAdmin ? (
+                        <Pressable onPress={() => void togglePin(item)} hitSlop={6}>
                           <Text style={[s.msgActionLink, isMine && s.msgActionLinkMine]}>
                             {item.is_pinned ? "Unpin" : "Pin"}
                           </Text>
-                        </Pressable>
-                      ) : null}
-
-                      {/* Traveller control to report another member's message */}
-                      {!isMine ? (
-                        <Pressable onPress={() => void reportMessage(item.id)} hitSlop={6}>
-                          <Text style={s.msgActionLink}>Report</Text>
                         </Pressable>
                       ) : null}
                     </View>
@@ -771,6 +778,71 @@ export default function ChatScreen() {
         </View>
       </Modal>
 
+      {/* Confirm Photo Send Modal */}
+      <Modal
+        visible={Boolean(pendingPhoto)}
+        transparent
+        animationType="fade"
+        onRequestClose={cancelPendingPhoto}
+      >
+        <KeyboardAvoidingView
+          style={s.photoConfirmBackdrop}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
+          <View style={s.photoConfirmCard}>
+            <View style={s.photoConfirmHeader}>
+              <Text style={s.photoConfirmTitle}>Send Photo</Text>
+              <Pressable onPress={cancelPendingPhoto} disabled={attaching} hitSlop={8}>
+                <Text style={[s.modalClose, attaching && { opacity: 0.45 }]}>Cancel</Text>
+              </Pressable>
+            </View>
+
+            {pendingPhoto ? (
+              <Image
+                source={{ uri: pendingPhoto.uri }}
+                style={s.photoConfirmPreview}
+                contentFit="contain"
+              />
+            ) : null}
+
+            <TextInput
+              value={pendingPhoto?.caption ?? ""}
+              onChangeText={(caption) =>
+                setPendingPhoto((prev) => (prev ? { ...prev, caption } : null))
+              }
+              placeholder="Add a caption (optional)..."
+              placeholderTextColor={colors.muted}
+              editable={!attaching}
+              multiline
+              style={s.photoCaptionInput}
+            />
+
+            {error ? <Text style={s.photoErrorText}>{error}</Text> : null}
+
+            <View style={s.photoConfirmActions}>
+              <Pressable
+                style={[s.photoCancelBtn, attaching && s.btnDisabled]}
+                onPress={cancelPendingPhoto}
+                disabled={attaching}
+              >
+                <Text style={s.photoCancelBtnText}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                style={[s.photoSendBtn, attaching && s.btnDisabled]}
+                onPress={() => void confirmSendPhoto()}
+                disabled={attaching}
+              >
+                {attaching ? (
+                  <ActivityIndicator size="small" color={colors.white} />
+                ) : (
+                  <Text style={s.photoSendBtnText}>Send Photo</Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
       {/* Fullscreen Image Lightbox */}
       <Modal
         visible={Boolean(previewImageUrl)}
@@ -893,16 +965,6 @@ const s = StyleSheet.create({
   errorBarText: {
     fontSize: 12.5,
     color: colors.danger,
-    fontWeight: "600",
-  },
-  feedbackBar: {
-    backgroundColor: colors.successSoft,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-  },
-  feedbackBarText: {
-    fontSize: 12.5,
-    color: colors.success,
     fontWeight: "600",
   },
 
@@ -1332,5 +1394,83 @@ const s = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
     marginTop: 14,
+  },
+
+  photoConfirmBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(24, 14, 36, 0.56)",
+    justifyContent: "center",
+    padding: 18,
+  },
+  photoConfirmCard: {
+    backgroundColor: colors.white,
+    borderRadius: 20,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: colors.line,
+    gap: 12,
+  },
+  photoConfirmHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  photoConfirmTitle: {
+    fontSize: 17,
+    fontWeight: "800",
+    color: colors.ink,
+  },
+  photoConfirmPreview: {
+    width: "100%",
+    height: 240,
+    borderRadius: 14,
+    backgroundColor: colors.bgSoft,
+  },
+  photoCaptionInput: {
+    backgroundColor: colors.bgSoft,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    minHeight: 44,
+    maxHeight: 96,
+    fontSize: 14,
+    color: colors.ink,
+  },
+  photoErrorText: {
+    fontSize: 12.5,
+    fontWeight: "600",
+    color: colors.danger,
+  },
+  photoConfirmActions: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  photoCancelBtn: {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: 12,
+    backgroundColor: colors.purpleSoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  photoCancelBtnText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: colors.purpleDark,
+  },
+  photoSendBtn: {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: 12,
+    backgroundColor: colors.purple,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  photoSendBtnText: {
+    fontSize: 14,
+    fontWeight: "800",
+    color: colors.white,
   },
 });
