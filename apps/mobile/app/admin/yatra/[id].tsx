@@ -1,20 +1,28 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
+import { StyleSheet, Text, View } from "react-native";
+import { AdminTransactionCard } from "@/src/admin/components/AdminDomainCards";
 import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ReasonModal } from "@/src/components/ReasonModal";
-import { Button, Card, ErrorText, Muted, Pill, Title } from "@/src/components/ui";
+  AdminEmptyState,
+  AdminErrorState,
+  AdminListRow,
+  AdminSkeleton,
+} from "@/src/admin/components/AdminFeedback";
+import {
+  AdminConfirmationDialog,
+  AdminFilterBar,
+} from "@/src/admin/components/AdminOverlays";
+import {
+  AdminBanner,
+  AdminButton,
+  AdminCard,
+  AdminMetricCard,
+  AdminPageHeader,
+  AdminScreen,
+  AdminStatusBadge,
+} from "@/src/admin/components/AdminPrimitives";
+import { adminType } from "@/src/admin/theme";
 import { rpc } from "@/src/services/api";
-import { colors } from "@/src/theme";
 
 type YatraDetailResponse = {
   yatra: {
@@ -98,7 +106,8 @@ export default function AdminYatraDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [modalAction, setModalAction] = useState<"hide" | "cancel" | null>(null);
+
+  const [yatraAction, setYatraAction] = useState<"hide" | "unpublish" | "republish" | "cancel" | null>(null);
   const [refundTarget, setRefundTarget] = useState<{
     id: string;
     mode: "initiate" | "confirm";
@@ -107,21 +116,24 @@ export default function AdminYatraDetailScreen() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async (isRefresh = false) => {
-    if (!id) return;
-    if (isRefresh) setRefreshing(true);
-    else setLoading(true);
-    setError(null);
-    try {
-      const res = await rpc<YatraDetailResponse>("admin_get_yatra_detail", { p_yatra_id: id });
-      setDetail(res);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load Yatra details.");
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [id]);
+  const load = useCallback(
+    async (isRefresh = false) => {
+      if (!id) return;
+      if (isRefresh) setRefreshing(true);
+      else setLoading(true);
+      setError(null);
+      try {
+        const res = await rpc<YatraDetailResponse>("admin_get_yatra_detail", { p_yatra_id: id });
+        setDetail(res);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Could not load Yatra details.");
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [id],
+  );
 
   useEffect(() => {
     void load();
@@ -134,7 +146,7 @@ export default function AdminYatraDetailScreen() {
     setMessage(null);
     try {
       await rpc("admin_moderate_yatra", { p_yatra_id: id, p_action: action, p_reason: reason ?? null });
-      setModalAction(null);
+      setYatraAction(null);
       setMessage(`Yatra updated (${action}).`);
       await load(true);
     } catch (err) {
@@ -142,19 +154,6 @@ export default function AdminYatraDetailScreen() {
     } finally {
       setBusy(false);
     }
-  }
-
-  function confirmSimple(action: "unpublish" | "republish") {
-    Alert.alert(
-      action === "republish" ? "Republish Yatra?" : "Unpublish Yatra?",
-      action === "republish"
-        ? "Restore this Yatra to published listings?"
-        : "Move this Yatra to draft?",
-      [
-        { text: "Cancel", style: "cancel" },
-        { text: "Confirm", onPress: () => void moderateYatra(action) },
-      ],
-    );
   }
 
   async function handleRefundSubmit(value: string) {
@@ -190,175 +189,167 @@ export default function AdminYatraDetailScreen() {
   const y = detail?.yatra;
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void load(true)}
-            tintColor={colors.purple}
-          />
+    <AdminScreen refreshing={refreshing} onRefresh={() => void load(true)}>
+      <AdminPageHeader
+        showBack
+        kicker="Yatra inspection"
+        title={y?.name ?? "Yatra details"}
+        subtitle={
+          y
+            ? `${y.starting_city_name} → ${y.destination_name} · ${y.departure_date} to ${y.return_date}`
+            : undefined
         }
-      >
-        <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={8}>
-          <Text style={styles.backText}>← Back</Text>
-        </Pressable>
+        right={y ? <AdminStatusBadge label={y.is_hidden ? "hidden" : y.status} /> : undefined}
+      />
 
-        {loading && !detail ? (
-          <Card>
-            <ActivityIndicator color={colors.purple} />
-            <Muted>Loading Yatra…</Muted>
-          </Card>
-        ) : !y ? (
-          <Card>
-            <ErrorText>{error ?? "Yatra not found."}</ErrorText>
-          </Card>
-        ) : (
-          <>
-            <Title>{y.name}</Title>
-            <View style={styles.badgeRow}>
-              <Pill label={y.is_hidden ? "hidden" : y.status} />
-              <Pill label={`${y.confirmed_count}/${y.total_seats} seats`} />
+      {loading && !detail ? (
+        <AdminSkeleton rows={4} />
+      ) : !y ? (
+        <AdminErrorState message={error ?? "Yatra not found."} onRetry={() => void load()} />
+      ) : (
+        <>
+          <View style={s.metricsRow}>
+            <AdminMetricCard
+              label="Package price"
+              value={`₹${Number(y.package_price).toLocaleString("en-IN")}`}
+              accent
+            />
+            <AdminMetricCard
+              label="Confirmed seats"
+              value={`${y.confirmed_count}/${y.total_seats}`}
+              hint={`${y.seats_remaining} remaining`}
+            />
+          </View>
+
+          <AdminCard style={{ paddingVertical: 6 }}>
+            <AdminListRow
+              title={y.organiser_name}
+              subtitle="Inspect organiser profile & compliance"
+              badgeLabel={y.organiser_account_status}
+              onPress={() =>
+                router.push({ pathname: "/admin/organiser/[id]", params: { id: y.organiser_id } })
+              }
+            />
+          </AdminCard>
+
+          {y.moderation_reason ? (
+            <AdminBanner tone="warning" message={`Moderation reason: ${y.moderation_reason}`} />
+          ) : null}
+          {y.cancellation_reason ? (
+            <AdminBanner tone="destructive" message={`Cancellation reason: ${y.cancellation_reason}`} />
+          ) : null}
+
+          <AdminCard>
+            <Text style={adminType.cardHeading}>Admin controls</Text>
+            <View style={s.row}>
+              {y.status === "published" && !y.is_hidden ? (
+                <>
+                  <View style={{ flex: 1 }}>
+                    <AdminButton
+                      label="Hide"
+                      variant="destructive"
+                      size="sm"
+                      busy={busy}
+                      onPress={() => setYatraAction("hide")}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <AdminButton
+                      label="Unpublish"
+                      variant="outline"
+                      size="sm"
+                      busy={busy}
+                      onPress={() => setYatraAction("unpublish")}
+                    />
+                  </View>
+                </>
+              ) : null}
+              {y.is_hidden || y.status === "draft" ? (
+                <View style={{ flex: 1 }}>
+                  <AdminButton
+                    label="Republish"
+                    variant="secondary"
+                    size="sm"
+                    busy={busy}
+                    onPress={() => setYatraAction("republish")}
+                  />
+                </View>
+              ) : null}
+              {y.status !== "cancelled" && y.status !== "completed" ? (
+                <View style={{ flex: 1 }}>
+                  <AdminButton
+                    label="Cancel Yatra"
+                    variant="destructive"
+                    size="sm"
+                    busy={busy}
+                    onPress={() => setYatraAction("cancel")}
+                  />
+                </View>
+              ) : null}
             </View>
-            <Muted>
-              {y.starting_city_name} → {y.destination_name} · {y.departure_date} to {y.return_date} · ₹
-              {Number(y.package_price).toLocaleString("en-IN")}
-            </Muted>
+          </AdminCard>
 
-            <Pressable
-              onPress={() => router.push({ pathname: "/admin/organiser/[id]", params: { id: y.organiser_id } })}
-            >
-              <Card>
-                <Text style={styles.linkText}>Organiser: {y.organiser_name} ({y.organiser_account_status}) →</Text>
-              </Card>
-            </Pressable>
+          <AdminBanner tone="success" message={message} onDismiss={() => setMessage(null)} />
+          <AdminBanner tone="destructive" message={error} onDismiss={() => setError(null)} />
 
-            {y.moderation_reason ? (
-              <Card>
-                <Text style={styles.warnTitle}>Moderation reason</Text>
-                <Muted>{y.moderation_reason}</Muted>
-              </Card>
-            ) : null}
-            {y.cancellation_reason ? (
-              <Card>
-                <Text style={styles.warnTitle}>Cancellation reason</Text>
-                <Muted>{y.cancellation_reason}</Muted>
-              </Card>
-            ) : null}
+          <AdminFilterBar
+            value={tab}
+            onChange={setTab}
+            options={[
+              { key: "details", label: "Details" },
+              { key: "participants", label: "Participants", count: detail.participants.length },
+              { key: "interests", label: "Interested", count: detail.interests.length },
+              { key: "payments", label: "Payments", count: detail.payments.length },
+              { key: "complaints", label: "Complaints", count: detail.complaints.length },
+            ]}
+          />
 
-            <Card>
-              <Text style={styles.sectionTitle}>Admin controls</Text>
-              <View style={styles.row}>
-                {y.status === "published" && !y.is_hidden ? (
-                  <>
-                    <View style={{ flex: 1 }}>
-                      <Button label="Hide" tone="danger" busy={busy} onPress={() => setModalAction("hide")} />
+          {tab === "details" ? (
+            <AdminCard>
+              <Text style={adminType.cardHeading}>Description & itinerary</Text>
+              <Text style={adminType.body}>{y.description || "No description provided."}</Text>
+              <Text style={adminType.label}>Itinerary</Text>
+              <Text style={adminType.supporting}>{y.itinerary_text || "—"}</Text>
+              <Text style={adminType.label}>Facilities</Text>
+              <Text style={adminType.supporting}>Transport: {y.transportation || "—"}</Text>
+              <Text style={adminType.supporting}>Stay: {y.accommodation || "—"}</Text>
+              <Text style={adminType.supporting}>Food: {y.food || "—"}</Text>
+              <Text style={adminType.supporting}>Included: {y.inclusions || "—"}</Text>
+              <Text style={adminType.supporting}>Excluded: {y.exclusions || "—"}</Text>
+              <Text style={adminType.label}>Cancellation policy</Text>
+              <Text style={adminType.supporting}>{y.terms || "—"}</Text>
+            </AdminCard>
+          ) : null}
+
+          {tab === "participants" ? (
+            detail.participants.length === 0 ? (
+              <AdminEmptyState
+                title="No confirmed participants"
+                message="Confirmed travellers will appear here."
+              />
+            ) : (
+              <View style={{ gap: 10 }}>
+                {detail.participants.map((p) => (
+                  <AdminCard key={p.booking_id}>
+                    <View style={s.rowBetween}>
+                      <Text style={[adminType.cardHeading, { flex: 1 }]}>
+                        {p.full_name || "Traveller"}
+                      </Text>
+                      <AdminStatusBadge label={p.status} />
                     </View>
-                    <View style={{ flex: 1 }}>
-                      <Button
-                        label="Unpublish"
-                        tone="ghost"
-                        busy={busy}
-                        onPress={() => confirmSimple("unpublish")}
-                      />
-                    </View>
-                  </>
-                ) : null}
-                {(y.is_hidden || y.status === "draft") ? (
-                  <View style={{ flex: 1 }}>
-                    <Button
-                      label="Republish"
-                      tone="ghost"
-                      busy={busy}
-                      onPress={() => confirmSimple("republish")}
-                    />
-                  </View>
-                ) : null}
-                {y.status !== "cancelled" && y.status !== "completed" ? (
-                  <View style={{ flex: 1 }}>
-                    <Button
-                      label="Cancel Yatra"
-                      tone="danger"
-                      busy={busy}
-                      onPress={() => setModalAction("cancel")}
-                    />
-                  </View>
-                ) : null}
-              </View>
-            </Card>
-
-            {message ? (
-              <View style={styles.successBox}>
-                <Text style={styles.successText}>{message}</Text>
-              </View>
-            ) : null}
-            <ErrorText>{error}</ErrorText>
-
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-              {(
-                [
-                  ["details", "Details"],
-                  ["participants", `Participants (${detail.participants.length})`],
-                  ["interests", `Interested (${detail.interests.length})`],
-                  ["payments", `Payments (${detail.payments.length})`],
-                  ["complaints", `Complaints (${detail.complaints.length})`],
-                ] as [SubTab, string][]
-              ).map(([key, label]) => {
-                const active = tab === key;
-                return (
-                  <Pressable
-                    key={key}
-                    onPress={() => setTab(key)}
-                    style={[styles.chip, active && styles.chipActive]}
-                  >
-                    <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-
-            {tab === "details" ? (
-              <Card>
-                <Text style={styles.sectionTitle}>Description & itinerary</Text>
-                <Muted>{y.description || "No description provided."}</Muted>
-                <Text style={styles.subLabel}>Itinerary</Text>
-                <Muted>{y.itinerary_text || "—"}</Muted>
-                <Text style={styles.subLabel}>Facilities</Text>
-                <Muted>Transport: {y.transportation || "—"}</Muted>
-                <Muted>Stay: {y.accommodation || "—"}</Muted>
-                <Muted>Food: {y.food || "—"}</Muted>
-                <Muted>Included: {y.inclusions || "—"}</Muted>
-                <Muted>Excluded: {y.exclusions || "—"}</Muted>
-                <Text style={styles.subLabel}>Cancellation policy</Text>
-                <Muted>{y.terms || "—"}</Muted>
-              </Card>
-            ) : null}
-
-            {tab === "participants" ? (
-              detail.participants.length === 0 ? (
-                <Card>
-                  <Muted>No confirmed participants yet.</Muted>
-                </Card>
-              ) : (
-                detail.participants.map((p) => (
-                  <Card key={p.booking_id}>
-                    <View style={styles.cardTop}>
-                      <Text style={styles.itemTitle}>{p.full_name || "Traveller"}</Text>
-                      <Pill label={p.status} />
-                    </View>
-                    <Muted>
+                    <Text style={adminType.supporting}>
                       {p.phone || "—"} · ₹{Number(p.amount ?? 0).toLocaleString("en-IN")} · Payment:{" "}
                       {p.payment_status ?? "—"} ({p.refund_status ?? "none"})
-                    </Muted>
-                    <Muted>Receipt: {p.receipt_number || "—"}</Muted>
+                    </Text>
+                    <Text style={adminType.supporting}>Receipt: {p.receipt_number || "—"}</Text>
                     {p.payment_id && p.payment_status === "successful" ? (
-                      <View style={styles.row}>
-                        {p.refund_status !== "initiated" ? (
+                      <View style={s.row}>
+                        {p.refund_status !== "initiated" && p.refund_status !== "processed" ? (
                           <View style={{ flex: 1 }}>
-                            <Button
+                            <AdminButton
                               label="Initiate refund"
-                              tone="ghost"
+                              variant="outline"
+                              size="sm"
                               busy={busy}
                               onPress={() =>
                                 setRefundTarget({
@@ -370,114 +361,157 @@ export default function AdminYatraDetailScreen() {
                             />
                           </View>
                         ) : null}
-                        <View style={{ flex: 1 }}>
-                          <Button
-                            label="Confirm provider refund"
-                            tone="ghost"
-                            busy={busy}
-                            onPress={() =>
-                              setRefundTarget({
-                                id: p.payment_id!,
-                                mode: "confirm",
-                                label: p.full_name,
-                              })
-                            }
-                          />
-                        </View>
+                        {p.refund_status !== "processed" ? (
+                          <View style={{ flex: 1 }}>
+                            <AdminButton
+                              label="Confirm provider ref"
+                              variant="secondary"
+                              size="sm"
+                              busy={busy}
+                              onPress={() =>
+                                setRefundTarget({
+                                  id: p.payment_id!,
+                                  mode: "confirm",
+                                  label: p.full_name,
+                                })
+                              }
+                            />
+                          </View>
+                        ) : null}
                       </View>
                     ) : null}
-                  </Card>
-                ))
-              )
-            ) : null}
+                  </AdminCard>
+                ))}
+              </View>
+            )
+          ) : null}
 
-            {tab === "interests" ? (
-              detail.interests.length === 0 ? (
-                <Card>
-                  <Muted>No interest requests yet.</Muted>
-                </Card>
-              ) : (
-                detail.interests.map((ir) => (
-                  <Card key={ir.id}>
-                    <View style={styles.cardTop}>
-                      <Text style={styles.itemTitle}>{ir.full_name || "Traveller"}</Text>
-                      <Pill label={ir.status} />
+          {tab === "interests" ? (
+            detail.interests.length === 0 ? (
+              <AdminEmptyState
+                title="No interest requests"
+                message="Traveller interest requests appear here."
+              />
+            ) : (
+              <View style={{ gap: 10 }}>
+                {detail.interests.map((ir) => (
+                  <AdminCard key={ir.id}>
+                    <View style={s.rowBetween}>
+                      <Text style={[adminType.cardHeading, { flex: 1 }]}>
+                        {ir.full_name || "Traveller"}
+                      </Text>
+                      <AdminStatusBadge label={ir.status} />
                     </View>
-                    <Muted>
+                    <Text style={adminType.supporting}>
                       {ir.home_city || "—"} · Age {ir.age_years ?? "—"} · {ir.created_at.slice(0, 10)}
-                    </Muted>
-                  </Card>
-                ))
-              )
-            ) : null}
+                    </Text>
+                  </AdminCard>
+                ))}
+              </View>
+            )
+          ) : null}
 
-            {tab === "payments" ? (
-              detail.payments.length === 0 ? (
-                <Card>
-                  <Muted>No payment records yet.</Muted>
-                </Card>
-              ) : (
-                detail.payments.map((pay) => (
-                  <Card key={pay.id}>
-                    <View style={styles.cardTop}>
-                      <Text style={styles.itemTitle}>{pay.full_name}</Text>
-                      <Pill label={pay.status} />
+          {tab === "payments" ? (
+            detail.payments.length === 0 ? (
+              <AdminEmptyState
+                title="No payments yet"
+                message="Payment records for this Yatra appear here."
+              />
+            ) : (
+              <View style={{ gap: 10 }}>
+                {detail.payments.map((pay) => (
+                  <AdminTransactionCard
+                    key={pay.id}
+                    amount={pay.amount}
+                    status={pay.status}
+                    travellerName={pay.full_name}
+                    yatraName={y.name}
+                    organiserName={y.organiser_name}
+                    provider={pay.provider}
+                    method={pay.provider}
+                    txId={pay.id}
+                    providerPaymentId={pay.provider_payment_id}
+                    receiptNumber={pay.receipt_number}
+                    createdAt={pay.created_at}
+                    refundStatus={pay.refund_status}
+                    refundReference={pay.refund_reference}
+                    refundReason={pay.refund_reason}
+                  />
+                ))}
+              </View>
+            )
+          ) : null}
+
+          {tab === "complaints" ? (
+            detail.complaints.length === 0 ? (
+              <AdminEmptyState
+                title="No complaints"
+                message="No complaints have been filed for this Yatra."
+              />
+            ) : (
+              <View style={{ gap: 10 }}>
+                {detail.complaints.map((c) => (
+                  <AdminCard key={c.id}>
+                    <View style={s.rowBetween}>
+                      <Text style={[adminType.cardHeading, { flex: 1 }]}>
+                        By {c.created_by_name}
+                      </Text>
+                      <AdminStatusBadge label={c.status} />
                     </View>
-                    <Muted>
-                      ₹{Number(pay.amount).toLocaleString("en-IN")} · {pay.provider.toUpperCase()} · Refund:{" "}
-                      {pay.refund_status}
-                    </Muted>
-                    <Muted>
-                      Tx: {pay.provider_payment_id || pay.id.slice(0, 8)} · Receipt: {pay.receipt_number || "—"}
-                    </Muted>
-                    {pay.refund_reason ? <Muted>Refund reason: {pay.refund_reason}</Muted> : null}
-                    {pay.refund_reference ? <Muted>Provider ref: {pay.refund_reference}</Muted> : null}
-                  </Card>
-                ))
-              )
-            ) : null}
+                    <Text style={adminType.body}>{c.body}</Text>
+                    {c.resolution ? (
+                      <Text style={adminType.supporting}>Resolution: {c.resolution}</Text>
+                    ) : null}
+                  </AdminCard>
+                ))}
+              </View>
+            )
+          ) : null}
+        </>
+      )}
 
-            {tab === "complaints" ? (
-              detail.complaints.length === 0 ? (
-                <Card>
-                  <Muted>No complaints for this Yatra.</Muted>
-                </Card>
-              ) : (
-                detail.complaints.map((c) => (
-                  <Card key={c.id}>
-                    <View style={styles.cardTop}>
-                      <Text style={styles.itemTitle}>By {c.created_by_name}</Text>
-                      <Pill label={c.status} />
-                    </View>
-                    <Muted>{c.body}</Muted>
-                    {c.resolution ? <Muted>Resolution: {c.resolution}</Muted> : null}
-                  </Card>
-                ))
-              )
-            ) : null}
-          </>
-        )}
-      </ScrollView>
-
-      <ReasonModal
-        visible={Boolean(modalAction)}
-        title={modalAction === "cancel" ? "Cancel this Yatra?" : "Hide this Yatra?"}
-        subtitle={
-          modalAction === "cancel"
-            ? "Emergency cancellation notifies all confirmed travellers and keeps booking/payment records intact for refunds."
-            : "Hiding removes it from traveller Search and blocks organiser republication until Admin restores it."
+      <AdminConfirmationDialog
+        visible={Boolean(yatraAction)}
+        title={
+          yatraAction === "cancel"
+            ? "Cancel this Yatra?"
+            : yatraAction === "hide"
+              ? "Hide this Yatra?"
+              : yatraAction === "republish"
+                ? "Republish Yatra?"
+                : "Unpublish Yatra?"
         }
-        label={modalAction === "cancel" ? "Cancellation reason *" : "Moderation reason *"}
-        placeholder="Enter reason..."
-        confirmLabel={modalAction === "cancel" ? "Cancel Yatra" : "Hide Yatra"}
+        subtitle={
+          yatraAction === "cancel"
+            ? "Emergency cancellation notifies all confirmed travellers and keeps booking/payment records intact for refunds."
+            : yatraAction === "hide"
+              ? "Hiding removes it from traveller Search and blocks organiser republication until Admin restores it."
+              : yatraAction === "republish"
+                ? "Restore this Yatra to published listings?"
+                : "Move this Yatra to draft?"
+        }
+        confirmLabel={
+          yatraAction === "cancel"
+            ? "Cancel Yatra"
+            : yatraAction === "hide"
+              ? "Hide Yatra"
+              : yatraAction === "republish"
+                ? "Republish"
+                : "Unpublish"
+        }
+        tone={yatraAction === "cancel" || yatraAction === "hide" ? "destructive" : "primary"}
+        withReason={yatraAction === "cancel" || yatraAction === "hide"}
+        reasonRequired
+        reasonLabel={yatraAction === "cancel" ? "Cancellation reason *" : "Moderation reason *"}
+        reasonPlaceholder="Enter reason..."
         busy={busy}
-        onCancel={() => setModalAction(null)}
+        onCancel={() => setYatraAction(null)}
         onConfirm={(reason) => {
-          if (modalAction) void moderateYatra(modalAction, reason);
+          if (yatraAction) void moderateYatra(yatraAction, reason || undefined);
         }}
       />
 
-      <ReasonModal
+      <AdminConfirmationDialog
         visible={Boolean(refundTarget)}
         title={
           refundTarget?.mode === "initiate"
@@ -489,56 +523,29 @@ export default function AdminYatraDetailScreen() {
             ? "Marks the refund as initiated and notifies the traveller. Payment status only changes to refunded after provider confirmation."
             : "Enter the confirmed payment provider/bank refund reference ID."
         }
-        label={refundTarget?.mode === "initiate" ? "Refund reason *" : "Provider refund reference *"}
-        placeholder={refundTarget?.mode === "initiate" ? "e.g. Yatra cancelled by admin" : "e.g. rfnd_... or UTR"}
         confirmLabel={refundTarget?.mode === "initiate" ? "Initiate refund" : "Confirm refund"}
         tone="primary"
+        withReason
+        reasonRequired
+        reasonLabel={refundTarget?.mode === "initiate" ? "Refund reason *" : "Provider refund reference *"}
+        reasonPlaceholder={
+          refundTarget?.mode === "initiate" ? "e.g. Yatra cancelled by admin" : "e.g. rfnd_... or UTR"
+        }
         busy={busy}
         onCancel={() => setRefundTarget(null)}
         onConfirm={(val) => void handleRefundSubmit(val)}
       />
-    </SafeAreaView>
+    </AdminScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 16, gap: 12, paddingBottom: 44 },
-  backBtn: {
-    alignSelf: "flex-start",
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: colors.purpleSoft,
+const s = StyleSheet.create({
+  metricsRow: { flexDirection: "row", gap: 10 },
+  row: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
+  rowBetween: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
   },
-  backText: { fontSize: 13, fontWeight: "700", color: colors.purpleDark },
-  badgeRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  linkText: { fontSize: 14, fontWeight: "700", color: colors.purple },
-  warnTitle: { fontSize: 14.5, fontWeight: "700", color: colors.danger },
-  sectionTitle: { fontSize: 15.5, fontWeight: "700", color: colors.ink },
-  subLabel: { fontSize: 13.5, fontWeight: "700", color: colors.ink, marginTop: 6 },
-  row: { flexDirection: "row", gap: 8 },
-  chipRow: { gap: 8 },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: colors.bgSoft,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  chipActive: { backgroundColor: colors.purple, borderColor: colors.purple },
-  chipText: { fontSize: 13, fontWeight: "600", color: colors.ink },
-  chipTextActive: { color: colors.white },
-  cardTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
-  itemTitle: { fontSize: 15, fontWeight: "700", color: colors.ink, flex: 1 },
-  successBox: {
-    backgroundColor: colors.successSoft,
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: colors.success,
-  },
-  successText: { color: colors.success, fontSize: 13, fontWeight: "600" },
 });
-

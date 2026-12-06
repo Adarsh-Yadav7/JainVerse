@@ -1,25 +1,31 @@
-import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
+import { Pressable, Share, StyleSheet, Text, View } from "react-native";
+import { StorageImage } from "@/src/components/StorageImage";
 import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  Share,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ReasonModal } from "@/src/components/ReasonModal";
-import { Button, Card, ErrorText, Field, Muted, Pill, Title } from "@/src/components/ui";
-import { mediaUrl } from "@/src/lib/env";
+  AdminEmptyState,
+  AdminErrorState,
+  AdminSkeleton,
+} from "@/src/admin/components/AdminFeedback";
+import {
+  AdminConfirmationDialog,
+  AdminFilterBar,
+} from "@/src/admin/components/AdminOverlays";
+import {
+  AdminAvatar,
+  AdminBanner,
+  AdminButton,
+  AdminCard,
+  AdminInput,
+  AdminPageHeader,
+  AdminScreen,
+  AdminSectionHeader,
+  AdminStatusBadge,
+} from "@/src/admin/components/AdminPrimitives";
+import { adminColors, adminFonts, adminRadii, adminType } from "@/src/admin/theme";
 import { supabase } from "@/src/lib/supabase";
-import { invoke, rpc, uploadImage } from "@/src/services/api";
-import { colors } from "@/src/theme";
+import { detectImageExtension, invoke, rpc, uploadImage } from "@/src/services/api";
 
 type City = { id: string; name: string };
 
@@ -91,10 +97,13 @@ type DetailResponse = {
   complaints: OrganiserComplaint[];
 };
 
+type DetailTab = "profile" | "yatras" | "reviews" | "complaints";
+
 export default function AdminOrganiserDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [detail, setDetail] = useState<DetailResponse | null>(null);
   const [cities, setCities] = useState<City[]>([]);
+  const [tab, setTab] = useState<DetailTab>("profile");
 
   const [name, setName] = useState("");
   const [contact, setContact] = useState("");
@@ -111,41 +120,44 @@ export default function AdminOrganiserDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [blockModalOpen, setBlockModalOpen] = useState(false);
+  const [confirmState, setConfirmState] = useState<"block" | "unblock" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async (isRefresh = false) => {
-    if (!id) return;
-    if (isRefresh) setRefreshing(true);
-    else setLoading(true);
-    setError(null);
-    try {
-      const [res, citiesRes] = await Promise.all([
-        rpc<DetailResponse>("admin_get_organiser_detail", { p_id: id }),
-        supabase.from("cities").select("id, name").order("name"),
-      ]);
-      setDetail(res);
-      setCities((citiesRes.data ?? []) as City[]);
-      const org = res.organiser;
-      setName(org.organiser_name ?? "");
-      setContact(org.contact_person ?? "");
-      setMobile(org.mobile ?? "");
-      setEmail(org.email ?? "");
-      setCityId(org.public_city_id ?? org.city_id ?? null);
-      setBusiness(org.business_name ?? "");
-      setDescription(org.description ?? "");
-      setInstagram(org.instagram_url ?? "");
-      setWebsite(org.website_url ?? "");
-      setNotes(org.admin_notes ?? "");
-      setUpiId(org.upi_id ?? "");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load organiser details.");
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [id]);
+  const load = useCallback(
+    async (isRefresh = false) => {
+      if (!id) return;
+      if (isRefresh) setRefreshing(true);
+      else setLoading(true);
+      setError(null);
+      try {
+        const [res, citiesRes] = await Promise.all([
+          rpc<DetailResponse>("admin_get_organiser_detail", { p_id: id }),
+          supabase.from("cities").select("id, name").order("name"),
+        ]);
+        setDetail(res);
+        setCities((citiesRes.data ?? []) as City[]);
+        const org = res.organiser;
+        setName(org.organiser_name ?? "");
+        setContact(org.contact_person ?? "");
+        setMobile(org.mobile ?? "");
+        setEmail(org.email ?? "");
+        setCityId(org.public_city_id ?? org.city_id ?? null);
+        setBusiness(org.business_name ?? "");
+        setDescription(org.description ?? "");
+        setInstagram(org.instagram_url ?? "");
+        setWebsite(org.website_url ?? "");
+        setNotes(org.admin_notes ?? "");
+        setUpiId(org.upi_id ?? "");
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Could not load organiser details.");
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [id],
+  );
 
   useEffect(() => {
     void load();
@@ -189,14 +201,20 @@ export default function AdminOrganiserDetailScreen() {
 
   async function replaceQr() {
     if (!id) return;
-    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
+    const picked = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      quality: 0.8,
+      base64: true,
+    });
     if (picked.canceled || !picked.assets[0]) return;
     setBusy(true);
     setError(null);
     setMessage(null);
     try {
-      const path = `organisers/${id}/qr-${Date.now()}.jpg`;
-      await uploadImage("yatra-media", path, picked.assets[0].uri);
+      const asset = picked.assets[0];
+      const ext = detectImageExtension(asset);
+      const path = `organisers/${id}/qr-${Date.now()}.${ext}`;
+      await uploadImage("yatra-media", path, asset.uri, { base64: asset.base64 });
       await rpc("admin_update_organiser_qr", {
         p_id: id,
         p_upi_id: upiId.trim() || null,
@@ -211,51 +229,11 @@ export default function AdminOrganiserDetailScreen() {
     }
   }
 
-  async function handleBlock(reason: string) {
-    if (!id) return;
-    setBusy(true);
-    setError(null);
-    setMessage(null);
-    try {
-      await rpc("admin_set_organiser_block", { p_id: id, p_blocked: true, p_reason: reason });
-      setBlockModalOpen(false);
-      setMessage("Organiser blocked. Existing Yatras and bookings have been preserved.");
-      await load(true);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not block organiser.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function confirmUnblock() {
-    if (!id || !detail) return;
-    Alert.alert("Unblock organiser?", `Restore account access for ${detail.organiser.organiser_name}?`, [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Unblock",
-        onPress: () =>
-          void (async () => {
-            setBusy(true);
-            setError(null);
-            try {
-              await rpc("admin_set_organiser_block", { p_id: id, p_blocked: false, p_reason: null });
-              setMessage("Organiser unblocked.");
-              await load(true);
-            } catch (err) {
-              setError(err instanceof Error ? err.message : "Could not unblock organiser.");
-            } finally {
-              setBusy(false);
-            }
-          })(),
-      },
-    ]);
-  }
-
   async function toggleVerification(next: "verified" | "revoked") {
     if (!id || !detail) return;
     setBusy(true);
     setError(null);
+    setMessage(null);
     try {
       await rpc("admin_update_organiser", {
         p_id: id,
@@ -269,6 +247,32 @@ export default function AdminOrganiserDetailScreen() {
       await load(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update verification.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleConfirmBlockAction(reason: string) {
+    if (!id || !confirmState) return;
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const blocking = confirmState === "block";
+      await rpc("admin_set_organiser_block", {
+        p_id: id,
+        p_blocked: blocking,
+        p_reason: blocking ? reason : null,
+      });
+      setConfirmState(null);
+      setMessage(
+        blocking
+          ? "Organiser blocked. Existing Yatras and bookings have been preserved."
+          : "Organiser unblocked.",
+      );
+      await load(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update organiser status.");
     } finally {
       setBusy(false);
     }
@@ -295,258 +299,319 @@ export default function AdminOrganiserDetailScreen() {
 
   const org = detail?.organiser;
   const isBlocked = org ? org.account_status !== "active" : false;
-  const qrUri = mediaUrl(org?.upi_qr_path);
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void load(true)}
-            tintColor={colors.purple}
-          />
+    <AdminScreen refreshing={refreshing} onRefresh={() => void load(true)}>
+      <AdminPageHeader
+        showBack
+        kicker="Organiser profile"
+        title={org?.organiser_name ?? "Organiser details"}
+        subtitle={
+          org
+            ? `${org.city_name || "No city"} · ${
+                org.review_count > 0
+                  ? `${Number(org.average_rating).toFixed(1)} ★ (${org.review_count} reviews)`
+                  : "No reviews yet"
+              }`
+            : undefined
         }
-      >
-        <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={8}>
-          <Text style={styles.backText}>← Back</Text>
-        </Pressable>
-
-        {loading && !detail ? (
-          <Card>
-            <ActivityIndicator color={colors.purple} />
-            <Muted>Loading organiser profile…</Muted>
-          </Card>
-        ) : !org ? (
-          <Card>
-            <ErrorText>{error ?? "Organiser not found."}</ErrorText>
-          </Card>
-        ) : (
-          <>
-            <Title>{org.organiser_name}</Title>
-            <View style={styles.badgeRow}>
-              <Pill label={`Verification: ${org.verification_status}`} />
-              <Pill label={`Account: ${org.account_status}`} />
-              {org.is_featured ? <Pill label="Featured" /> : null}
-            </View>
-            <Muted>
-              Rating: {org.review_count > 0 ? `${Number(org.average_rating).toFixed(1)} ★ (${org.review_count} reviews)` : "No reviews yet"} ·{" "}
-              {detail.yatras.length} Yatras · {detail.complaints.length} complaints
-            </Muted>
-
-            {isBlocked && org.blocked_reason ? (
-              <Card>
-                <Text style={styles.warnTitle}>Blocked / Suspended</Text>
-                <Muted>Reason: {org.blocked_reason}</Muted>
-                {org.blocked_at ? <Muted>At: {org.blocked_at.slice(0, 16).replace("T", " ")}</Muted> : null}
-              </Card>
-            ) : null}
-
-            <Card>
-              <Text style={styles.sectionTitle}>Access & verification</Text>
-              <View style={styles.row}>
-                <View style={{ flex: 1 }}>
-                  {org.verification_status !== "verified" ? (
-                    <Button
-                      label="Verify"
-                      tone="ghost"
-                      busy={busy}
-                      onPress={() => void toggleVerification("verified")}
-                    />
-                  ) : (
-                    <Button
-                      label="Revoke verify"
-                      tone="ghost"
-                      busy={busy}
-                      onPress={() => void toggleVerification("revoked")}
-                    />
-                  )}
-                </View>
-                <View style={{ flex: 1 }}>
-                  {isBlocked ? (
-                    <Button label="Unblock organiser" tone="ghost" busy={busy} onPress={confirmUnblock} />
-                  ) : (
-                    <Button
-                      label="Block organiser"
-                      tone="danger"
-                      busy={busy}
-                      onPress={() => setBlockModalOpen(true)}
-                    />
-                  )}
-                </View>
-              </View>
-              <Button label="Send password setup link" tone="ghost" busy={busy} onPress={() => void sendSetupLink()} />
-            </Card>
-
-            {message ? (
-              <View style={styles.successBox}>
-                <Text style={styles.successText}>{message}</Text>
-              </View>
-            ) : null}
-            <ErrorText>{error}</ErrorText>
-
-            <Card>
-              <Text style={styles.sectionTitle}>Edit organiser details</Text>
-              <Field label="Organiser name *" value={name} onChangeText={setName} />
-              <Field label="Contact person" value={contact} onChangeText={setContact} />
-              <Field label="Mobile" value={mobile} onChangeText={setMobile} keyboardType="phone-pad" />
-              <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" />
-              <Field label="Business / Sangh name" value={business} onChangeText={setBusiness} />
-              <Field label="Description" value={description} onChangeText={setDescription} multiline />
-              <Field label="Instagram URL" value={instagram} onChangeText={setInstagram} autoCapitalize="none" />
-              <Field label="Website URL" value={website} onChangeText={setWebsite} autoCapitalize="none" />
-              <Field label="Default UPI ID" value={upiId} onChangeText={setUpiId} autoCapitalize="none" />
-              {qrUri ? (
-                <Image source={{ uri: qrUri }} style={styles.qrPreview} contentFit="contain" />
-              ) : (
-                <Muted>No payment QR uploaded yet.</Muted>
-              )}
-              <Button label="Upload / replace payment QR" tone="ghost" busy={busy} onPress={() => void replaceQr()} />
-              <Field label="Admin internal notes" value={notes} onChangeText={setNotes} multiline />
-
-              <Text style={styles.fieldLabel}>City</Text>
-              <View style={styles.chipWrap}>
-                {cities.map((c) => {
-                  const active = cityId === c.id;
-                  return (
-                    <Pressable
-                      key={c.id}
-                      onPress={() => setCityId(c.id)}
-                      style={[styles.chip, active && styles.chipActive]}
-                    >
-                      <Text style={[styles.chipText, active && styles.chipTextActive]}>{c.name}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              <Button label="Save organiser changes" busy={busy} onPress={() => void saveProfile()} />
-            </Card>
-
-            <Text style={styles.sectionTitle}>Yatra history ({detail.yatras.length})</Text>
-            {detail.yatras.length === 0 ? (
-              <Card>
-                <Muted>No Yatras created by this organiser yet.</Muted>
-              </Card>
-            ) : (
-              detail.yatras.map((y) => (
-                <Pressable
-                  key={y.id}
-                  onPress={() => router.push({ pathname: "/admin/yatra/[id]", params: { id: y.id } })}
-                >
-                  <Card>
-                    <View style={styles.cardTop}>
-                      <Text style={styles.itemTitle}>{y.name}</Text>
-                      <Pill label={y.is_hidden ? "hidden" : y.status} />
-                    </View>
-                    <Muted>
-                      {y.starting_city_name} → {y.destination_name} · {y.departure_date}
-                    </Muted>
-                    <Muted>
-                      {y.confirmed_count}/{y.total_seats} seats · ₹{Number(y.package_price).toLocaleString("en-IN")}
-                    </Muted>
-                  </Card>
-                </Pressable>
-              ))
-            )}
-
-            <Text style={styles.sectionTitle}>Reviews ({detail.reviews.length})</Text>
-            {detail.reviews.length === 0 ? (
-              <Card>
-                <Muted>No reviews yet.</Muted>
-              </Card>
-            ) : (
-              detail.reviews.map((r) => (
-                <Card key={r.id}>
-                  <View style={styles.cardTop}>
-                    <Text style={styles.itemTitle}>
-                      {r.rating} ★ · {r.reviewer_name}
-                    </Text>
-                    <Pill label={r.status} />
-                  </View>
-                  <Muted>{r.yatra_name} · {r.created_at.slice(0, 10)}</Muted>
-                  {r.body ? <Muted>{r.body}</Muted> : null}
-                  {r.removed_reason ? <Muted>Moderation reason: {r.removed_reason}</Muted> : null}
-                </Card>
-              ))
-            )}
-
-            <Text style={styles.sectionTitle}>Complaints ({detail.complaints.length})</Text>
-            {detail.complaints.length === 0 ? (
-              <Card>
-                <Muted>No complaints associated with this organiser.</Muted>
-              </Card>
-            ) : (
-              detail.complaints.map((c) => (
-                <Card key={c.id}>
-                  <View style={styles.cardTop}>
-                    <Text style={styles.itemTitle}>
-                      {c.target_type} · by {c.created_by_name}
-                    </Text>
-                    <Pill label={c.status} />
-                  </View>
-                  <Muted>{c.body}</Muted>
-                  {c.resolution ? <Muted>Resolution: {c.resolution}</Muted> : null}
-                </Card>
-              ))
-            )}
-          </>
-        )}
-      </ScrollView>
-
-      <ReasonModal
-        visible={blockModalOpen}
-        title="Block organiser?"
-        subtitle="Blocking immediately prevents login, creating/publishing Yatras, and managing Yatras. Existing bookings and payments are preserved."
-        label="Blocking reason *"
-        placeholder="State policy/safety reason for blocking this organiser..."
-        confirmLabel="Block organiser"
-        busy={busy}
-        onCancel={() => setBlockModalOpen(false)}
-        onConfirm={(reason) => void handleBlock(reason)}
       />
-    </SafeAreaView>
+
+      {loading && !detail ? (
+        <AdminSkeleton rows={4} />
+      ) : !org ? (
+        <AdminErrorState message={error ?? "Organiser not found."} onRetry={() => void load()} />
+      ) : (
+        <>
+          <AdminCard>
+            <View style={s.profileTop}>
+              <AdminAvatar name={org.organiser_name} path={org.logo_path} size={52} />
+              <View style={{ flex: 1, gap: 6 }}>
+                <View style={s.badgeRow}>
+                  <AdminStatusBadge label={org.verification_status} />
+                  <AdminStatusBadge label={org.account_status} />
+                  {org.is_featured ? <AdminStatusBadge label="Featured" tone="primary" /> : null}
+                </View>
+                <Text style={adminType.supporting}>
+                  {detail.yatras.length} Yatras · {detail.complaints.length} complaints
+                </Text>
+              </View>
+            </View>
+
+            <View style={s.actionRow}>
+              <View style={{ flex: 1 }}>
+                {org.verification_status !== "verified" ? (
+                  <AdminButton
+                    label="Verify"
+                    variant="secondary"
+                    size="sm"
+                    busy={busy}
+                    onPress={() => void toggleVerification("verified")}
+                  />
+                ) : (
+                  <AdminButton
+                    label="Revoke verify"
+                    variant="outline"
+                    size="sm"
+                    busy={busy}
+                    onPress={() => void toggleVerification("revoked")}
+                  />
+                )}
+              </View>
+              <View style={{ flex: 1 }}>
+                {isBlocked ? (
+                  <AdminButton
+                    label="Unblock"
+                    variant="secondary"
+                    size="sm"
+                    busy={busy}
+                    onPress={() => setConfirmState("unblock")}
+                  />
+                ) : (
+                  <AdminButton
+                    label="Block organiser"
+                    variant="destructive"
+                    size="sm"
+                    busy={busy}
+                    onPress={() => setConfirmState("block")}
+                  />
+                )}
+              </View>
+            </View>
+
+            <AdminButton
+              label="Send password setup link"
+              variant="outline"
+              size="sm"
+              busy={busy}
+              onPress={() => void sendSetupLink()}
+            />
+          </AdminCard>
+
+          {isBlocked && org.blocked_reason ? (
+            <AdminBanner
+              tone="destructive"
+              message={`Blocked: ${org.blocked_reason}${org.blocked_at ? ` (${org.blocked_at.slice(0, 16).replace("T", " ")})` : ""}`}
+            />
+          ) : null}
+
+          <AdminBanner tone="success" message={message} onDismiss={() => setMessage(null)} />
+          <AdminBanner tone="destructive" message={error} onDismiss={() => setError(null)} />
+
+          <AdminFilterBar
+            value={tab}
+            onChange={setTab}
+            options={[
+              { key: "profile", label: "Profile & UPI" },
+              { key: "yatras", label: "Yatras", count: detail.yatras.length },
+              { key: "reviews", label: "Reviews", count: detail.reviews.length },
+              { key: "complaints", label: "Complaints", count: detail.complaints.length },
+            ]}
+          />
+
+          {tab === "profile" ? (
+            <AdminCard>
+              <AdminSectionHeader title="Edit organiser details" />
+              <AdminInput label="Organiser name *" value={name} onChangeText={setName} />
+              <AdminInput label="Contact person" value={contact} onChangeText={setContact} />
+              <AdminInput label="Mobile" value={mobile} onChangeText={setMobile} keyboardType="phone-pad" />
+              <AdminInput label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" />
+              <AdminInput label="Business / Sangh name" value={business} onChangeText={setBusiness} />
+              <AdminInput label="Description" value={description} onChangeText={setDescription} multiline />
+              <AdminInput label="Instagram URL" value={instagram} onChangeText={setInstagram} autoCapitalize="none" />
+              <AdminInput label="Website URL" value={website} onChangeText={setWebsite} autoCapitalize="none" />
+              <AdminInput label="Default UPI ID" value={upiId} onChangeText={setUpiId} autoCapitalize="none" />
+
+              {org.upi_qr_path ? (
+                <StorageImage
+                  path={org.upi_qr_path}
+                  style={s.qrPreview}
+                  contentFit="contain"
+                  fallback={<Text style={adminType.supporting}>Stored QR preview unavailable.</Text>}
+                />
+              ) : (
+                <Text style={adminType.supporting}>No payment QR uploaded yet.</Text>
+              )}
+
+              <AdminButton
+                label="Upload / replace payment QR"
+                variant="outline"
+                busy={busy}
+                onPress={() => void replaceQr()}
+              />
+
+              <AdminInput label="Admin internal notes" value={notes} onChangeText={setNotes} multiline />
+
+              <View style={{ gap: 6 }}>
+                <Text style={adminType.label}>City</Text>
+                <View style={s.chipWrap}>
+                  {cities.map((c) => {
+                    const active = cityId === c.id;
+                    return (
+                      <Pressable
+                        key={c.id}
+                        onPress={() => setCityId(c.id)}
+                        style={[s.chip, active && s.chipActive]}
+                      >
+                        <Text style={[s.chipText, active && s.chipTextActive]}>{c.name}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              <AdminButton label="Save organiser changes" busy={busy} onPress={() => void saveProfile()} />
+            </AdminCard>
+          ) : null}
+
+          {tab === "yatras" ? (
+            detail.yatras.length === 0 ? (
+              <AdminEmptyState
+                title="No Yatras yet"
+                message="Yatras created by this organiser will appear here."
+              />
+            ) : (
+              <View style={{ gap: 10 }}>
+                {detail.yatras.map((y) => (
+                  <Pressable
+                    key={y.id}
+                    onPress={() => router.push({ pathname: "/admin/yatra/[id]", params: { id: y.id } })}
+                  >
+                    <AdminCard>
+                      <View style={s.rowBetween}>
+                        <Text style={[adminType.cardHeading, { flex: 1 }]} numberOfLines={1}>
+                          {y.name}
+                        </Text>
+                        <AdminStatusBadge label={y.is_hidden ? "hidden" : y.status} />
+                      </View>
+                      <Text style={adminType.supporting}>
+                        {y.starting_city_name} → {y.destination_name} · {y.departure_date}
+                      </Text>
+                      <Text style={adminType.supporting}>
+                        {y.confirmed_count}/{y.total_seats} seats · ₹{Number(y.package_price).toLocaleString("en-IN")}
+                      </Text>
+                    </AdminCard>
+                  </Pressable>
+                ))}
+              </View>
+            )
+          ) : null}
+
+          {tab === "reviews" ? (
+            detail.reviews.length === 0 ? (
+              <AdminEmptyState title="No reviews yet" message="Traveller reviews appear here." />
+            ) : (
+              <View style={{ gap: 10 }}>
+                {detail.reviews.map((r) => (
+                  <AdminCard key={r.id}>
+                    <View style={s.rowBetween}>
+                      <Text style={[adminType.cardHeading, { flex: 1 }]}>
+                        {r.rating} ★ · {r.reviewer_name}
+                      </Text>
+                      <AdminStatusBadge label={r.status} />
+                    </View>
+                    <Text style={adminType.supporting}>
+                      {r.yatra_name} · {r.created_at.slice(0, 10)}
+                    </Text>
+                    {r.body ? <Text style={adminType.body}>{r.body}</Text> : null}
+                    {r.removed_reason ? (
+                      <Text style={adminType.supporting}>Moderation reason: {r.removed_reason}</Text>
+                    ) : null}
+                  </AdminCard>
+                ))}
+              </View>
+            )
+          ) : null}
+
+          {tab === "complaints" ? (
+            detail.complaints.length === 0 ? (
+              <AdminEmptyState
+                title="No complaints"
+                message="No complaints are associated with this organiser."
+              />
+            ) : (
+              <View style={{ gap: 10 }}>
+                {detail.complaints.map((c) => (
+                  <AdminCard key={c.id}>
+                    <View style={s.rowBetween}>
+                      <Text style={[adminType.cardHeading, { flex: 1, textTransform: "capitalize" }]}>
+                        {c.target_type} · by {c.created_by_name}
+                      </Text>
+                      <AdminStatusBadge label={c.status} />
+                    </View>
+                    <Text style={adminType.body}>{c.body}</Text>
+                    {c.resolution ? (
+                      <Text style={adminType.supporting}>Resolution: {c.resolution}</Text>
+                    ) : null}
+                  </AdminCard>
+                ))}
+              </View>
+            )
+          ) : null}
+        </>
+      )}
+
+      <AdminConfirmationDialog
+        visible={Boolean(confirmState)}
+        title={confirmState === "block" ? "Block organiser?" : "Unblock organiser?"}
+        subtitle={
+          confirmState === "block"
+            ? "Blocking immediately prevents login, creating/publishing Yatras, and managing Yatras. Existing bookings and payments are preserved."
+            : `Restore account access for ${org?.organiser_name ?? "this organiser"}?`
+        }
+        confirmLabel={confirmState === "block" ? "Block organiser" : "Unblock"}
+        tone={confirmState === "block" ? "destructive" : "primary"}
+        withReason={confirmState === "block"}
+        reasonRequired={confirmState === "block"}
+        reasonLabel="Blocking reason *"
+        reasonPlaceholder="State policy/safety reason..."
+        busy={busy}
+        onCancel={() => setConfirmState(null)}
+        onConfirm={(reason) => void handleConfirmBlockAction(reason)}
+      />
+    </AdminScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 16, gap: 12, paddingBottom: 44 },
-  backBtn: {
-    alignSelf: "flex-start",
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: colors.purpleSoft,
-  },
-  backText: { fontSize: 13, fontWeight: "700", color: colors.purpleDark },
+const s = StyleSheet.create({
+  profileTop: { flexDirection: "row", alignItems: "center", gap: 12 },
   badgeRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  warnTitle: { fontSize: 15, fontWeight: "700", color: colors.danger },
-  sectionTitle: { fontSize: 16, fontWeight: "700", color: colors.ink, marginTop: 4 },
-  row: { flexDirection: "row", gap: 8 },
-  qrPreview: { width: "100%", height: 170, borderRadius: 12, backgroundColor: colors.bgSoft },
-  fieldLabel: { color: colors.ink, fontWeight: "600", fontSize: 14 },
+  actionRow: { flexDirection: "row", gap: 8 },
+  qrPreview: {
+    width: "100%",
+    height: 170,
+    borderRadius: adminRadii.input,
+    backgroundColor: adminColors.muted,
+    borderWidth: 1,
+    borderColor: adminColors.border,
+  },
   chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: colors.bgSoft,
+    paddingHorizontal: 11,
+    paddingVertical: 6.5,
+    borderRadius: 10,
+    backgroundColor: adminColors.muted,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: adminColors.border,
   },
-  chipActive: { backgroundColor: colors.purple, borderColor: colors.purple },
-  chipText: { fontSize: 13, fontWeight: "600", color: colors.ink },
-  chipTextActive: { color: colors.white },
-  cardTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
-  itemTitle: { fontSize: 15, fontWeight: "700", color: colors.ink, flex: 1 },
-  successBox: {
-    backgroundColor: colors.successSoft,
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: colors.success,
+  chipActive: {
+    backgroundColor: adminColors.secondary,
+    borderColor: adminColors.primary,
   },
-  successText: { color: colors.success, fontSize: 13, fontWeight: "600" },
+  chipText: {
+    fontFamily: adminFonts.body,
+    fontSize: 13,
+    fontWeight: "500",
+    color: adminColors.foreground,
+  },
+  chipTextActive: {
+    fontWeight: "600",
+    color: adminColors.deepPurple,
+  },
+  rowBetween: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
 });
-

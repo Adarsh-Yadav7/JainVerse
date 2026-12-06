@@ -1,12 +1,26 @@
 import { router } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
-import { Button, Card, ErrorText, Field, Muted, Screen, Title } from "@/src/components/ui";
+import { StyleSheet, Switch, Text, View } from "react-native";
+import { AdminErrorState, AdminSkeleton } from "@/src/admin/components/AdminFeedback";
+import {
+  AdminAvatar,
+  AdminBanner,
+  AdminButton,
+  AdminCard,
+  AdminInput,
+  AdminPageHeader,
+  AdminScreen,
+  AdminSectionHeader,
+  AdminStatusBadge,
+} from "@/src/admin/components/AdminPrimitives";
+import { adminColors, adminType } from "@/src/admin/theme";
+import { useSession } from "@/src/features/auth/SessionProvider";
 import { supabase } from "@/src/lib/supabase";
 import { rpc } from "@/src/services/api";
-import { colors } from "@/src/theme";
 
-export default function SettingsScreen() {
+export default function AdminSettingsScreen() {
+  const { profile, signOut } = useSession();
+
   const [supportPhone, setSupportPhone] = useState("");
   const [supportEmail, setSupportEmail] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
@@ -18,9 +32,11 @@ export default function SettingsScreen() {
   const [upi, setUpi] = useState("");
   const [devOtp, setDevOtp] = useState(true);
   const [code, setCode] = useState("");
+
   const [city, setCity] = useState("");
   const [destination, setDestination] = useState("");
   const [category, setCategory] = useState("");
+
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -87,7 +103,11 @@ export default function SettingsScreen() {
     }
   }
 
-  async function addListEntry(table: "cities" | "destinations" | "categories", value: string, clear: () => void) {
+  async function addListEntry(
+    table: "cities" | "destinations" | "categories",
+    value: string,
+    clear: () => void,
+  ) {
     const trimmed = value.trim();
     if (!trimmed) {
       setError("Enter a name before adding.");
@@ -99,7 +119,9 @@ export default function SettingsScreen() {
     try {
       const { error: insErr } =
         table === "cities"
-          ? await supabase.from("cities").insert({ name: trimmed, normalized_name: trimmed.toLowerCase() })
+          ? await supabase
+              .from("cities")
+              .insert({ name: trimmed, normalized_name: trimmed.toLowerCase() })
           : table === "destinations"
             ? await supabase.from("destinations").insert({ name: trimmed, is_popular: true })
             : await supabase.from("categories").insert({ name: trimmed });
@@ -114,93 +136,195 @@ export default function SettingsScreen() {
   }
 
   return (
-    <Screen>
-      <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={8}>
-        <Text style={styles.backText}>← Back</Text>
-      </Pressable>
-      <Title>Platform settings</Title>
+    <AdminScreen>
+      <AdminPageHeader
+        showBack
+        kicker="Configuration"
+        title="Platform settings"
+        subtitle="Support contacts, platform fees, legal policies, master lists & OTP controls."
+      />
+
+      <AdminBanner
+        tone="success"
+        message={statusMessage}
+        onDismiss={() => setStatusMessage(null)}
+      />
+      {error && !loading ? (
+        <AdminBanner tone="destructive" message={error} onDismiss={() => setError(null)} />
+      ) : null}
+
+      <AdminSectionHeader title="Admin account & security" />
+      <AdminCard variant="tinted">
+        <View style={s.accountRow}>
+          <AdminAvatar name={profile?.fullName || "Admin"} path={profile?.photoPath} size={44} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={adminType.cardHeading} numberOfLines={1}>
+              {profile?.fullName || "JainVerse Admin"}
+            </Text>
+            <Text style={adminType.supporting} numberOfLines={1}>
+              {profile?.email || profile?.phone || "Authorised administrator"}
+            </Text>
+          </View>
+          <AdminStatusBadge label="Admin" tone="primary" />
+        </View>
+        <View style={s.row}>
+          <View style={{ flex: 1 }}>
+            <AdminButton
+              label="Audit logs"
+              variant="outline"
+              size="sm"
+              onPress={() => router.push("/admin/audit-logs")}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <AdminButton
+              label="Log out"
+              variant="destructive"
+              size="sm"
+              onPress={() => void signOut().then(() => router.replace("/login"))}
+            />
+          </View>
+        </View>
+      </AdminCard>
 
       {loading ? (
-        <Card>
-          <ActivityIndicator color={colors.purple} />
-          <Muted>Loading settings…</Muted>
-        </Card>
+        <AdminSkeleton rows={4} />
+      ) : error && !supportEmail && !supportPhone && !terms ? (
+        <AdminErrorState message={error} onRetry={() => void load()} />
       ) : (
         <>
-          <Card>
-            <Field label="Support phone" value={supportPhone} onChangeText={setSupportPhone} />
-            <Field label="Support email" value={supportEmail} onChangeText={setSupportEmail} autoCapitalize="none" />
-            <Field label="WhatsApp" value={whatsapp} onChangeText={setWhatsapp} />
-            <Field label="Default UPI ID" value={upi} onChangeText={setUpi} autoCapitalize="none" />
-            <Field label="Platform fee percent" value={fee} onChangeText={setFee} keyboardType="numeric" />
-            <Field label="First yatras needing approval" value={firstN} onChangeText={setFirstN} keyboardType="numeric" />
-            <Field label="Terms" value={terms} onChangeText={setTerms} multiline />
-            <Field label="Privacy" value={privacy} onChangeText={setPrivacy} multiline />
-            <Field label="Cancellation policy" value={policy} onChangeText={setPolicy} multiline />
-            <Button
-              label={devOtp ? "Development OTP: ON" : "Development OTP: OFF"}
-              tone="ghost"
-              onPress={() => setDevOtp((value) => !value)}
+          <AdminSectionHeader title="Support information" />
+          <AdminCard>
+            <AdminInput
+              label="Support phone"
+              value={supportPhone}
+              onChangeText={setSupportPhone}
+              keyboardType="phone-pad"
             />
-            <Field label="Development OTP code" value={code} onChangeText={setCode} />
-            <Button label="Save settings" busy={busy} onPress={() => void save()} />
-          </Card>
+            <AdminInput
+              label="Support email"
+              value={supportEmail}
+              onChangeText={setSupportEmail}
+              autoCapitalize="none"
+              keyboardType="email-address"
+            />
+            <AdminInput
+              label="WhatsApp"
+              value={whatsapp}
+              onChangeText={setWhatsapp}
+              keyboardType="phone-pad"
+            />
+          </AdminCard>
 
-          <Card>
-            <Text style={styles.sectionTitle}>Master lists</Text>
-            <Field label="Add city" value={city} onChangeText={setCity} />
-            <Button
+          <AdminSectionHeader title="Fees & platform configuration" />
+          <AdminCard>
+            <AdminInput
+              label="Default UPI ID"
+              value={upi}
+              onChangeText={setUpi}
+              autoCapitalize="none"
+            />
+            <AdminInput
+              label="Platform fee percent"
+              value={fee}
+              onChangeText={setFee}
+              keyboardType="numeric"
+            />
+            <AdminInput
+              label="First Yatras needing approval"
+              value={firstN}
+              onChangeText={setFirstN}
+              keyboardType="numeric"
+            />
+          </AdminCard>
+
+          <AdminSectionHeader title="Policies" />
+          <AdminCard>
+            <AdminInput label="Terms" value={terms} onChangeText={setTerms} multiline />
+            <AdminInput label="Privacy policy" value={privacy} onChangeText={setPrivacy} multiline />
+            <AdminInput
+              label="Cancellation policy"
+              value={policy}
+              onChangeText={setPolicy}
+              multiline
+            />
+          </AdminCard>
+
+          <AdminSectionHeader title="OTP / development configuration" />
+          <AdminCard>
+            <View style={s.switchRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={adminType.cardHeading}>Development OTP</Text>
+                <Text style={adminType.supporting}>
+                  Turn development OTP off before travellers use a live SMS provider.
+                </Text>
+              </View>
+              <Switch
+                value={devOtp}
+                onValueChange={setDevOtp}
+                trackColor={{ false: adminColors.borderStrong, true: adminColors.primary }}
+                thumbColor={adminColors.primaryForeground}
+              />
+            </View>
+            <AdminInput
+              label="Development OTP code"
+              value={code}
+              onChangeText={setCode}
+              editable={devOtp}
+            />
+          </AdminCard>
+
+          <AdminButton label="Save all settings" busy={busy} onPress={() => void save()} />
+
+          <AdminSectionHeader title="Master lists" subtitle="Add cities, destinations & categories" />
+          <AdminCard>
+            <AdminInput label="City name" value={city} onChangeText={setCity} placeholder="e.g. Palitana" />
+            <AdminButton
               label="Add city"
-              tone="ghost"
+              variant="outline"
+              size="sm"
               busy={busy}
               onPress={() => void addListEntry("cities", city, () => setCity(""))}
             />
-            <Field label="Add destination" value={destination} onChangeText={setDestination} />
-            <Button
+            <AdminInput
+              label="Destination name"
+              value={destination}
+              onChangeText={setDestination}
+              placeholder="e.g. Shri Shatrunjay Tirth"
+            />
+            <AdminButton
               label="Add destination"
-              tone="ghost"
+              variant="outline"
+              size="sm"
               busy={busy}
               onPress={() => void addListEntry("destinations", destination, () => setDestination(""))}
             />
-            <Field label="Add category" value={category} onChangeText={setCategory} />
-            <Button
+            <AdminInput
+              label="Category name"
+              value={category}
+              onChangeText={setCategory}
+              placeholder="e.g. Chovihar Sangh"
+            />
+            <AdminButton
               label="Add category"
-              tone="ghost"
+              variant="outline"
+              size="sm"
               busy={busy}
               onPress={() => void addListEntry("categories", category, () => setCategory(""))}
             />
-          </Card>
-
-          <Muted>Turn development OTP off before travellers use a real SMS provider.</Muted>
+          </AdminCard>
         </>
       )}
-
-      {statusMessage ? (
-        <View style={styles.successBox}>
-          <Text style={styles.successText}>{statusMessage}</Text>
-        </View>
-      ) : null}
-      <ErrorText>{error}</ErrorText>
-    </Screen>
+    </AdminScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  backBtn: {
-    alignSelf: "flex-start",
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: colors.purpleSoft,
+const s = StyleSheet.create({
+  accountRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  row: { flexDirection: "row", gap: 8 },
+  switchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
   },
-  backText: { fontSize: 13, fontWeight: "700", color: colors.purpleDark },
-  sectionTitle: { fontSize: 16, fontWeight: "700", color: colors.ink },
-  successBox: {
-    backgroundColor: colors.successSoft,
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: colors.success,
-  },
-  successText: { color: colors.success, fontSize: 13, fontWeight: "600" },
 });

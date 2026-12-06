@@ -1,18 +1,23 @@
-import { router } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { StyleSheet, Text, View } from "react-native";
 import {
-  ActivityIndicator,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { Card, ErrorText, Field, Muted, Pill, Title } from "@/src/components/ui";
+  AdminEmptyState,
+  AdminErrorState,
+  AdminSkeleton,
+} from "@/src/admin/components/AdminFeedback";
+import {
+  AdminFilterBar,
+  AdminFilterSheet,
+} from "@/src/admin/components/AdminOverlays";
+import {
+  AdminCard,
+  AdminPageHeader,
+  AdminScreen,
+  AdminSearchBar,
+  AdminStatusBadge,
+} from "@/src/admin/components/AdminPrimitives";
+import { adminColors, adminFonts, adminType } from "@/src/admin/theme";
 import { rpc } from "@/src/services/api";
-import { colors } from "@/src/theme";
 
 type AuditLogRow = {
   id: string;
@@ -27,11 +32,16 @@ type AuditLogRow = {
 };
 
 type LogFilter = "all" | "organiser" | "profile" | "yatra" | "moderation" | "payment";
+type DateWindow = "all" | "24h" | "7d" | "30d";
 
 export default function AdminAuditLogsScreen() {
   const [rows, setRows] = useState<AuditLogRow[]>([]);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<LogFilter>("all");
+  const [actorFilter, setActorFilter] = useState<string | null>(null);
+  const [dateWindow, setDateWindow] = useState<DateWindow>("all");
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -55,8 +65,23 @@ export default function AdminAuditLogsScreen() {
     void load();
   }, [load]);
 
+  const actors = useMemo(
+    () => Array.from(new Set(rows.map((r) => r.actor_name).filter(Boolean))).sort(),
+    [rows],
+  );
+
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const nowMs = Date.now();
+    const cutoffMs =
+      dateWindow === "24h"
+        ? nowMs - 86400 * 1000
+        : dateWindow === "7d"
+          ? nowMs - 7 * 86400 * 1000
+          : dateWindow === "30d"
+            ? nowMs - 30 * 86400 * 1000
+            : 0;
+
     return rows.filter((row) => {
       const payloadStr = JSON.stringify(row.payload ?? {}).toLowerCase();
       const qOk =
@@ -69,127 +94,167 @@ export default function AdminAuditLogsScreen() {
       const fOk =
         filter === "all" ||
         (filter === "moderation" &&
-          ["gallery", "gallery_photo", "review", "complaint"].includes(row.entity_type)) ||
+          ["gallery", "gallery_photo", "review", "complaint", "traveller_report"].includes(
+            row.entity_type,
+          )) ||
         row.entity_type === filter;
-      return qOk && fOk;
+      const aOk = !actorFilter || row.actor_name === actorFilter;
+      const dOk = !cutoffMs || new Date(row.created_at).getTime() >= cutoffMs;
+      return qOk && fOk && aOk && dOk;
     });
-  }, [rows, query, filter]);
+  }, [rows, query, filter, actorFilter, dateWindow]);
+
+  const activeAdvancedCount = (actorFilter ? 1 : 0) + (dateWindow !== "all" ? 1 : 0);
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void load(true)}
-            tintColor={colors.purple}
-          />
-        }
-      >
-        <View style={styles.topBar}>
-          <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={8}>
-            <Text style={styles.backText}>← Back</Text>
-          </Pressable>
-          <Text style={styles.countText}>{visible.length} events</Text>
-        </View>
+    <AdminScreen refreshing={refreshing} onRefresh={() => void load(true)}>
+      <AdminPageHeader
+        showBack
+        kicker="Compliance"
+        title="Audit logs"
+        subtitle={`${visible.length} immutable records · Logs cannot be edited or deleted`}
+      />
 
-        <Title>Audit logs</Title>
-        <Muted>
-          Immutable record of Admin and sensitive platform actions. Logs cannot be edited or deleted from the Admin UI.
-        </Muted>
+      <AdminSearchBar
+        value={query}
+        onChangeText={setQuery}
+        placeholder="Search action, actor, entity ID, or reason…"
+      />
 
-        <Field label="Search action, actor, entity ID, or reason" value={query} onChangeText={setQuery} autoCapitalize="none" />
+      <AdminFilterBar
+        value={filter}
+        onChange={setFilter}
+        options={[
+          { key: "all", label: "All" },
+          { key: "organiser", label: "Organisers" },
+          { key: "profile", label: "Travellers" },
+          { key: "yatra", label: "Yatras" },
+          { key: "moderation", label: "Moderation" },
+          { key: "payment", label: "Payments" },
+        ]}
+        onOpenFilters={() => setFilterSheetOpen(true)}
+        activeFilterCount={activeAdvancedCount}
+      />
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-          {(
-            [
-              ["all", "All"],
-              ["organiser", "Organisers"],
-              ["profile", "Travellers"],
-              ["yatra", "Yatras"],
-              ["moderation", "Moderation"],
-              ["payment", "Payments"],
-            ] as [LogFilter, string][]
-          ).map(([key, label]) => {
-            const active = filter === key;
-            return (
-              <Pressable
-                key={key}
-                onPress={() => setFilter(key)}
-                style={[styles.chip, active && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-
-        <ErrorText>{error}</ErrorText>
-
-        {loading && rows.length === 0 ? (
-          <Card>
-            <ActivityIndicator color={colors.purple} />
-            <Muted>Loading audit trail…</Muted>
-          </Card>
-        ) : visible.length === 0 ? (
-          <Card>
-            <Muted>No audit entries match your search.</Muted>
-          </Card>
-        ) : (
-          visible.map((row) => {
+      {loading && rows.length === 0 ? (
+        <AdminSkeleton rows={5} />
+      ) : error && rows.length === 0 ? (
+        <AdminErrorState message={error} onRetry={() => void load()} />
+      ) : visible.length === 0 ? (
+        <AdminEmptyState
+          title="No matching audit entries"
+          message="Try clearing your search or date range filter."
+          actionLabel="Reset filters"
+          onAction={() => {
+            setQuery("");
+            setFilter("all");
+            setActorFilter(null);
+            setDateWindow("all");
+          }}
+        />
+      ) : (
+        <View style={{ gap: 10 }}>
+          {visible.map((row) => {
             const reason =
               typeof row.payload?.reason === "string" && row.payload.reason.trim()
                 ? row.payload.reason.trim()
                 : null;
-            return (
-              <Card key={row.id}>
-                <View style={styles.cardTop}>
-                  <Text style={styles.actionText}>{row.action.replace(/_/g, " ")}</Text>
-                  <Pill label={row.entity_type} />
-                </View>
-                <Muted>
-                  Actor: {row.actor_name} ({row.actor_id ? row.actor_id.slice(0, 8) : "system"})
-                </Muted>
-                <Muted>
-                  Entity ID: {row.entity_id ?? "—"} · {row.created_at.slice(0, 19).replace("T", " ")} UTC
-                </Muted>
-                {reason ? <Text style={styles.reasonText}>Reason: {reason}</Text> : null}
-              </Card>
+            const payloadEntries = Object.entries(row.payload ?? {}).filter(
+              ([k, v]) => k !== "reason" && v !== null && v !== "",
             );
-          })
-        )}
-      </ScrollView>
-    </SafeAreaView>
+
+            return (
+              <AdminCard key={row.id}>
+                <View style={s.rowBetween}>
+                  <Text
+                    style={[adminType.cardHeading, { flex: 1, textTransform: "capitalize" }]}
+                    numberOfLines={1}
+                  >
+                    {row.action.replace(/_/g, " ")}
+                  </Text>
+                  <AdminStatusBadge label={row.entity_type} tone="primary" />
+                </View>
+
+                <Text style={adminType.supporting}>
+                  Actor: {row.actor_name}
+                  {row.actor_role ? ` (${row.actor_role})` : ""} ·{" "}
+                  {row.created_at.slice(0, 19).replace("T", " ")} UTC
+                </Text>
+
+                <Text style={s.monoMeta} numberOfLines={1}>
+                  Entity ID: {row.entity_id ?? "—"}
+                </Text>
+
+                {reason ? (
+                  <Text style={s.reasonText}>Reason: {reason}</Text>
+                ) : null}
+
+                {payloadEntries.length > 0 ? (
+                  <Text style={s.monoMeta} numberOfLines={2}>
+                    {payloadEntries.map(([k, v]) => `${k}: ${String(v)}`).join(" · ")}
+                  </Text>
+                ) : null}
+              </AdminCard>
+            );
+          })}
+        </View>
+      )}
+
+      <AdminFilterSheet
+        visible={filterSheetOpen}
+        title="Filter audit trail"
+        onReset={() => {
+          setActorFilter(null);
+          setDateWindow("all");
+        }}
+        onClose={() => setFilterSheetOpen(false)}
+        groups={[
+          {
+            title: "Date range",
+            allowClear: false,
+            selected: dateWindow,
+            onSelect: (k) => {
+              if (k) setDateWindow(k as DateWindow);
+            },
+            options: [
+              { key: "all", label: "All time" },
+              { key: "24h", label: "Last 24 hours" },
+              { key: "7d", label: "Last 7 days" },
+              { key: "30d", label: "Last 30 days" },
+            ],
+          },
+          ...(actors.length > 0
+            ? [
+                {
+                  title: "Actor",
+                  selected: actorFilter,
+                  onSelect: setActorFilter,
+                  options: actors.map((a) => ({ key: a, label: a })),
+                },
+              ]
+            : []),
+        ]}
+      />
+    </AdminScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 16, gap: 12, paddingBottom: 40 },
-  topBar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  backBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: colors.purpleSoft,
+const s = StyleSheet.create({
+  rowBetween: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
   },
-  backText: { fontSize: 13, fontWeight: "700", color: colors.purpleDark },
-  countText: { fontSize: 13, fontWeight: "700", color: colors.muted },
-  chipRow: { gap: 8 },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: colors.bgSoft,
-    borderWidth: 1,
-    borderColor: colors.line,
+  monoMeta: {
+    fontFamily: adminFonts.mono,
+    fontSize: 11.5,
+    color: adminColors.mutedForeground,
   },
-  chipActive: { backgroundColor: colors.purple, borderColor: colors.purple },
-  chipText: { fontSize: 13, fontWeight: "600", color: colors.ink },
-  chipTextActive: { color: colors.white },
-  cardTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
-  actionText: { fontSize: 15, fontWeight: "700", color: colors.ink, textTransform: "capitalize", flex: 1 },
-  reasonText: { fontSize: 13.5, fontWeight: "600", color: colors.purpleDark },
+  reasonText: {
+    fontFamily: adminFonts.body,
+    fontSize: 13,
+    fontWeight: "600",
+    color: adminColors.deepPurple,
+  },
 });
-

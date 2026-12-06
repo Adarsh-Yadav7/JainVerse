@@ -1,20 +1,26 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
+import { View } from "react-native";
+import { AdminYatraCard } from "@/src/admin/components/AdminDomainCards";
 import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ReasonModal } from "@/src/components/ReasonModal";
-import { Button, Card, ErrorText, Field, Muted, Pill, Title } from "@/src/components/ui";
+  AdminEmptyState,
+  AdminErrorState,
+  AdminSkeleton,
+} from "@/src/admin/components/AdminFeedback";
+import {
+  AdminActionMenu,
+  AdminConfirmationDialog,
+  AdminFilterBar,
+  AdminFilterSheet,
+  type ActionMenuItem,
+} from "@/src/admin/components/AdminOverlays";
+import {
+  AdminBanner,
+  AdminPageHeader,
+  AdminScreen,
+  AdminSearchBar,
+} from "@/src/admin/components/AdminPrimitives";
 import { rpc } from "@/src/services/api";
-import { colors } from "@/src/theme";
 
 type AdminYatraRow = {
   id: string;
@@ -38,29 +44,27 @@ type AdminYatraRow = {
 };
 
 type YatraFilter = "all" | "published" | "hidden" | "draft" | "completed" | "cancelled";
+type DateScope = "all" | "upcoming" | "past";
+type SortOrder = "departure_asc" | "departure_desc" | "confirmed_desc" | "complaints_desc" | "price_desc";
 
-const FILTERS: { key: YatraFilter; label: string }[] = [
-  { key: "all", label: "All" },
-  { key: "published", label: "Published" },
-  { key: "hidden", label: "Hidden" },
-  { key: "draft", label: "Draft" },
-  { key: "completed", label: "Completed" },
-  { key: "cancelled", label: "Cancelled" },
-];
-
-export default function AdminYatras() {
+export default function AdminYatrasScreen() {
   const [rows, setRows] = useState<AdminYatraRow[]>([]);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<YatraFilter>("all");
   const [destinationFilter, setDestinationFilter] = useState<string | null>(null);
   const [cityFilter, setCityFilter] = useState<string | null>(null);
   const [organiserFilter, setOrganiserFilter] = useState<string | null>(null);
+  const [dateScope, setDateScope] = useState<DateScope>("all");
+  const [sortOrder, setSortOrder] = useState<SortOrder>("departure_asc");
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [modalState, setModalState] = useState<{
+  const [busy, setBusy] = useState(false);
+  const [menuRow, setMenuRow] = useState<AdminYatraRow | null>(null);
+  const [confirmAction, setConfirmAction] = useState<{
     row: AdminYatraRow;
-    action: "hide" | "cancel";
+    action: "hide" | "unpublish" | "republish" | "cancel";
   } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -99,9 +103,11 @@ export default function AdminYatras() {
     [rows],
   );
 
+  const todayIso = new Date().toISOString().slice(0, 10);
+
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return rows.filter((row) => {
+    const filtered = rows.filter((row) => {
       const qOk =
         !q ||
         row.name.toLowerCase().includes(q) ||
@@ -111,21 +117,50 @@ export default function AdminYatras() {
       const dOk = !destinationFilter || row.destination_name === destinationFilter;
       const cOk = !cityFilter || row.starting_city_name === cityFilter;
       const oOk = !organiserFilter || row.organiser_name === organiserFilter;
+      const dateOk =
+        dateScope === "all" ||
+        (dateScope === "upcoming" && row.departure_date >= todayIso) ||
+        (dateScope === "past" && row.departure_date < todayIso);
       const fOk =
         filter === "all" ||
         (filter === "hidden" && row.is_hidden) ||
         (filter === "draft" && row.status === "draft" && !row.is_hidden) ||
         (filter !== "hidden" && filter !== "draft" && row.status === filter && !row.is_hidden);
-      return qOk && dOk && cOk && oOk && fOk;
+      return qOk && dOk && cOk && oOk && dateOk && fOk;
     });
-  }, [rows, query, filter, destinationFilter, cityFilter, organiserFilter]);
+
+    return [...filtered].sort((a, b) => {
+      if (sortOrder === "departure_desc") return b.departure_date.localeCompare(a.departure_date);
+      if (sortOrder === "confirmed_desc") return (b.confirmed_count ?? 0) - (a.confirmed_count ?? 0);
+      if (sortOrder === "complaints_desc") return (b.complaint_count ?? 0) - (a.complaint_count ?? 0);
+      if (sortOrder === "price_desc") return Number(b.package_price) - Number(a.package_price);
+      return a.departure_date.localeCompare(b.departure_date);
+    });
+  }, [
+    rows,
+    query,
+    filter,
+    destinationFilter,
+    cityFilter,
+    organiserFilter,
+    dateScope,
+    sortOrder,
+    todayIso,
+  ]);
+
+  const activeAdvancedCount =
+    (destinationFilter ? 1 : 0) +
+    (cityFilter ? 1 : 0) +
+    (organiserFilter ? 1 : 0) +
+    (dateScope !== "all" ? 1 : 0) +
+    (sortOrder !== "departure_asc" ? 1 : 0);
 
   async function moderate(
     row: AdminYatraRow,
     action: "hide" | "unpublish" | "republish" | "cancel",
     reason?: string,
   ) {
-    setBusyId(row.id);
+    setBusy(true);
     setError(null);
     setMessage(null);
     try {
@@ -134,290 +169,273 @@ export default function AdminYatras() {
         p_action: action,
         p_reason: reason ?? null,
       });
-      setModalState(null);
+      setConfirmAction(null);
       setMessage(`Updated "${row.name}" (${action}).`);
       await load(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update Yatra.");
     } finally {
-      setBusyId(null);
+      setBusy(false);
     }
   }
 
-  function confirmSimple(row: AdminYatraRow, action: "unpublish" | "republish") {
-    Alert.alert(
-      action === "republish" ? "Republish Yatra?" : "Unpublish Yatra?",
-      action === "republish"
-        ? `Make "${row.name}" visible to travellers again?`
-        : `Move "${row.name}" back to draft so it is hidden from search?`,
-      [
-        { text: "Cancel", style: "cancel" },
-        { text: "Confirm", onPress: () => void moderate(row, action) },
-      ],
-    );
+  function menuActionsFor(row: AdminYatraRow): ActionMenuItem[] {
+    const actions: ActionMenuItem[] = [
+      {
+        label: "Inspect Yatra",
+        subtitle: "View participants, interests, payments & complaints",
+        onPress: () =>
+          router.push({ pathname: "/admin/yatra/[id]", params: { id: row.id } }),
+      },
+    ];
+
+    if (row.status === "published" && !row.is_hidden) {
+      actions.push(
+        {
+          label: "Hide from search",
+          subtitle: "Remove from traveller search until restored by Admin",
+          tone: "destructive",
+          onPress: () => setConfirmAction({ row, action: "hide" }),
+        },
+        {
+          label: "Unpublish to draft",
+          subtitle: "Move back to draft status",
+          onPress: () => setConfirmAction({ row, action: "unpublish" }),
+        },
+      );
+    }
+
+    if (row.is_hidden || row.status === "draft") {
+      actions.push({
+        label: "Republish Yatra",
+        subtitle: "Make visible to travellers again",
+        tone: "primary",
+        onPress: () => setConfirmAction({ row, action: "republish" }),
+      });
+    }
+
+    if (row.status !== "cancelled" && row.status !== "completed") {
+      actions.push({
+        label: "Cancel Yatra",
+        subtitle: "Emergency cancel with reason; preserves refund records",
+        tone: "destructive",
+        onPress: () => setConfirmAction({ row, action: "cancel" }),
+      });
+    }
+
+    return actions;
+  }
+
+  function resetAllFilters() {
+    setQuery("");
+    setFilter("all");
+    setDestinationFilter(null);
+    setCityFilter(null);
+    setOrganiserFilter(null);
+    setDateScope("all");
+    setSortOrder("departure_asc");
   }
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void load(true)}
-            tintColor={colors.purple}
-          />
-        }
-      >
-        <Title>Yatras</Title>
-        <Muted>
-          Organisers publish directly. Admin can inspect details, hide, unpublish, republish, or cancel listings with a reason.
-        </Muted>
+    <AdminScreen inTabs refreshing={refreshing} onRefresh={() => void load(true)}>
+      <AdminPageHeader
+        kicker="Moderation & catalog"
+        title="Yatras"
+        subtitle="Inspect listings, monitor bookings & complaints, and moderate visibility."
+      />
 
-        <Field
-          label="Search Yatra, destination, starting city, or organiser"
-          value={query}
-          onChangeText={setQuery}
+      <AdminSearchBar
+        value={query}
+        onChangeText={setQuery}
+        placeholder="Search Yatra, destination, city, or organiser…"
+      />
+
+      <AdminFilterBar
+        value={filter}
+        onChange={setFilter}
+        options={[
+          { key: "all", label: "All" },
+          { key: "published", label: "Published" },
+          { key: "hidden", label: "Hidden" },
+          { key: "draft", label: "Draft" },
+          { key: "completed", label: "Completed" },
+          { key: "cancelled", label: "Cancelled" },
+        ]}
+        onOpenFilters={() => setFilterSheetOpen(true)}
+        activeFilterCount={activeAdvancedCount}
+      />
+
+      <AdminBanner tone="success" message={message} onDismiss={() => setMessage(null)} />
+      {error && rows.length > 0 ? (
+        <AdminBanner tone="destructive" message={error} onDismiss={() => setError(null)} />
+      ) : null}
+
+      {loading && rows.length === 0 ? (
+        <AdminSkeleton rows={4} />
+      ) : error && rows.length === 0 ? (
+        <AdminErrorState message={error} onRetry={() => void load()} />
+      ) : visible.length === 0 ? (
+        <AdminEmptyState
+          title="No matching Yatras"
+          message="Clear active search terms or advanced filters to see all Yatras."
+          actionLabel="Reset filters"
+          onAction={resetAllFilters}
         />
+      ) : (
+        <View style={{ gap: 12 }}>
+          {visible.map((row) => (
+            <AdminYatraCard
+              key={row.id}
+              name={row.name}
+              organiserName={row.organiser_name}
+              startingCity={row.starting_city_name}
+              destination={row.destination_name}
+              departureDate={row.departure_date}
+              returnDate={row.return_date}
+              price={row.package_price}
+              confirmedCount={row.confirmed_count}
+              totalSeats={row.total_seats}
+              interestedCount={row.interested_count}
+              complaintCount={row.complaint_count}
+              statusLabel={row.is_hidden ? "hidden" : row.status}
+              moderationReason={row.moderation_reason}
+              cancellationReason={row.cancellation_reason}
+              onInspect={() =>
+                router.push({ pathname: "/admin/yatra/[id]", params: { id: row.id } })
+              }
+              onOpenMenu={() => setMenuRow(row)}
+            />
+          ))}
+        </View>
+      )}
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-          {FILTERS.map((item) => {
-            const active = filter === item.key;
-            return (
-              <Pressable
-                key={item.key}
-                onPress={() => setFilter(item.key)}
-                style={[styles.chip, active && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>{item.label}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+      <AdminFilterSheet
+        visible={filterSheetOpen}
+        title="Filter & sort Yatras"
+        onReset={resetAllFilters}
+        onClose={() => setFilterSheetOpen(false)}
+        groups={[
+          {
+            title: "Date range",
+            allowClear: false,
+            selected: dateScope,
+            onSelect: (k) => {
+              if (k) setDateScope(k as DateScope);
+            },
+            options: [
+              { key: "all", label: "All dates" },
+              { key: "upcoming", label: "Upcoming" },
+              { key: "past", label: "Past" },
+            ],
+          },
+          {
+            title: "Sort order",
+            allowClear: false,
+            selected: sortOrder,
+            onSelect: (k) => {
+              if (k) setSortOrder(k as SortOrder);
+            },
+            options: [
+              { key: "departure_asc", label: "Departure (soonest)" },
+              { key: "departure_desc", label: "Departure (latest)" },
+              { key: "confirmed_desc", label: "Most confirmed" },
+              { key: "complaints_desc", label: "Most complaints" },
+              { key: "price_desc", label: "Highest price" },
+            ],
+          },
+          ...(destinations.length > 0
+            ? [
+                {
+                  title: "Destination",
+                  selected: destinationFilter,
+                  onSelect: setDestinationFilter,
+                  options: destinations.map((d) => ({ key: d, label: d })),
+                },
+              ]
+            : []),
+          ...(startingCities.length > 0
+            ? [
+                {
+                  title: "Departure city",
+                  selected: cityFilter,
+                  onSelect: setCityFilter,
+                  options: startingCities.map((c) => ({ key: c, label: c })),
+                },
+              ]
+            : []),
+          ...(organisers.length > 0
+            ? [
+                {
+                  title: "Organiser",
+                  selected: organiserFilter,
+                  onSelect: setOrganiserFilter,
+                  options: organisers.map((o) => ({ key: o, label: o })),
+                },
+              ]
+            : []),
+        ]}
+      />
 
-        {destinations.length > 0 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-            <Pressable
-              onPress={() => setDestinationFilter(null)}
-              style={[styles.chip, destinationFilter === null && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, destinationFilter === null && styles.chipTextActive]}>
-                All destinations
-              </Text>
-            </Pressable>
-            {destinations.map((dest) => {
-              const active = destinationFilter === dest;
-              return (
-                <Pressable
-                  key={dest}
-                  onPress={() => setDestinationFilter(active ? null : dest)}
-                  style={[styles.chip, active && styles.chipActive]}
-                >
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>{dest}</Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        ) : null}
+      <AdminActionMenu
+        visible={Boolean(menuRow)}
+        title={menuRow?.name ?? "Yatra actions"}
+        subtitle={
+          menuRow
+            ? `${menuRow.starting_city_name} → ${menuRow.destination_name}`
+            : undefined
+        }
+        actions={menuRow ? menuActionsFor(menuRow) : []}
+        onClose={() => setMenuRow(null)}
+      />
 
-        {startingCities.length > 0 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-            <Pressable
-              onPress={() => setCityFilter(null)}
-              style={[styles.chip, cityFilter === null && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, cityFilter === null && styles.chipTextActive]}>
-                All departures
-              </Text>
-            </Pressable>
-            {startingCities.map((city) => {
-              const active = cityFilter === city;
-              return (
-                <Pressable
-                  key={city}
-                  onPress={() => setCityFilter(active ? null : city)}
-                  style={[styles.chip, active && styles.chipActive]}
-                >
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>{city}</Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        ) : null}
-
-        {organisers.length > 0 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-            <Pressable
-              onPress={() => setOrganiserFilter(null)}
-              style={[styles.chip, organiserFilter === null && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, organiserFilter === null && styles.chipTextActive]}>
-                All organisers
-              </Text>
-            </Pressable>
-            {organisers.map((org) => {
-              const active = organiserFilter === org;
-              return (
-                <Pressable
-                  key={org}
-                  onPress={() => setOrganiserFilter(active ? null : org)}
-                  style={[styles.chip, active && styles.chipActive]}
-                >
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>{org}</Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        ) : null}
-
-        {message ? (
-          <View style={styles.successBox}>
-            <Text style={styles.successText}>{message}</Text>
-          </View>
-        ) : null}
-        <ErrorText>{error}</ErrorText>
-
-        {loading && rows.length === 0 ? (
-          <Card>
-            <ActivityIndicator color={colors.purple} />
-            <Muted>Loading Yatras…</Muted>
-          </Card>
-        ) : visible.length === 0 ? (
-          <Card>
-            <Text style={styles.emptyTitle}>No Yatras match</Text>
-            <Muted>Clear filters or search terms.</Muted>
-          </Card>
-        ) : (
-          visible.map((row) => {
-            const isBusy = busyId === row.id;
-            return (
-              <Card key={row.id}>
-                <Pressable
-                  onPress={() => router.push({ pathname: "/admin/yatra/[id]", params: { id: row.id } })}
-                  style={{ gap: 6 }}
-                >
-                  <View style={styles.cardTop}>
-                    <Text style={styles.nameText}>{row.name}</Text>
-                    <Pill label={row.is_hidden ? "hidden" : row.status} />
-                  </View>
-                  <Muted>
-                    {row.organiser_name} · {row.starting_city_name} → {row.destination_name}
-                  </Muted>
-                  <Muted>
-                    {row.departure_date} → {row.return_date} · ₹{Number(row.package_price).toLocaleString("en-IN")}
-                  </Muted>
-                  <Muted>
-                    {row.confirmed_count}/{row.total_seats} confirmed · {row.interested_count} interested ·{" "}
-                    {row.complaint_count} complaints
-                  </Muted>
-                  {row.moderation_reason ? <Muted>Hidden reason: {row.moderation_reason}</Muted> : null}
-                  {row.cancellation_reason ? <Muted>Cancel reason: {row.cancellation_reason}</Muted> : null}
-                </Pressable>
-
-                <View style={styles.actionRow}>
-                  {row.status === "published" && !row.is_hidden ? (
-                    <>
-                      <View style={{ flex: 1 }}>
-                        <Button
-                          label="Hide"
-                          tone="danger"
-                          busy={isBusy}
-                          onPress={() => setModalState({ row, action: "hide" })}
-                        />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Button
-                          label="Unpublish"
-                          tone="ghost"
-                          busy={isBusy}
-                          onPress={() => confirmSimple(row, "unpublish")}
-                        />
-                      </View>
-                    </>
-                  ) : null}
-                  {(row.is_hidden || row.status === "draft") ? (
-                    <View style={{ flex: 1 }}>
-                      <Button
-                        label="Republish"
-                        tone="ghost"
-                        busy={isBusy}
-                        onPress={() => confirmSimple(row, "republish")}
-                      />
-                    </View>
-                  ) : null}
-                  {row.status !== "cancelled" && row.status !== "completed" ? (
-                    <View style={{ flex: 1 }}>
-                      <Button
-                        label="Cancel Yatra"
-                        tone="danger"
-                        busy={isBusy}
-                        onPress={() => setModalState({ row, action: "cancel" })}
-                      />
-                    </View>
-                  ) : null}
-                </View>
-
-                <Button
-                  label="Inspect participants, payments & complaints →"
-                  tone="ghost"
-                  onPress={() => router.push({ pathname: "/admin/yatra/[id]", params: { id: row.id } })}
-                />
-              </Card>
-            );
-          })
-        )}
-      </ScrollView>
-
-      <ReasonModal
-        visible={Boolean(modalState)}
+      <AdminConfirmationDialog
+        visible={Boolean(confirmAction)}
         title={
-          modalState?.action === "cancel"
-            ? `Cancel "${modalState.row.name}"?`
-            : `Hide "${modalState?.row.name}"?`
+          confirmAction?.action === "cancel"
+            ? `Cancel "${confirmAction.row.name}"?`
+            : confirmAction?.action === "hide"
+              ? `Hide "${confirmAction.row.name}"?`
+              : confirmAction?.action === "republish"
+                ? `Republish "${confirmAction.row.name}"?`
+                : `Unpublish "${confirmAction?.row.name ?? "Yatra"}"?`
         }
         subtitle={
-          modalState?.action === "cancel"
+          confirmAction?.action === "cancel"
             ? "Emergency cancellation notifies all confirmed participants and preserves booking & payment records for refund handling."
-            : "Hiding moves the Yatra out of public listings and blocks the organiser from republishing it until Admin restores it."
+            : confirmAction?.action === "hide"
+              ? "Hiding removes the Yatra from public listings and blocks the organiser from republishing it until Admin restores it."
+              : confirmAction?.action === "republish"
+                ? "Restore this Yatra to published listings?"
+                : "Move this Yatra back to draft so it is hidden from search?"
         }
-        label={modalState?.action === "cancel" ? "Cancellation reason *" : "Moderation reason *"}
-        placeholder="Enter reason..."
-        confirmLabel={modalState?.action === "cancel" ? "Cancel Yatra" : "Hide Yatra"}
-        busy={Boolean(modalState && busyId === modalState.row.id)}
-        onCancel={() => setModalState(null)}
+        confirmLabel={
+          confirmAction?.action === "cancel"
+            ? "Cancel Yatra"
+            : confirmAction?.action === "hide"
+              ? "Hide Yatra"
+              : confirmAction?.action === "republish"
+                ? "Republish"
+                : "Unpublish"
+        }
+        tone={
+          confirmAction?.action === "cancel" || confirmAction?.action === "hide"
+            ? "destructive"
+            : "primary"
+        }
+        withReason={confirmAction?.action === "cancel" || confirmAction?.action === "hide"}
+        reasonRequired
+        reasonLabel={
+          confirmAction?.action === "cancel" ? "Cancellation reason *" : "Moderation reason *"
+        }
+        reasonPlaceholder="Enter reason..."
+        busy={busy}
+        onCancel={() => setConfirmAction(null)}
         onConfirm={(reason) => {
-          if (modalState) void moderate(modalState.row, modalState.action, reason);
+          if (confirmAction) {
+            void moderate(confirmAction.row, confirmAction.action, reason || undefined);
+          }
         }}
       />
-    </SafeAreaView>
+    </AdminScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 16, gap: 12, paddingBottom: 40 },
-  chipRow: { gap: 8 },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: colors.bgSoft,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  chipActive: { backgroundColor: colors.purple, borderColor: colors.purple },
-  chipText: { fontSize: 13, fontWeight: "600", color: colors.ink },
-  chipTextActive: { color: colors.white },
-  cardTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
-  nameText: { fontSize: 16, fontWeight: "700", color: colors.ink, flex: 1 },
-  actionRow: { flexDirection: "row", gap: 8 },
-  emptyTitle: { fontSize: 15, fontWeight: "700", color: colors.ink },
-  successBox: {
-    backgroundColor: colors.successSoft,
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: colors.success,
-  },
-  successText: { color: colors.success, fontSize: 13, fontWeight: "600" },
-});

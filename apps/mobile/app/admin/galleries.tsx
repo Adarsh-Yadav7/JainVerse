@@ -1,24 +1,28 @@
-import { Image } from "expo-image";
-import { router } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  Modal,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { ReasonModal } from "@/src/components/ReasonModal";
-import { Button, Card, ErrorText, Muted, Pill, Title } from "@/src/components/ui";
-import { mediaUrl } from "@/src/lib/env";
+import { StorageImage } from "@/src/components/StorageImage";
+import {
+  AdminEmptyState,
+  AdminErrorState,
+  AdminSkeleton,
+} from "@/src/admin/components/AdminFeedback";
+import { CloseIcon } from "@/src/admin/components/AdminIcons";
+import {
+  AdminConfirmationDialog,
+  AdminFilterBar,
+} from "@/src/admin/components/AdminOverlays";
+import {
+  AdminBanner,
+  AdminButton,
+  AdminCard,
+  AdminPageHeader,
+  AdminScreen,
+  AdminStatusBadge,
+} from "@/src/admin/components/AdminPrimitives";
+import { adminColors, adminFonts, adminRadii, adminType } from "@/src/admin/theme";
 import { supabase } from "@/src/lib/supabase";
 import { rpc } from "@/src/services/api";
-import { colors } from "@/src/theme";
 
 type GalleryStatus = "draft" | "published" | "hidden";
 
@@ -43,18 +47,21 @@ type GalleryItem = {
   photos: PhotoItem[];
 };
 
-const FILTERS: ("all" | GalleryStatus)[] = ["all", "published", "draft", "hidden"];
-
 export default function AdminGalleriesScreen() {
   const [rows, setRows] = useState<GalleryItem[]>([]);
   const [filter, setFilter] = useState<"all" | GalleryStatus>("all");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [inspectPhoto, setInspectPhoto] = useState<{ gallery: GalleryItem; photo: PhotoItem } | null>(null);
-  const [hideModal, setHideModal] = useState<
-    | { kind: "gallery"; item: GalleryItem }
-    | { kind: "photo"; gallery: GalleryItem; photo: PhotoItem }
+  const [inspectPhoto, setInspectPhoto] = useState<{
+    gallery: GalleryItem;
+    photo: PhotoItem;
+  } | null>(null);
+  const [dialogTarget, setDialogTarget] = useState<
+    | { kind: "hide_gallery"; item: GalleryItem }
+    | { kind: "restore_gallery"; item: GalleryItem }
+    | { kind: "hide_photo"; gallery: GalleryItem; photo: PhotoItem }
+    | { kind: "restore_photo"; gallery: GalleryItem; photo: PhotoItem }
     | null
   >(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -100,8 +107,12 @@ export default function AdminGalleriesScreen() {
           .order("sort_order", { ascending: true }),
       ]);
 
-      const yatraById = new Map((yatrasRes.data ?? []).map((y) => [y.id as string, y.name as string]));
-      const orgById = new Map((orgsRes.data ?? []).map((o) => [o.id as string, o.organiser_name as string]));
+      const yatraById = new Map(
+        (yatrasRes.data ?? []).map((y) => [y.id as string, y.name as string]),
+      );
+      const orgById = new Map(
+        (orgsRes.data ?? []).map((o) => [o.id as string, o.organiser_name as string]),
+      );
       const photosByGal = new Map<string, PhotoItem[]>();
 
       for (const p of photosRes.data ?? []) {
@@ -142,29 +153,44 @@ export default function AdminGalleriesScreen() {
     [rows, filter],
   );
 
-  async function submitHide(reason: string) {
-    if (!hideModal) return;
+  async function executeDialog(reason: string) {
+    if (!dialogTarget) return;
     setBusy(true);
     setError(null);
     setMessage(null);
     try {
-      if (hideModal.kind === "gallery") {
+      if (dialogTarget.kind === "hide_gallery") {
         await rpc("admin_moderate_gallery", {
-          p_gallery_id: hideModal.item.id,
+          p_gallery_id: dialogTarget.item.id,
           p_hide: true,
           p_reason: reason,
         });
-        setMessage(`Gallery for "${hideModal.item.yatra_name}" hidden.`);
-      } else {
+        setMessage(`Gallery for "${dialogTarget.item.yatra_name}" hidden.`);
+      } else if (dialogTarget.kind === "restore_gallery") {
+        await rpc("admin_moderate_gallery", {
+          p_gallery_id: dialogTarget.item.id,
+          p_hide: false,
+          p_reason: reason || "Restored by admin",
+        });
+        setMessage(`Restored "${dialogTarget.item.yatra_name}" gallery.`);
+      } else if (dialogTarget.kind === "hide_photo") {
         await rpc("admin_moderate_photo", {
-          p_photo_id: hideModal.photo.id,
+          p_photo_id: dialogTarget.photo.id,
           p_hide: true,
           p_reason: reason,
         });
         setInspectPhoto(null);
-        setMessage(`Photo hidden from "${hideModal.gallery.yatra_name}".`);
+        setMessage(`Photo hidden from "${dialogTarget.gallery.yatra_name}".`);
+      } else {
+        await rpc("admin_moderate_photo", {
+          p_photo_id: dialogTarget.photo.id,
+          p_hide: false,
+          p_reason: reason || "Restored by admin",
+        });
+        setInspectPhoto(null);
+        setMessage("Photo restored.");
       }
-      setHideModal(null);
+      setDialogTarget(null);
       await load(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Moderation failed.");
@@ -173,184 +199,112 @@ export default function AdminGalleriesScreen() {
     }
   }
 
-  function confirmRestoreGallery(item: GalleryItem) {
-    Alert.alert("Restore gallery?", `Publish "${item.yatra_name}" gallery again?`, [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Restore",
-        onPress: () =>
-          void (async () => {
-            setBusy(true);
-            setError(null);
-            try {
-              await rpc("admin_moderate_gallery", {
-                p_gallery_id: item.id,
-                p_hide: false,
-                p_reason: "Restored by admin",
-              });
-              setMessage(`Restored "${item.yatra_name}" gallery.`);
-              await load(true);
-            } catch (err) {
-              setError(err instanceof Error ? err.message : "Could not restore gallery.");
-            } finally {
-              setBusy(false);
-            }
-          })(),
-      },
-    ]);
-  }
-
-  function confirmRestorePhoto(gallery: GalleryItem, photo: PhotoItem) {
-    Alert.alert("Restore photo?", `Make this photo visible in "${gallery.yatra_name}" again?`, [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Restore",
-        onPress: () =>
-          void (async () => {
-            setBusy(true);
-            setError(null);
-            try {
-              await rpc("admin_moderate_photo", {
-                p_photo_id: photo.id,
-                p_hide: false,
-                p_reason: "Restored by admin",
-              });
-              setInspectPhoto(null);
-              setMessage("Photo restored.");
-              await load(true);
-            } catch (err) {
-              setError(err instanceof Error ? err.message : "Could not restore photo.");
-            } finally {
-              setBusy(false);
-            }
-          })(),
-      },
-    ]);
-  }
-
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void load(true)}
-            tintColor={colors.purple}
-          />
-        }
-      >
-        <View style={styles.topBar}>
-          <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={8}>
-            <Text style={styles.backText}>← Back</Text>
-          </Pressable>
-          <Text style={styles.countText}>{visible.length} galleries</Text>
-        </View>
+    <AdminScreen refreshing={refreshing} onRefresh={() => void load(true)}>
+      <AdminPageHeader
+        showBack
+        kicker="Media moderation"
+        title="Photo galleries"
+        subtitle={`${visible.length} galleries · Tap any photo to inspect full-size`}
+      />
 
-        <Title>Photo galleries</Title>
-        <Muted>
-          Organisers publish galleries directly. Tap any photo to inspect full-size and hide/restore individual photos or entire galleries.
-        </Muted>
+      <AdminFilterBar
+        value={filter}
+        onChange={setFilter}
+        options={[
+          { key: "all", label: "All", count: rows.length },
+          { key: "published", label: "Published" },
+          { key: "draft", label: "Draft" },
+          { key: "hidden", label: "Hidden" },
+        ]}
+      />
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-          {FILTERS.map((key) => {
-            const active = filter === key;
-            return (
-              <Pressable
-                key={key}
-                onPress={() => setFilter(key)}
-                style={[styles.chip, active && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>{key}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+      <AdminBanner tone="success" message={message} onDismiss={() => setMessage(null)} />
+      {error && rows.length > 0 ? (
+        <AdminBanner tone="destructive" message={error} onDismiss={() => setError(null)} />
+      ) : null}
 
-        {message ? (
-          <View style={styles.successBox}>
-            <Text style={styles.successText}>{message}</Text>
-          </View>
-        ) : null}
-        <ErrorText>{error}</ErrorText>
-
-        {loading && rows.length === 0 ? (
-          <Card>
-            <ActivityIndicator color={colors.purple} />
-            <Muted>Loading galleries…</Muted>
-          </Card>
-        ) : visible.length === 0 ? (
-          <Card>
-            <Text style={styles.emptyTitle}>No galleries match</Text>
-            <Muted>Organiser post-Yatra photo galleries appear here once uploaded.</Muted>
-          </Card>
-        ) : (
-          visible.map((item) => {
+      {loading && rows.length === 0 ? (
+        <AdminSkeleton rows={3} />
+      ) : error && rows.length === 0 ? (
+        <AdminErrorState message={error} onRetry={() => void load()} />
+      ) : visible.length === 0 ? (
+        <AdminEmptyState
+          title="No matching galleries"
+          message="Organiser post-Yatra photo galleries appear here once uploaded."
+        />
+      ) : (
+        <View style={{ gap: 12 }}>
+          {visible.map((item) => {
             const hiddenPhotos = item.photos.filter((p) => p.is_hidden).length;
             return (
-              <Card key={item.id}>
-                <View style={styles.cardTop}>
-                  <Text style={styles.yatraTitle}>{item.yatra_name}</Text>
-                  <Pill label={item.status} />
+              <AdminCard key={item.id}>
+                <View style={s.rowBetween}>
+                  <Text style={[adminType.cardHeading, { flex: 1 }]} numberOfLines={1}>
+                    {item.yatra_name}
+                  </Text>
+                  <AdminStatusBadge label={item.status} />
                 </View>
-                <Muted>
+                <Text style={adminType.supporting}>
                   By {item.organiser_name} · {item.photos.length}/10 photos
                   {hiddenPhotos > 0 ? ` (${hiddenPhotos} hidden)` : ""}
-                </Muted>
-                {item.caption ? <Muted>{item.caption}</Muted> : null}
-                {item.moderation_reason ? <Muted>Moderation reason: {item.moderation_reason}</Muted> : null}
+                </Text>
+                {item.caption ? <Text style={adminType.supporting}>{item.caption}</Text> : null}
+                {item.moderation_reason ? (
+                  <Text style={adminType.supporting}>
+                    Moderation reason: {item.moderation_reason}
+                  </Text>
+                ) : null}
 
                 {item.photos.length > 0 ? (
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.thumbRow}>
-                    {item.photos.map((photo) => {
-                      const uri = mediaUrl(photo.storage_path);
-                      return uri ? (
-                        <Pressable
-                          key={photo.id}
-                          onPress={() => setInspectPhoto({ gallery: item, photo })}
-                          style={styles.thumbWrap}
-                        >
-                          <Image
-                            source={{ uri }}
-                            style={[styles.thumb, photo.is_hidden && styles.thumbHidden]}
-                            contentFit="cover"
-                          />
-                          {photo.is_hidden ? (
-                            <View style={styles.hiddenBadge}>
-                              <Text style={styles.hiddenBadgeText}>HIDDEN</Text>
-                            </View>
-                          ) : null}
-                        </Pressable>
-                      ) : null;
-                    })}
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={s.thumbRow}
+                  >
+                    {item.photos.map((photo) => (
+                      <Pressable
+                        key={photo.id}
+                        onPress={() => setInspectPhoto({ gallery: item, photo })}
+                        style={s.thumbWrap}
+                      >
+                        <StorageImage
+                          path={photo.storage_path}
+                          style={[s.thumb, photo.is_hidden && s.thumbHidden]}
+                          contentFit="cover"
+                        />
+                        {photo.is_hidden ? (
+                          <View style={s.hiddenBadge}>
+                            <Text style={s.hiddenBadgeText}>HIDDEN</Text>
+                          </View>
+                        ) : null}
+                      </Pressable>
+                    ))}
                   </ScrollView>
                 ) : null}
 
-                <View style={styles.actionRow}>
-                  {item.status !== "hidden" ? (
-                    <View style={{ flex: 1 }}>
-                      <Button
-                        label="Hide gallery"
-                        tone="danger"
-                        busy={busy}
-                        onPress={() => setHideModal({ kind: "gallery", item })}
-                      />
-                    </View>
-                  ) : (
-                    <View style={{ flex: 1 }}>
-                      <Button
-                        label="Restore & publish gallery"
-                        busy={busy}
-                        onPress={() => confirmRestoreGallery(item)}
-                      />
-                    </View>
-                  )}
-                </View>
-              </Card>
+                {item.status !== "hidden" ? (
+                  <AdminButton
+                    label="Hide gallery"
+                    variant="destructive"
+                    size="sm"
+                    busy={busy}
+                    onPress={() => setDialogTarget({ kind: "hide_gallery", item })}
+                  />
+                ) : (
+                  <AdminButton
+                    label="Restore & publish gallery"
+                    variant="secondary"
+                    size="sm"
+                    busy={busy}
+                    onPress={() => setDialogTarget({ kind: "restore_gallery", item })}
+                  />
+                )}
+              </AdminCard>
             );
-          })
-        )}
-      </ScrollView>
+          })}
+        </View>
+      )}
 
       {/* Full-size Photo Inspector Modal */}
       <Modal
@@ -359,133 +313,170 @@ export default function AdminGalleriesScreen() {
         animationType="fade"
         onRequestClose={() => setInspectPhoto(null)}
       >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <View style={styles.cardTop}>
-              <Text style={styles.yatraTitle}>
+        <View style={s.backdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setInspectPhoto(null)} />
+          <SafeAreaView edges={["bottom"]} style={s.sheet}>
+            <View style={s.sheetHandle} />
+            <View style={s.rowBetween}>
+              <Text style={adminType.sectionHeading} numberOfLines={1}>
                 {inspectPhoto?.gallery.yatra_name ?? "Photo"}
               </Text>
               <Pressable onPress={() => setInspectPhoto(null)} hitSlop={8}>
-                <Text style={styles.closeText}>Close</Text>
+                <CloseIcon color={adminColors.mutedForeground} size={18} />
               </Pressable>
             </View>
             {inspectPhoto ? (
-              <>
-                <Muted>By {inspectPhoto.gallery.organiser_name}</Muted>
-                {mediaUrl(inspectPhoto.photo.storage_path) ? (
-                  <Image
-                    source={{ uri: mediaUrl(inspectPhoto.photo.storage_path)! }}
-                    style={styles.fullImg}
-                    contentFit="contain"
-                  />
+              <View style={{ gap: 10 }}>
+                <Text style={adminType.supporting}>
+                  By {inspectPhoto.gallery.organiser_name}
+                </Text>
+                <StorageImage
+                  path={inspectPhoto.photo.storage_path}
+                  style={s.fullImg}
+                  contentFit="contain"
+                />
+                {inspectPhoto.photo.caption ? (
+                  <Text style={adminType.supporting}>{inspectPhoto.photo.caption}</Text>
                 ) : null}
-                {inspectPhoto.photo.caption ? <Muted>{inspectPhoto.photo.caption}</Muted> : null}
                 {inspectPhoto.photo.is_hidden ? (
                   <>
-                    <Muted>Hidden reason: {inspectPhoto.photo.hidden_reason || "—"}</Muted>
-                    <Button
+                    <Text style={adminType.supporting}>
+                      Hidden reason: {inspectPhoto.photo.hidden_reason || "—"}
+                    </Text>
+                    <AdminButton
                       label="Restore photo"
+                      variant="secondary"
                       busy={busy}
-                      onPress={() => confirmRestorePhoto(inspectPhoto.gallery, inspectPhoto.photo)}
+                      onPress={() =>
+                        setDialogTarget({
+                          kind: "restore_photo",
+                          gallery: inspectPhoto.gallery,
+                          photo: inspectPhoto.photo,
+                        })
+                      }
                     />
                   </>
                 ) : (
-                  <Button
+                  <AdminButton
                     label="Hide this photo"
-                    tone="danger"
+                    variant="destructive"
                     busy={busy}
                     onPress={() =>
-                      setHideModal({
-                        kind: "photo",
+                      setDialogTarget({
+                        kind: "hide_photo",
                         gallery: inspectPhoto.gallery,
                         photo: inspectPhoto.photo,
                       })
                     }
                   />
                 )}
-              </>
+              </View>
             ) : null}
-          </View>
+          </SafeAreaView>
         </View>
       </Modal>
 
-      <ReasonModal
-        visible={Boolean(hideModal)}
-        title={hideModal?.kind === "photo" ? "Hide this photo?" : "Hide entire gallery?"}
-        subtitle="Hidden content is removed immediately from traveller feeds and organiser profiles."
-        label="Moderation reason *"
-        placeholder="State why this content violates policy..."
-        confirmLabel="Hide content"
+      <AdminConfirmationDialog
+        visible={Boolean(dialogTarget)}
+        title={
+          dialogTarget?.kind === "hide_photo"
+            ? "Hide this photo?"
+            : dialogTarget?.kind === "hide_gallery"
+              ? "Hide entire gallery?"
+              : dialogTarget?.kind === "restore_gallery"
+                ? "Restore gallery?"
+                : "Restore photo?"
+        }
+        subtitle={
+          dialogTarget?.kind === "hide_photo" || dialogTarget?.kind === "hide_gallery"
+            ? "Hidden content is removed immediately from traveller feeds and organiser profiles."
+            : "Make this content visible in published listings again."
+        }
+        confirmLabel={
+          dialogTarget?.kind === "hide_photo" || dialogTarget?.kind === "hide_gallery"
+            ? "Hide content"
+            : "Restore"
+        }
+        tone={
+          dialogTarget?.kind === "hide_photo" || dialogTarget?.kind === "hide_gallery"
+            ? "destructive"
+            : "primary"
+        }
+        withReason={
+          dialogTarget?.kind === "hide_photo" || dialogTarget?.kind === "hide_gallery"
+        }
+        reasonRequired
+        reasonLabel="Moderation reason *"
+        reasonPlaceholder="State why this content violates policy..."
         busy={busy}
-        onCancel={() => setHideModal(null)}
-        onConfirm={(reason) => void submitHide(reason)}
+        onCancel={() => setDialogTarget(null)}
+        onConfirm={(reason) => void executeDialog(reason)}
       />
-    </SafeAreaView>
+    </AdminScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 16, gap: 12, paddingBottom: 40 },
-  topBar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  backBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: colors.purpleSoft,
+const s = StyleSheet.create({
+  rowBetween: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
   },
-  backText: { fontSize: 13, fontWeight: "700", color: colors.purpleDark },
-  countText: { fontSize: 13, fontWeight: "700", color: colors.muted },
-  chipRow: { gap: 8 },
-  chip: {
-    paddingHorizontal: 13,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: colors.bgSoft,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  chipActive: { backgroundColor: colors.purple, borderColor: colors.purple },
-  chipText: { fontSize: 13, fontWeight: "600", color: colors.ink, textTransform: "capitalize" },
-  chipTextActive: { color: colors.white },
-  cardTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
-  yatraTitle: { fontSize: 16, fontWeight: "700", color: colors.ink, flex: 1 },
   thumbRow: { gap: 8, paddingVertical: 4 },
-  thumbWrap: { position: "relative" },
-  thumb: { width: 96, height: 96, borderRadius: 10, backgroundColor: colors.purpleSoft },
-  thumbHidden: { opacity: 0.4 },
+  thumbWrap: {
+    position: "relative",
+    width: 84,
+    height: 84,
+    borderRadius: 10,
+    overflow: "hidden",
+    backgroundColor: adminColors.muted,
+    borderWidth: 1,
+    borderColor: adminColors.border,
+  },
+  thumb: { width: "100%", height: "100%" },
+  thumbHidden: { opacity: 0.35 },
   hiddenBadge: {
     position: "absolute",
-    bottom: 6,
-    left: 6,
-    backgroundColor: colors.danger,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    left: 4,
+    right: 4,
+    bottom: 4,
+    backgroundColor: "rgba(37, 33, 45, 0.85)",
     borderRadius: 6,
+    paddingVertical: 2,
+    alignItems: "center",
   },
-  hiddenBadgeText: { color: colors.white, fontSize: 10, fontWeight: "700" },
-  actionRow: { flexDirection: "row", gap: 8, marginTop: 4 },
-  emptyTitle: { fontSize: 15, fontWeight: "700", color: colors.ink },
-  successBox: {
-    backgroundColor: colors.successSoft,
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: colors.success,
+  hiddenBadgeText: {
+    fontFamily: adminFonts.body,
+    color: adminColors.primaryForeground,
+    fontSize: 9.5,
+    fontWeight: "700",
   },
-  successText: { color: colors.success, fontSize: 13, fontWeight: "600" },
-  modalBackdrop: {
+  backdrop: {
     flex: 1,
-    backgroundColor: "rgba(20, 12, 32, 0.72)",
-    justifyContent: "center",
-    padding: 18,
+    backgroundColor: adminColors.overlay,
+    justifyContent: "flex-end",
   },
-  modalCard: {
-    backgroundColor: colors.white,
-    borderRadius: 18,
-    padding: 16,
-    gap: 10,
+  sheet: {
+    backgroundColor: adminColors.background,
+    borderTopLeftRadius: adminRadii.sheet,
+    borderTopRightRadius: adminRadii.sheet,
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 18,
+    gap: 12,
   },
-  closeText: { fontSize: 14, fontWeight: "700", color: colors.purple },
-  fullImg: { width: "100%", height: 280, borderRadius: 12, backgroundColor: colors.bgSoft },
+  sheetHandle: {
+    alignSelf: "center",
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: adminColors.borderStrong,
+  },
+  fullImg: {
+    width: "100%",
+    height: 280,
+    borderRadius: 12,
+    backgroundColor: adminColors.muted,
+  },
 });

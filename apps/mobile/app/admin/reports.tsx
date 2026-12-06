@@ -1,18 +1,23 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import {
-  ActivityIndicator,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { Button, Card, ErrorText, Field, Muted, Pill, Title } from "@/src/components/ui";
+  AdminEmptyState,
+  AdminErrorState,
+  AdminSkeleton,
+} from "@/src/admin/components/AdminFeedback";
+import { ChevronRightIcon } from "@/src/admin/components/AdminIcons";
+import { AdminFilterBar } from "@/src/admin/components/AdminOverlays";
+import {
+  AdminAvatar,
+  AdminCard,
+  AdminPageHeader,
+  AdminScreen,
+  AdminSearchBar,
+  AdminStatusBadge,
+} from "@/src/admin/components/AdminPrimitives";
+import { adminColors, adminFonts, adminType } from "@/src/admin/theme";
 import { rpc } from "@/src/services/api";
-import { colors } from "@/src/theme";
 
 type ReportStatusFilter = "all" | "pending" | "reviewed" | "action_taken" | "dismissed";
 
@@ -38,14 +43,6 @@ type TravellerReportRow = {
   traveller_report_count: number;
 };
 
-const FILTERS: [ReportStatusFilter, string][] = [
-  ["all", "All"],
-  ["pending", "Pending"],
-  ["reviewed", "Reviewed"],
-  ["action_taken", "Action Taken"],
-  ["dismissed", "Dismissed"],
-];
-
 export default function AdminTravellerReportsScreen() {
   const [rows, setRows] = useState<TravellerReportRow[]>([]);
   const [filter, setFilter] = useState<ReportStatusFilter>("all");
@@ -59,7 +56,9 @@ export default function AdminTravellerReportsScreen() {
     else setLoading(true);
     setError(null);
     try {
-      const data = await rpc<TravellerReportRow[]>("admin_list_traveller_reports", { p_status: null });
+      const data = await rpc<TravellerReportRow[]>("admin_list_traveller_reports", {
+        p_status: null,
+      });
       setRows(data ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load traveller reports.");
@@ -99,138 +98,136 @@ export default function AdminTravellerReportsScreen() {
   const pendingCount = rows.filter((r) => r.status === "pending").length;
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void load(true)}
-            tintColor={colors.purple}
-          />
-        }
-      >
-        <View style={styles.topBar}>
-          <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={8}>
-            <Text style={styles.backText}>← Back</Text>
-          </Pressable>
-          <Text style={styles.countText}>
-            {pendingCount} pending · {rows.length} total
-          </Text>
-        </View>
+    <AdminScreen refreshing={refreshing} onRefresh={() => void load(true)}>
+      <AdminPageHeader
+        showBack
+        kicker="Safety & trust"
+        title="Traveller reports"
+        subtitle={`${pendingCount} pending · ${rows.length} total reports submitted by organisers`}
+      />
 
-        <Title>Traveller Reports</Title>
-        <Muted>
-          Review organiser reports against travellers. Only Admin can block or unblock traveller accounts.
-        </Muted>
+      <AdminSearchBar
+        value={query}
+        onChangeText={setQuery}
+        placeholder="Search traveller, organiser, Yatra, or reason…"
+      />
 
-        <Card>
-          <Field
-            label="Search reports"
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Traveller, phone, organiser, Yatra, or reason..."
-          />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-            {FILTERS.map(([key, label]) => {
-              const active = filter === key;
-              return (
-                <Pressable
-                  key={key}
-                  onPress={() => setFilter(key)}
-                  style={[styles.chip, active && styles.chipActive]}
-                >
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        </Card>
+      <AdminFilterBar
+        value={filter}
+        onChange={setFilter}
+        options={[
+          { key: "all", label: "All", count: rows.length },
+          { key: "pending", label: "Pending", count: pendingCount },
+          { key: "reviewed", label: "Reviewed" },
+          { key: "action_taken", label: "Action taken" },
+          { key: "dismissed", label: "Dismissed" },
+        ]}
+      />
 
-        <ErrorText>{error}</ErrorText>
-
-        {loading && rows.length === 0 ? (
-          <Card>
-            <ActivityIndicator color={colors.purple} />
-            <Muted>Loading traveller reports…</Muted>
-          </Card>
-        ) : visible.length === 0 ? (
-          <Card>
-            <Text style={styles.emptyTitle}>No matching traveller reports</Text>
-            <Muted>Reports submitted by organisers on Interested Users or Participants will appear here.</Muted>
-          </Card>
-        ) : (
-          visible.map((row) => {
+      {loading && rows.length === 0 ? (
+        <AdminSkeleton rows={4} />
+      ) : error && rows.length === 0 ? (
+        <AdminErrorState message={error} onRetry={() => void load()} />
+      ) : visible.length === 0 ? (
+        <AdminEmptyState
+          title="No matching traveller reports"
+          message="Reports submitted by organisers on Interested Users or Participants appear here."
+          actionLabel={query || filter !== "all" ? "Reset filters" : undefined}
+          onAction={
+            query || filter !== "all"
+              ? () => {
+                  setQuery("");
+                  setFilter("all");
+                }
+              : undefined
+          }
+        />
+      ) : (
+        <View style={{ gap: 12 }}>
+          {visible.map((row) => {
             const travellerBlocked =
               !row.traveller_is_active || row.traveller_account_status !== "active";
             return (
               <Pressable
                 key={row.id}
-                onPress={() => router.push({ pathname: "/admin/report/[id]", params: { id: row.id } })}
+                onPress={() =>
+                  router.push({ pathname: "/admin/report/[id]", params: { id: row.id } })
+                }
+                style={({ pressed }) => [pressed && { opacity: 0.78 }]}
               >
-                <Card>
-                  <View style={styles.cardTop}>
-                    <Text style={styles.nameText}>{row.traveller_name}</Text>
-                    <View style={styles.pillsRow}>
-                      <Pill label={row.status} />
-                      <Pill label={travellerBlocked ? "Blocked" : "Active"} />
+                <AdminCard>
+                  <View style={s.topRow}>
+                    <AdminAvatar name={row.traveller_name} size={40} />
+                    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                      <Text style={adminType.cardHeading} numberOfLines={1}>
+                        {row.traveller_name}
+                      </Text>
+                      <Text style={adminType.supporting} numberOfLines={1}>
+                        Reported by {row.organiser_name} · {row.yatra_name}
+                      </Text>
                     </View>
                   </View>
-                  <Text style={styles.reasonText}>{row.reason}</Text>
-                  <Muted>
-                    Reported by {row.organiser_name} · Yatra: {row.yatra_name}
-                  </Muted>
-                  <Muted>
-                    {row.traveller_phone || "No phone"} · {row.traveller_city || "No city"} ·{" "}
-                    {row.traveller_report_count}{" "}
-                    {row.traveller_report_count === 1 ? "report" : "reports"} ·{" "}
-                    {row.created_at.slice(0, 10)}
-                  </Muted>
+
+                  <View style={s.badgeRow}>
+                    <AdminStatusBadge label={row.status} />
+                    <AdminStatusBadge
+                      label={travellerBlocked ? "Blocked" : "Active"}
+                      tone={travellerBlocked ? "destructive" : "success"}
+                    />
+                    <AdminStatusBadge
+                      label={`${row.traveller_report_count} ${row.traveller_report_count === 1 ? "report" : "reports"}`}
+                      tone="neutral"
+                    />
+                  </View>
+
+                  <Text style={s.reasonText}>{row.reason}</Text>
                   {row.description ? (
-                    <Muted>{row.description}</Muted>
+                    <Text style={adminType.supporting} numberOfLines={2}>
+                      {row.description}
+                    </Text>
                   ) : null}
-                  <Text style={styles.openLink}>Review & manage block →</Text>
-                </Card>
+
+                  <Text style={adminType.supporting} numberOfLines={1}>
+                    {row.traveller_city || "No city"} · Submitted {row.created_at.slice(0, 10)}
+                    {row.reviewed_at ? ` · Reviewed ${row.reviewed_at.slice(0, 10)}` : ""}
+                  </Text>
+
+                  <View style={s.footer}>
+                    <Text style={s.inspectText}>Inspect history & resolution</Text>
+                    <ChevronRightIcon color={adminColors.primary} size={14} />
+                  </View>
+                </AdminCard>
               </Pressable>
             );
-          })
-        )}
-
-        {error ? <Button label="Retry" tone="ghost" onPress={() => void load()} /> : null}
-      </ScrollView>
-    </SafeAreaView>
+          })}
+        </View>
+      )}
+    </AdminScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 16, gap: 12, paddingBottom: 40 },
-  topBar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  backBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: colors.purpleSoft,
+const s = StyleSheet.create({
+  topRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  badgeRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  reasonText: {
+    fontFamily: adminFonts.heading,
+    fontSize: 14,
+    fontWeight: "600",
+    color: adminColors.destructive,
   },
-  backText: { fontSize: 13, fontWeight: "700", color: colors.purpleDark },
-  countText: { fontSize: 13, fontWeight: "700", color: colors.muted },
-  chipRow: { gap: 8, paddingTop: 4 },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: colors.bgSoft,
-    borderWidth: 1,
-    borderColor: colors.line,
+  footer: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderTopWidth: 1,
+    borderTopColor: adminColors.border,
+    paddingTop: 10,
+    marginTop: 2,
   },
-  chipActive: { backgroundColor: colors.purple, borderColor: colors.purple },
-  chipText: { fontSize: 13, fontWeight: "600", color: colors.ink },
-  chipTextActive: { color: colors.white },
-  emptyTitle: { fontSize: 15, fontWeight: "700", color: colors.ink },
-  cardTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
-  pillsRow: { flexDirection: "row", gap: 6, flexWrap: "wrap" },
-  nameText: { fontSize: 16, fontWeight: "700", color: colors.ink, flex: 1 },
-  reasonText: { fontSize: 14, fontWeight: "700", color: colors.danger },
-  openLink: { fontSize: 13, fontWeight: "700", color: colors.purple, marginTop: 2 },
+  inspectText: {
+    fontFamily: adminFonts.body,
+    fontSize: 13.5,
+    fontWeight: "600",
+    color: adminColors.primary,
+  },
 });
-
