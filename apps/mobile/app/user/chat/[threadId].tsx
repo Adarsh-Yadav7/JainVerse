@@ -1,6 +1,22 @@
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
+import {
+  AlertCircle,
+  ArrowLeft,
+  BadgeCheck,
+  Calendar,
+  ImagePlus,
+  Info,
+  MapPin,
+  Megaphone,
+  MessagesSquare,
+  Pin,
+  Send,
+  ShieldAlert,
+  Users,
+  X,
+} from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -15,29 +31,23 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { formatYatraDateRange } from "@/src/components/YatraCard";
 import { useSession } from "@/src/features/auth/SessionProvider";
 import {
   fetchPublicParticipantsMap,
-  formatChatTime,
   initialsForName,
   markThreadRead,
   type GroupMemberDisplay,
 } from "@/src/features/chat/chatHelpers";
+import {
+  ChatMessageBubble,
+  type ChatMessageItem,
+} from "@/src/features/chat/components/ChatMessageBubble";
 import { mediaUrl } from "@/src/lib/env";
 import { supabase } from "@/src/lib/supabase";
 import { detectImageExtension, uploadImage } from "@/src/services/api";
-import { colors } from "@/src/theme";
-
-type Message = {
-  id: string;
-  body: string;
-  sender_id: string;
-  is_pinned: boolean;
-  is_announcement: boolean;
-  created_at: string;
-  attachment_path: string | null;
-};
+import { homeTheme } from "@/src/theme";
 
 type ThreadYatraMeta = {
   yatraId: string;
@@ -70,13 +80,14 @@ export default function ChatScreen() {
   const { threadId: rawThreadId } = useLocalSearchParams<{ threadId: string | string[] }>();
   const threadId = Array.isArray(rawThreadId) ? rawThreadId[0] : rawThreadId;
   const { profile } = useSession();
+  const insets = useSafeAreaInsets();
 
   const [loading, setLoading] = useState(true);
   const [authorized, setAuthorized] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [yatraMeta, setYatraMeta] = useState<ThreadYatraMeta | null>(null);
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [members, setMembers] = useState<GroupMemberDisplay[]>([]);
   const [participantMap, setParticipantMap] = useState<Map<string, GroupMemberDisplay>>(new Map());
   const [signedImages, setSignedImages] = useState<Record<string, string>>({});
@@ -96,10 +107,20 @@ export default function ChatScreen() {
   const [infoOpen, setInfoOpen] = useState(false);
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
-  const listRef = useRef<FlatList<Message>>(null);
+  const listRef = useRef<FlatList<ChatMessageItem>>(null);
   const signedCacheRef = useRef<Record<string, string>>({});
 
-  const resolveSignedAttachments = useCallback(async (rows: Message[]) => {
+  function goBackToChats() {
+    if (router.canGoBack()) {
+      router.back();
+    } else if (profile?.role === "organiser") {
+      router.replace("/organiser/chats");
+    } else {
+      router.replace("/user/chats");
+    }
+  }
+
+  const resolveSignedAttachments = useCallback(async (rows: ChatMessageItem[]) => {
     const missingPaths = Array.from(
       new Set(
         rows
@@ -130,7 +151,6 @@ export default function ChatScreen() {
     setError(null);
 
     try {
-      // 1. Verify membership strictly (RLS also protects chat_threads / chat_messages)
       const { data: myMembership, error: meErr } = await supabase
         .from("chat_members")
         .select("member_role")
@@ -213,7 +233,7 @@ export default function ChatScreen() {
 
       setYatraMeta(meta);
 
-      const msgRows = (msgsRes.data ?? []) as Message[];
+      const msgRows = (msgsRes.data ?? []) as ChatMessageItem[];
       setMessages(msgRows);
       void resolveSignedAttachments(msgRows);
 
@@ -295,7 +315,7 @@ export default function ChatScreen() {
       if (insertError) throw insertError;
 
       if (inserted) {
-        const nextMsg = inserted as Message;
+        const nextMsg = inserted as ChatMessageItem;
         setMessages((prev) =>
           prev.some((m) => m.id === nextMsg.id) ? prev : [...prev, nextMsg],
         );
@@ -365,7 +385,7 @@ export default function ChatScreen() {
       setPendingPhoto(null);
       setSendAnnouncementMode(false);
       if (inserted) {
-        const nextMsg = inserted as Message;
+        const nextMsg = inserted as ChatMessageItem;
         void resolveSignedAttachments([nextMsg]);
         setMessages((prev) =>
           prev.some((m) => m.id === nextMsg.id) ? prev : [...prev, nextMsg],
@@ -381,7 +401,7 @@ export default function ChatScreen() {
     }
   }
 
-  async function togglePin(msg: Message) {
+  async function togglePin(msg: ChatMessageItem) {
     if (!isGroupAdmin) return;
     const sender = participantMap.get(msg.sender_id);
     if (sender?.memberRole !== "admin" && msg.sender_id !== profile?.userId) return;
@@ -403,17 +423,19 @@ export default function ChatScreen() {
     return (
       <SafeAreaView style={s.safe} edges={["top", "bottom"]}>
         <View style={s.header}>
-          <Pressable onPress={() => router.back()} style={s.backBtn} hitSlop={8}>
-            <Text style={s.backText}>←</Text>
+          <Pressable onPress={goBackToChats} style={s.headerIconBtn} hitSlop={8}>
+            <ArrowLeft size={18} strokeWidth={2} color={homeTheme.colors.DEEP_PURPLE} />
           </Pressable>
-          <View style={{ flex: 1 }}>
+          <View style={s.headerTitleCol}>
             <Text style={s.headerTitle}>Yatra Group</Text>
             <Text style={s.headerSub}>Loading conversation…</Text>
           </View>
         </View>
         <View style={s.centerState}>
-          <ActivityIndicator color={colors.purple} size="large" />
-          <Text style={s.stateSub}>Checking group membership…</Text>
+          <View style={s.loadingIconBox}>
+            <ActivityIndicator color={homeTheme.colors.PRIMARY_PURPLE} size="small" />
+          </View>
+          <Text style={s.stateTitle}>Checking group membership…</Text>
         </View>
       </SafeAreaView>
     );
@@ -423,36 +445,26 @@ export default function ChatScreen() {
     return (
       <SafeAreaView style={s.safe} edges={["top", "bottom"]}>
         <View style={s.header}>
-          <Pressable
-            onPress={() => {
-              if (router.canGoBack()) router.back();
-              else router.replace("/user/chats");
-            }}
-            style={s.backBtn}
-            hitSlop={8}
-          >
-            <Text style={s.backText}>←</Text>
+          <Pressable onPress={goBackToChats} style={s.headerIconBtn} hitSlop={8}>
+            <ArrowLeft size={18} strokeWidth={2} color={homeTheme.colors.DEEP_PURPLE} />
           </Pressable>
-          <View style={{ flex: 1 }}>
+          <View style={s.headerTitleCol}>
             <Text style={s.headerTitle}>Yatra Group</Text>
             <Text style={s.headerSub}>Access restricted</Text>
           </View>
         </View>
         <View style={s.centerState}>
           <View style={s.deniedCard}>
+            <View style={s.loadingIconBox}>
+              <ShieldAlert size={20} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+            </View>
             <Text style={s.deniedTitle}>Group access required</Text>
             <Text style={s.deniedSub}>
               Only confirmed participants manually added by the Yatra organiser can view or send
               messages in this group. If you recently completed payment, please wait for the
               organiser to add you.
             </Text>
-            <Pressable
-              style={s.primaryBtn}
-              onPress={() => {
-                if (router.canGoBack()) router.back();
-                else router.replace("/user/chats");
-              }}
-            >
+            <Pressable style={s.primaryBtn} onPress={goBackToChats}>
               <Text style={s.primaryBtnText}>Back to Chats</Text>
             </Pressable>
           </View>
@@ -466,17 +478,21 @@ export default function ChatScreen() {
       {/* Chat Header */}
       <View style={s.header}>
         <Pressable
-          onPress={() => {
-            if (router.canGoBack()) router.back();
-            else router.replace("/user/chats");
-          }}
-          style={s.backBtn}
+          onPress={goBackToChats}
+          style={({ pressed }) => [s.headerIconBtn, pressed && { opacity: 0.75 }]}
           hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Back to chats"
         >
-          <Text style={s.backText}>←</Text>
+          <ArrowLeft size={18} strokeWidth={2} color={homeTheme.colors.DEEP_PURPLE} />
         </Pressable>
 
-        <Pressable style={s.headerCenter} onPress={() => setInfoOpen(true)}>
+        <Pressable
+          style={s.headerCenter}
+          onPress={() => setInfoOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Open group information"
+        >
           {coverUri ? (
             <Image source={{ uri: coverUri }} style={s.headerThumb} contentFit="cover" />
           ) : (
@@ -486,7 +502,7 @@ export default function ChatScreen() {
               </Text>
             </View>
           )}
-          <View style={{ flex: 1, minWidth: 0 }}>
+          <View style={s.headerTitleCol}>
             <Text style={s.headerTitle} numberOfLines={1}>
               {yatraMeta?.yatraName ?? "Yatra Group"}
             </Text>
@@ -497,24 +513,34 @@ export default function ChatScreen() {
           </View>
         </Pressable>
 
-        <Pressable style={s.infoBtn} onPress={() => setInfoOpen(true)}>
-          <Text style={s.infoBtnText}>Group Info</Text>
+        <Pressable
+          style={({ pressed }) => [s.infoIconBtn, pressed && { opacity: 0.78 }]}
+          onPress={() => setInfoOpen(true)}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel="Group information"
+        >
+          <Info size={18} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
         </Pressable>
       </View>
 
       {/* Pinned Banner */}
       {pinnedMessages.length > 0 ? (
         <View style={s.pinnedBanner}>
-          <Text style={s.pinnedLabel}>Pinned</Text>
-          <Text style={s.pinnedBody} numberOfLines={2}>
-            {pinnedMessages[pinnedMessages.length - 1].body || "Pinned attachment"}
-          </Text>
+          <Pin size={13} strokeWidth={2.2} color={homeTheme.colors.PRIMARY_PURPLE} />
+          <View style={{ flex: 1 }}>
+            <Text style={s.pinnedLabel}>Pinned announcement</Text>
+            <Text style={s.pinnedBody} numberOfLines={2}>
+              {pinnedMessages[pinnedMessages.length - 1].body || "Pinned attachment"}
+            </Text>
+          </View>
         </View>
       ) : null}
 
       {/* Error Strip */}
       {error ? (
         <View style={s.errorBar}>
+          <AlertCircle size={14} strokeWidth={2} color="#B42318" />
           <Text style={s.errorBarText}>{error}</Text>
         </View>
       ) : null}
@@ -523,7 +549,6 @@ export default function ChatScreen() {
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
-        keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 0}
       >
         <FlatList
           ref={listRef}
@@ -539,88 +564,36 @@ export default function ChatScreen() {
           }}
           ListEmptyComponent={
             <View style={s.emptyChatBox}>
-              <Text style={s.emptyChatTitle}>Welcome to {yatraMeta?.yatraName ?? "the Yatra Group"}</Text>
+              <View style={s.emptyChatIcon}>
+                <MessagesSquare size={22} strokeWidth={1.9} color={homeTheme.colors.PRIMARY_PURPLE} />
+              </View>
+              <Text style={s.emptyChatTitle}>
+                Welcome to {yatraMeta?.yatraName ?? "the Yatra Group"}
+              </Text>
               <Text style={s.emptyChatSub}>
-                Say namaste to your fellow group members or wait for updates from the organiser.
+                Say namaste to your co-travellers or wait for trip updates from the organiser.
               </Text>
             </View>
           }
           renderItem={({ item }) => {
             const isMine = item.sender_id === profile?.userId;
             const sender = participantMap.get(item.sender_id);
-            const senderName = isMine
-              ? "You"
-              : sender?.displayName ?? "Group Member";
+            const senderName = isMine ? "You" : sender?.displayName ?? "Group Member";
             const senderIsAdmin = sender?.memberRole === "admin";
             const signedUri = item.attachment_path ? signedImages[item.attachment_path] : null;
+            const canPin = Boolean(isGroupAdmin && senderIsAdmin);
 
             return (
-              <View style={[s.msgWrap, isMine ? s.msgWrapMine : s.msgWrapOther]}>
-                <View
-                  style={[
-                    s.bubble,
-                    isMine ? s.bubbleMine : s.bubbleOther,
-                    item.is_announcement && !isMine && s.bubbleAnnouncement,
-                  ]}
-                >
-                  <View style={s.senderMetaRow}>
-                    <Text
-                      style={[
-                        s.senderName,
-                        isMine && s.senderNameMine,
-                        senderIsAdmin && !isMine && s.senderNameOrg,
-                      ]}
-                    >
-                      {senderName}
-                      {senderIsAdmin && !isMine ? " · Organiser" : ""}
-                    </Text>
-                    {item.is_announcement ? (
-                      <View style={s.announcementPill}>
-                        <Text style={s.announcementPillText}>Announcement</Text>
-                      </View>
-                    ) : null}
-                    {item.is_pinned ? (
-                      <View style={s.pinnedPill}>
-                        <Text style={s.pinnedPillText}>Pinned</Text>
-                      </View>
-                    ) : null}
-                  </View>
-
-                  {signedUri ? (
-                    <Pressable onPress={() => setPreviewImageUrl(signedUri)}>
-                      <Image source={{ uri: signedUri }} style={s.msgImage} contentFit="cover" />
-                    </Pressable>
-                  ) : item.attachment_path ? (
-                    <View style={s.msgImagePlaceholder}>
-                      <ActivityIndicator color={isMine ? colors.white : colors.purple} size="small" />
-                      <Text style={[s.msgSubNote, isMine && { color: colors.white }]}>
-                        Loading image…
-                      </Text>
-                    </View>
-                  ) : null}
-
-                  {item.body ? (
-                    <Text style={[s.msgBody, isMine && s.msgBodyMine]}>{item.body}</Text>
-                  ) : null}
-
-                  <View style={s.msgFooter}>
-                    <Text style={[s.msgTime, isMine && s.msgTimeMine]}>
-                      {formatChatTime(item.created_at)}
-                    </Text>
-
-                    <View style={s.msgActions}>
-                      {/* Organiser-only controls: only organiser messages can be pinned, never traveller messages */}
-                      {isGroupAdmin && senderIsAdmin ? (
-                        <Pressable onPress={() => void togglePin(item)} hitSlop={6}>
-                          <Text style={[s.msgActionLink, isMine && s.msgActionLinkMine]}>
-                            {item.is_pinned ? "Unpin" : "Pin"}
-                          </Text>
-                        </Pressable>
-                      ) : null}
-                    </View>
-                  </View>
-                </View>
-              </View>
+              <ChatMessageBubble
+                item={item}
+                isMine={isMine}
+                senderName={senderName}
+                senderIsAdmin={senderIsAdmin}
+                signedUri={signedUri ?? null}
+                canPin={canPin}
+                onPressImage={(uri) => setPreviewImageUrl(uri)}
+                onTogglePin={(msg) => void togglePin(msg)}
+              />
             );
           }}
         />
@@ -632,6 +605,15 @@ export default function ChatScreen() {
               style={[s.announceToggle, sendAnnouncementMode && s.announceToggleActive]}
               onPress={() => setSendAnnouncementMode((prev) => !prev)}
             >
+              <Megaphone
+                size={13}
+                strokeWidth={2}
+                color={
+                  sendAnnouncementMode
+                    ? homeTheme.colors.WHITE
+                    : homeTheme.colors.PRIMARY_PURPLE
+                }
+              />
               <Text
                 style={[
                   s.announceToggleText,
@@ -639,7 +621,7 @@ export default function ChatScreen() {
                 ]}
               >
                 {sendAnnouncementMode
-                  ? "Sending as Organiser Announcement ✓"
+                  ? "Sending as Organiser Announcement"
                   : "Send as Organiser Announcement"}
               </Text>
             </Pressable>
@@ -647,15 +629,19 @@ export default function ChatScreen() {
 
           <View style={s.composerRow}>
             <Pressable
-              style={[s.attachBtn, attaching && s.btnDisabled]}
+              style={({ pressed }) => [
+                s.attachBtn,
+                attaching && s.btnDisabled,
+                pressed && !attaching && { opacity: 0.8 },
+              ]}
               onPress={() => void attach()}
               disabled={attaching}
               accessibilityLabel="Share image"
             >
               {attaching ? (
-                <ActivityIndicator size="small" color={colors.purple} />
+                <ActivityIndicator size="small" color={homeTheme.colors.PRIMARY_PURPLE} />
               ) : (
-                <Text style={s.attachBtnText}>Photo</Text>
+                <ImagePlus size={19} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
               )}
             </Pressable>
 
@@ -663,34 +649,49 @@ export default function ChatScreen() {
               value={text}
               onChangeText={setText}
               placeholder="Write a message..."
-              placeholderTextColor={colors.muted}
+              placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
               multiline
               style={s.composerInput}
             />
 
             <Pressable
-              style={[s.sendBtn, (!text.trim() || sending) && s.sendBtnDisabled]}
+              style={({ pressed }) => [
+                s.sendBtn,
+                (!text.trim() || sending) && s.sendBtnDisabled,
+                pressed && text.trim() && !sending && { opacity: 0.88 },
+              ]}
               onPress={() => void send()}
               disabled={!text.trim() || sending}
+              accessibilityLabel="Send message"
             >
               {sending ? (
-                <ActivityIndicator size="small" color={colors.white} />
+                <ActivityIndicator size="small" color={homeTheme.colors.WHITE} />
               ) : (
-                <Text style={s.sendBtnText}>Send</Text>
+                <Send size={16} strokeWidth={2.2} color={homeTheme.colors.WHITE} />
               )}
             </Pressable>
           </View>
         </View>
       </KeyboardAvoidingView>
 
-      {/* Group Info Modal */}
-      <Modal visible={infoOpen} transparent animationType="slide" onRequestClose={() => setInfoOpen(false)}>
-        <View style={s.modalBackdrop}>
-          <View style={s.modalSheet}>
+      {/* Group Info Bottom Sheet Modal */}
+      <Modal
+        visible={infoOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setInfoOpen(false)}
+      >
+        <Pressable style={s.modalBackdrop} onPress={() => setInfoOpen(false)}>
+          <Pressable
+            style={[s.modalSheet, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}
+            onPress={() => undefined}
+          >
+            <View style={s.modalHandle} />
+
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Group Information</Text>
-              <Pressable onPress={() => setInfoOpen(false)} hitSlop={8}>
-                <Text style={s.modalClose}>Close</Text>
+              <Pressable onPress={() => setInfoOpen(false)} hitSlop={8} style={s.modalCloseBtn}>
+                <X size={18} strokeWidth={2} color={homeTheme.colors.SECONDARY_TEXT} />
               </Pressable>
             </View>
 
@@ -698,19 +699,40 @@ export default function ChatScreen() {
               {yatraMeta ? (
                 <View style={s.yatraSummaryCard}>
                   <Text style={s.yatraSummaryTitle}>{yatraMeta.yatraName}</Text>
-                  <Text style={s.yatraSummaryMeta}>
-                    {yatraMeta.routeLabel} · {yatraMeta.departureDate} to {yatraMeta.returnDate}
-                  </Text>
-                  <Text style={s.yatraSummaryOrg}>
-                    Organiser: {yatraMeta.organiserName}
-                    {yatraMeta.organiserVerified ? " (Verified)" : ""}
-                  </Text>
+
+                  <View style={s.yatraMetaRow}>
+                    <MapPin size={13} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+                    <Text style={s.yatraSummaryMeta}>{yatraMeta.routeLabel}</Text>
+                  </View>
+
+                  <View style={s.yatraMetaRow}>
+                    <Calendar size={13} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+                    <Text style={s.yatraSummaryMeta}>
+                      {formatYatraDateRange(yatraMeta.departureDate, yatraMeta.returnDate)}
+                    </Text>
+                  </View>
+
+                  <View style={s.yatraMetaRow}>
+                    <BadgeCheck
+                      size={13}
+                      strokeWidth={2}
+                      color={
+                        yatraMeta.organiserVerified
+                          ? homeTheme.colors.PRIMARY_PURPLE
+                          : homeTheme.colors.SECONDARY_TEXT
+                      }
+                    />
+                    <Text style={s.yatraSummaryOrg}>
+                      Organiser: {yatraMeta.organiserName}
+                      {yatraMeta.organiserVerified ? " · Verified" : ""}
+                    </Text>
+                  </View>
 
                   <View style={s.modalLinksRow}>
                     {profile?.role === "traveller" ? (
                       <>
                         <Pressable
-                          style={s.modalLinkBtn}
+                          style={({ pressed }) => [s.modalLinkBtn, pressed && { opacity: 0.8 }]}
                           onPress={() => {
                             setInfoOpen(false);
                             router.push(`/user/yatra/${yatraMeta.yatraId}`);
@@ -720,7 +742,7 @@ export default function ChatScreen() {
                         </Pressable>
                         {yatraMeta.organiserId ? (
                           <Pressable
-                            style={s.modalLinkBtn}
+                            style={({ pressed }) => [s.modalLinkBtn, pressed && { opacity: 0.8 }]}
                             onPress={() => {
                               setInfoOpen(false);
                               router.push(`/user/organiser/${yatraMeta.organiserId}`);
@@ -734,7 +756,7 @@ export default function ChatScreen() {
 
                     {isGroupAdmin && profile?.role === "organiser" ? (
                       <Pressable
-                        style={s.modalLinkBtn}
+                        style={({ pressed }) => [s.modalLinkBtn, pressed && { opacity: 0.8 }]}
                         onPress={() => {
                           setInfoOpen(false);
                           router.push(`/organiser/participants/${yatraMeta.yatraId}`);
@@ -747,12 +769,13 @@ export default function ChatScreen() {
                 </View>
               ) : null}
 
-              <Text style={s.membersHeading}>
-                Participants ({members.length})
-              </Text>
+              <View style={s.membersHeaderRow}>
+                <Users size={15} strokeWidth={2} color={homeTheme.colors.DEEP_PURPLE} />
+                <Text style={s.membersHeading}>Participants ({members.length})</Text>
+              </View>
               <Text style={s.privacyHint}>
                 Only public profile details (name, photo, city, occupation) are visible. Private
-                phone numbers, email, DOB and emergency contacts are never shared in groups.
+                phone numbers, email, DOB and emergency contacts are never shared.
               </Text>
 
               {members.map((member) => {
@@ -786,11 +809,11 @@ export default function ChatScreen() {
                 );
               })}
             </ScrollView>
-          </View>
-        </View>
+          </Pressable>
+        </Pressable>
       </Modal>
 
-      {/* Confirm Photo Send Modal */}
+      {/* Confirm Single Photo Send Modal */}
       <Modal
         visible={Boolean(pendingPhoto)}
         transparent
@@ -804,8 +827,13 @@ export default function ChatScreen() {
           <View style={s.photoConfirmCard}>
             <View style={s.photoConfirmHeader}>
               <Text style={s.photoConfirmTitle}>Send Photo</Text>
-              <Pressable onPress={cancelPendingPhoto} disabled={attaching} hitSlop={8}>
-                <Text style={[s.modalClose, attaching && { opacity: 0.45 }]}>Cancel</Text>
+              <Pressable
+                onPress={cancelPendingPhoto}
+                disabled={attaching}
+                hitSlop={8}
+                style={s.modalCloseBtn}
+              >
+                <X size={17} strokeWidth={2} color={homeTheme.colors.SECONDARY_TEXT} />
               </Pressable>
             </View>
 
@@ -823,7 +851,7 @@ export default function ChatScreen() {
                 setPendingPhoto((prev) => (prev ? { ...prev, caption } : null))
               }
               placeholder="Add a caption (optional)..."
-              placeholderTextColor={colors.muted}
+              placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
               editable={!attaching}
               multiline
               style={s.photoCaptionInput}
@@ -845,9 +873,12 @@ export default function ChatScreen() {
                 disabled={attaching}
               >
                 {attaching ? (
-                  <ActivityIndicator size="small" color={colors.white} />
+                  <ActivityIndicator size="small" color={homeTheme.colors.WHITE} />
                 ) : (
-                  <Text style={s.photoSendBtnText}>Send Photo</Text>
+                  <>
+                    <Send size={14} strokeWidth={2.2} color={homeTheme.colors.WHITE} />
+                    <Text style={s.photoSendBtnText}>Send Photo</Text>
+                  </>
                 )}
               </Pressable>
             </View>
@@ -862,41 +893,58 @@ export default function ChatScreen() {
         animationType="fade"
         onRequestClose={() => setPreviewImageUrl(null)}
       >
-        <Pressable style={s.lightboxBackdrop} onPress={() => setPreviewImageUrl(null)}>
+        <View style={s.lightboxBackdrop}>
+          <Pressable
+            onPress={() => setPreviewImageUrl(null)}
+            style={[s.lightboxCloseBtn, { top: Math.max(insets.top, 16) + 8 }]}
+            hitSlop={10}
+          >
+            <X size={20} strokeWidth={2.2} color={homeTheme.colors.WHITE} />
+          </Pressable>
           {previewImageUrl ? (
             <Image source={{ uri: previewImageUrl }} style={s.lightboxImg} contentFit="contain" />
           ) : null}
-          <Text style={s.lightboxClose}>Tap anywhere to close</Text>
-        </Pressable>
+        </View>
       </Modal>
     </SafeAreaView>
   );
 }
 
 const s = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bgSoft },
+  safe: {
+    flex: 1,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
+  },
   header: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: colors.white,
+    backgroundColor: homeTheme.colors.WHITE,
     paddingHorizontal: 14,
-    paddingVertical: 11,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.line,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: homeTheme.colors.BORDER,
+    shadowColor: homeTheme.colors.DEEP_PURPLE,
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
   },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.purpleSoft,
+  headerIconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     alignItems: "center",
     justifyContent: "center",
   },
-  backText: {
-    fontSize: 18,
-    fontWeight: "800",
-    color: colors.purpleDark,
+  infoIconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    alignItems: "center",
+    justifyContent: "center",
   },
   headerCenter: {
     flex: 1,
@@ -909,301 +957,155 @@ const s = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: colors.purpleSoft,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: homeTheme.colors.BORDER,
   },
   headerThumbFallback: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: colors.purpleSoft,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     alignItems: "center",
     justifyContent: "center",
   },
   headerThumbInitials: {
     fontSize: 13,
-    fontWeight: "800",
-    color: colors.purpleDark,
+    fontFamily: homeTheme.fonts.bold,
+    fontWeight: "700",
+    color: homeTheme.colors.PRIMARY_PURPLE,
+  },
+  headerTitleCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 1,
   },
   headerTitle: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: colors.ink,
+    fontSize: 14.5,
+    lineHeight: 19,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
   },
   headerSub: {
-    fontSize: 12,
-    color: colors.muted,
-    marginTop: 1,
-  },
-  infoBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: colors.purpleSoft,
-  },
-  infoBtnText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.purple,
+    fontSize: 11.5,
+    lineHeight: 15,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
   },
 
   pinnedBanner: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 16,
+    gap: 9,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    paddingHorizontal: 14,
     paddingVertical: 9,
-    backgroundColor: colors.purpleSoft,
-    borderBottomWidth: 1,
-    borderBottomColor: "#E2D2F7",
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "rgba(104, 69, 184, 0.22)",
   },
   pinnedLabel: {
-    fontSize: 11,
-    fontWeight: "800",
-    color: colors.purple,
-    textTransform: "uppercase",
+    fontSize: 10.5,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_PURPLE,
   },
   pinnedBody: {
-    flex: 1,
-    fontSize: 12.5,
-    fontWeight: "600",
-    color: colors.purpleDark,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.PRIMARY_TEXT,
   },
 
   errorBar: {
-    backgroundColor: "#FDECEC",
-    paddingHorizontal: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    backgroundColor: "#FEF3F2",
+    paddingHorizontal: 14,
     paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "#FECDCA",
   },
   errorBarText: {
-    fontSize: 12.5,
-    color: colors.danger,
-    fontWeight: "600",
-  },
-
-  centerState: {
     flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 24,
-    gap: 12,
-  },
-  stateSub: {
-    fontSize: 13.5,
-    color: colors.muted,
-  },
-  deniedCard: {
-    backgroundColor: colors.white,
-    borderRadius: 18,
-    padding: 22,
-    borderWidth: 1,
-    borderColor: colors.line,
-    alignItems: "center",
-    gap: 10,
-  },
-  deniedTitle: {
-    fontSize: 18,
-    fontWeight: "800",
-    color: colors.ink,
-    textAlign: "center",
-  },
-  deniedSub: {
-    fontSize: 13.5,
-    color: colors.muted,
-    textAlign: "center",
-    lineHeight: 20,
-  },
-  primaryBtn: {
-    backgroundColor: colors.purple,
-    paddingHorizontal: 18,
-    paddingVertical: 11,
-    borderRadius: 10,
-    marginTop: 6,
-  },
-  primaryBtnText: {
-    color: colors.white,
-    fontWeight: "700",
-    fontSize: 13.5,
+    fontSize: 12,
+    fontFamily: homeTheme.fonts.medium,
+    fontWeight: "500",
+    color: "#B42318",
   },
 
-  list: { flex: 1 },
+  list: {
+    flex: 1,
+  },
   listContent: {
     paddingHorizontal: 14,
     paddingVertical: 14,
-    gap: 10,
+    gap: 8,
   },
+
   emptyChatBox: {
-    backgroundColor: colors.white,
+    marginTop: 32,
+    backgroundColor: homeTheme.colors.WHITE,
     borderRadius: 16,
     padding: 20,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: homeTheme.colors.BORDER,
     alignItems: "center",
-    gap: 6,
-    marginTop: 12,
+    gap: 8,
+  },
+  emptyChatIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    alignItems: "center",
+    justifyContent: "center",
   },
   emptyChatTitle: {
-    fontSize: 15,
-    fontWeight: "800",
-    color: colors.ink,
+    fontSize: 14,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.DEEP_PURPLE,
     textAlign: "center",
   },
   emptyChatSub: {
-    fontSize: 13,
-    color: colors.muted,
-    textAlign: "center",
-    lineHeight: 19,
-  },
-
-  msgWrap: {
-    flexDirection: "row",
-  },
-  msgWrapMine: {
-    justifyContent: "flex-end",
-  },
-  msgWrapOther: {
-    justifyContent: "flex-start",
-  },
-  bubble: {
-    maxWidth: "84%",
-    borderRadius: 16,
-    padding: 12,
-    gap: 6,
-  },
-  bubbleMine: {
-    backgroundColor: colors.purple,
-    borderBottomRightRadius: 4,
-  },
-  bubbleOther: {
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderBottomLeftRadius: 4,
-  },
-  bubbleAnnouncement: {
-    backgroundColor: "#FAF5FF",
-    borderColor: colors.purple,
-  },
-  senderMetaRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: 6,
-  },
-  senderName: {
     fontSize: 12,
-    fontWeight: "800",
-    color: colors.ink,
-  },
-  senderNameMine: {
-    color: "#EDE2FB",
-  },
-  senderNameOrg: {
-    color: colors.purple,
-  },
-  announcementPill: {
-    backgroundColor: colors.gold,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 999,
-  },
-  announcementPillText: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: colors.ink,
-  },
-  pinnedPill: {
-    backgroundColor: colors.purpleSoft,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 999,
-  },
-  pinnedPillText: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: colors.purpleDark,
-  },
-  msgImage: {
-    width: 210,
-    height: 160,
-    borderRadius: 12,
-    backgroundColor: "#EFEAF5",
-  },
-  msgImagePlaceholder: {
-    width: 200,
-    height: 90,
-    borderRadius: 12,
-    backgroundColor: "rgba(0,0,0,0.06)",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-  },
-  msgSubNote: {
-    fontSize: 11.5,
-    color: colors.muted,
-  },
-  msgBody: {
-    fontSize: 14.5,
-    lineHeight: 20,
-    color: colors.ink,
-  },
-  msgBodyMine: {
-    color: colors.white,
-  },
-  msgFooter: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-    marginTop: 2,
-  },
-  msgTime: {
-    fontSize: 11,
-    color: colors.muted,
-  },
-  msgTimeMine: {
-    color: "#E4D3F9",
-  },
-  msgActions: {
-    flexDirection: "row",
-    gap: 10,
-  },
-  msgActionLink: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: colors.purple,
-  },
-  msgActionLinkMine: {
-    color: "#F3EAFB",
+    lineHeight: 17.5,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
+    textAlign: "center",
   },
 
   composerContainer: {
-    backgroundColor: colors.white,
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
+    backgroundColor: homeTheme.colors.WHITE,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: homeTheme.colors.BORDER,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 9,
     gap: 8,
   },
   announceToggle: {
     alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 999,
-    backgroundColor: colors.bgSoft,
-    borderWidth: 1,
-    borderColor: colors.line,
   },
   announceToggleActive: {
-    backgroundColor: colors.purpleSoft,
-    borderColor: colors.purple,
+    backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
   },
   announceToggleText: {
     fontSize: 11.5,
-    fontWeight: "700",
-    color: colors.muted,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_PURPLE,
   },
   announceToggleTextActive: {
-    color: colors.purpleDark,
+    color: homeTheme.colors.WHITE,
   },
   composerRow: {
     flexDirection: "row",
@@ -1211,216 +1113,279 @@ const s = StyleSheet.create({
     gap: 8,
   },
   attachBtn: {
-    minHeight: 42,
-    paddingHorizontal: 12,
+    width: 40,
+    height: 40,
     borderRadius: 12,
-    backgroundColor: colors.purpleSoft,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     alignItems: "center",
     justifyContent: "center",
   },
-  attachBtnText: {
-    fontSize: 12.5,
-    fontWeight: "700",
-    color: colors.purpleDark,
-  },
-  btnDisabled: {
-    opacity: 0.6,
-  },
   composerInput: {
     flex: 1,
-    minHeight: 42,
-    maxHeight: 110,
-    backgroundColor: colors.bgSoft,
+    minHeight: 40,
+    maxHeight: 108,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
     borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 12,
+    borderColor: homeTheme.colors.BORDER,
+    borderRadius: 14,
     paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
-    color: colors.ink,
+    paddingVertical: 9,
+    fontSize: 13.5,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.PRIMARY_TEXT,
   },
   sendBtn: {
-    minHeight: 42,
-    paddingHorizontal: 16,
+    width: 40,
+    height: 40,
     borderRadius: 12,
-    backgroundColor: colors.purple,
+    backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
     alignItems: "center",
     justifyContent: "center",
   },
   sendBtnDisabled: {
     opacity: 0.45,
   },
-  sendBtnText: {
-    color: colors.white,
-    fontWeight: "800",
+  btnDisabled: {
+    opacity: 0.55,
+  },
+
+  centerState: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+    gap: 10,
+  },
+  loadingIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stateTitle: {
     fontSize: 13.5,
+    fontFamily: homeTheme.fonts.medium,
+    fontWeight: "500",
+    color: homeTheme.colors.SECONDARY_TEXT,
+    textAlign: "center",
+  },
+  deniedCard: {
+    backgroundColor: homeTheme.colors.WHITE,
+    borderRadius: 18,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+    alignItems: "center",
+    gap: 10,
+    width: "100%",
+  },
+  deniedTitle: {
+    fontSize: 16,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
+    textAlign: "center",
+  },
+  deniedSub: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
+    textAlign: "center",
+  },
+  primaryBtn: {
+    backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+    borderRadius: 12,
+    marginTop: 4,
+  },
+  primaryBtnText: {
+    color: homeTheme.colors.WHITE,
+    fontSize: 13,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
   },
 
   modalBackdrop: {
     flex: 1,
-    backgroundColor: "rgba(33, 24, 43, 0.48)",
+    backgroundColor: "rgba(37, 33, 45, 0.38)",
     justifyContent: "flex-end",
   },
   modalSheet: {
-    backgroundColor: colors.white,
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
-    padding: 18,
+    backgroundColor: homeTheme.colors.WHITE,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: 18,
+    paddingTop: 10,
     maxHeight: "82%",
+  },
+  modalHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: homeTheme.colors.BORDER,
+    alignSelf: "center",
+    marginBottom: 10,
   },
   modalHeader: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingBottom: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.line,
+    paddingBottom: 10,
   },
   modalTitle: {
-    fontSize: 18,
-    fontWeight: "800",
-    color: colors.ink,
+    fontSize: 15.5,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
   },
-  modalClose: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: colors.purple,
+  modalCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
+    alignItems: "center",
+    justifyContent: "center",
   },
   modalBody: {
-    paddingTop: 14,
-    paddingBottom: 24,
+    paddingBottom: 16,
     gap: 12,
   },
   yatraSummaryCard: {
-    backgroundColor: colors.bgSoft,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
     borderRadius: 14,
-    padding: 14,
+    padding: 13,
     borderWidth: 1,
-    borderColor: colors.line,
-    gap: 4,
+    borderColor: homeTheme.colors.BORDER,
+    gap: 6,
   },
   yatraSummaryTitle: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: colors.purpleDark,
+    fontSize: 14.5,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.DEEP_PURPLE,
+    marginBottom: 2,
+  },
+  yatraMetaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
   },
   yatraSummaryMeta: {
-    fontSize: 13,
-    color: colors.ink,
-    fontWeight: "600",
+    fontSize: 12,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
   },
   yatraSummaryOrg: {
-    fontSize: 12.5,
-    color: colors.muted,
+    fontSize: 12,
+    fontFamily: homeTheme.fonts.medium,
+    fontWeight: "500",
+    color: homeTheme.colors.PRIMARY_TEXT,
   },
   modalLinksRow: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 8,
-    marginTop: 8,
+    marginTop: 6,
   },
   modalLinkBtn: {
-    backgroundColor: colors.purpleSoft,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 10,
   },
   modalLinkBtnText: {
-    fontSize: 12.5,
-    fontWeight: "700",
-    color: colors.purpleDark,
+    fontSize: 12,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_PURPLE,
   },
-  membersHeading: {
-    fontSize: 15,
-    fontWeight: "800",
-    color: colors.ink,
+  membersHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
     marginTop: 4,
   },
+  membersHeading: {
+    fontSize: 14,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
+  },
   privacyHint: {
-    fontSize: 12,
-    color: colors.muted,
-    lineHeight: 17,
+    fontSize: 11.5,
+    lineHeight: 16.5,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
   },
   memberRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
     paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.line,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: homeTheme.colors.BORDER,
   },
   memberAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.purpleSoft,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
   },
   memberAvatarFallback: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.purpleSoft,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     alignItems: "center",
     justifyContent: "center",
   },
   memberAvatarInitials: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: colors.purpleDark,
+    fontSize: 12,
+    fontFamily: homeTheme.fonts.bold,
+    fontWeight: "700",
+    color: homeTheme.colors.PRIMARY_PURPLE,
   },
   memberName: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: colors.ink,
+    fontSize: 13,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
   },
   memberSub: {
-    fontSize: 12,
-    color: colors.muted,
-    marginTop: 1,
+    fontSize: 11.5,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
   },
   orgBadge: {
-    backgroundColor: colors.purpleSoft,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 999,
   },
   orgBadgeText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: colors.purple,
-  },
-
-  lightboxBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(18, 12, 26, 0.94)",
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 16,
-  },
-  lightboxImg: {
-    width: "100%",
-    height: "75%",
-  },
-  lightboxClose: {
-    color: colors.white,
-    fontSize: 13,
+    fontSize: 10.5,
+    fontFamily: homeTheme.fonts.semibold,
     fontWeight: "600",
-    marginTop: 14,
+    color: homeTheme.colors.PRIMARY_PURPLE,
   },
 
   photoConfirmBackdrop: {
     flex: 1,
-    backgroundColor: "rgba(24, 14, 36, 0.56)",
+    backgroundColor: "rgba(18, 12, 28, 0.55)",
     justifyContent: "center",
     padding: 18,
   },
   photoConfirmCard: {
-    backgroundColor: colors.white,
+    backgroundColor: homeTheme.colors.WHITE,
     borderRadius: 20,
     padding: 16,
-    borderWidth: 1,
-    borderColor: colors.line,
     gap: 12,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
   },
   photoConfirmHeader: {
     flexDirection: "row",
@@ -1428,32 +1393,35 @@ const s = StyleSheet.create({
     justifyContent: "space-between",
   },
   photoConfirmTitle: {
-    fontSize: 17,
-    fontWeight: "800",
-    color: colors.ink,
+    fontSize: 15.5,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
   },
   photoConfirmPreview: {
     width: "100%",
     height: 240,
     borderRadius: 14,
-    backgroundColor: colors.bgSoft,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
   },
   photoCaptionInput: {
-    backgroundColor: colors.bgSoft,
+    minHeight: 42,
+    maxHeight: 96,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: homeTheme.colors.BORDER,
     borderRadius: 12,
     paddingHorizontal: 12,
-    paddingVertical: 10,
-    minHeight: 44,
-    maxHeight: 96,
-    fontSize: 14,
-    color: colors.ink,
+    paddingVertical: 9,
+    fontSize: 13,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.PRIMARY_TEXT,
   },
   photoErrorText: {
-    fontSize: 12.5,
-    fontWeight: "600",
-    color: colors.danger,
+    fontSize: 12,
+    fontFamily: homeTheme.fonts.medium,
+    fontWeight: "500",
+    color: "#B42318",
   },
   photoConfirmActions: {
     flexDirection: "row",
@@ -1461,28 +1429,57 @@ const s = StyleSheet.create({
   },
   photoCancelBtn: {
     flex: 1,
-    minHeight: 46,
+    height: 44,
     borderRadius: 12,
-    backgroundColor: colors.purpleSoft,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
     alignItems: "center",
     justifyContent: "center",
   },
   photoCancelBtnText: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: colors.purpleDark,
+    fontSize: 13,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
   },
   photoSendBtn: {
     flex: 1,
-    minHeight: 46,
+    height: 44,
     borderRadius: 12,
-    backgroundColor: colors.purple,
+    backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 6,
   },
   photoSendBtnText: {
-    fontSize: 14,
-    fontWeight: "800",
-    color: colors.white,
+    fontSize: 13,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.WHITE,
+  },
+
+  lightboxBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(18, 12, 28, 0.94)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 16,
+  },
+  lightboxCloseBtn: {
+    position: "absolute",
+    right: 18,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: "rgba(255, 255, 255, 0.16)",
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 10,
+  },
+  lightboxImg: {
+    width: "100%",
+    height: "75%",
   },
 });

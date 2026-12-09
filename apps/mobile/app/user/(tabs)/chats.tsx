@@ -1,7 +1,9 @@
-import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
+import { MessagesSquare, Search, X } from "lucide-react-native";
 import { useCallback, useMemo, useState } from "react";
 import {
+  Animated,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -10,21 +12,24 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ChatIcon, SearchIcon } from "@/src/components/Icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSession } from "@/src/features/auth/SessionProvider";
 import {
   computeUnreadCount,
   filterAndSortThreads,
-  formatChatTime,
   getLastReadMap,
-  initialsForName,
   type ChatFilterKey,
   type ChatThreadSummary,
 } from "@/src/features/chat/chatHelpers";
-import { mediaUrl } from "@/src/lib/env";
+import { ChatThreadCard } from "@/src/features/chat/components/ChatThreadCard";
+import { getTravellerBottomClearance } from "@/src/features/home/TravellerBottomNavigation";
+import {
+  getTravellerNavbarHeight,
+  TravellerHomeNavbar,
+  useTravellerHomeNavbarScroll,
+} from "@/src/features/home/TravellerHomeNavbar";
 import { supabase } from "@/src/lib/supabase";
-import { colors } from "@/src/theme";
+import { homeTheme } from "@/src/theme";
 
 const FILTER_TABS: { key: ChatFilterKey; label: string }[] = [
   { key: "all", label: "All" },
@@ -37,85 +42,19 @@ function ChatSkeletonRow() {
     <View style={s.skeletonRow}>
       <View style={s.skeletonAvatar} />
       <View style={s.skeletonBody}>
-        <View style={s.skeletonLineWide} />
-        <View style={s.skeletonLineMid} />
-        <View style={s.skeletonLineShort} />
+        <View style={[s.skeletonLine, { width: "68%", height: 13 }]} />
+        <View style={[s.skeletonLine, { width: "48%", height: 10 }]} />
+        <View style={[s.skeletonLine, { width: "84%", height: 11 }]} />
       </View>
     </View>
   );
 }
 
-function ThreadRow({ item, onPress }: { item: ChatThreadSummary; onPress: () => void }) {
-  const [imgFailed, setImgFailed] = useState(false);
-  const avatarUri = mediaUrl(item.coverPath || item.organiserLogoPath);
-  const showImage = Boolean(avatarUri && !imgFailed);
-
-  let preview = "No messages yet. Tap to open group chat.";
-  if (item.latestMessageBody) {
-    const prefix = item.latestSenderIsMe
-      ? "You: "
-      : item.latestSenderName
-        ? `${item.latestSenderName}: `
-        : "";
-    preview = `${prefix}${item.latestMessageBody}`;
-  }
-
-  return (
-    <Pressable
-      style={({ pressed }) => [s.threadCard, pressed && s.threadCardPressed]}
-      onPress={onPress}
-    >
-      {showImage ? (
-        <Image
-          source={{ uri: avatarUri! }}
-          style={s.avatar}
-          contentFit="cover"
-          onError={() => setImgFailed(true)}
-        />
-      ) : (
-        <View style={s.avatarFallback}>
-          <Text style={s.avatarInitials}>{initialsForName(item.yatraName)}</Text>
-        </View>
-      )}
-
-      <View style={s.threadCenter}>
-        <View style={s.threadTopLine}>
-          <Text style={s.threadTitle} numberOfLines={1}>
-            {item.yatraName}
-          </Text>
-          <Text style={[s.timeText, item.unreadCount > 0 && s.timeTextUnread]}>
-            {formatChatTime(item.latestMessageAt ?? item.threadCreatedAt)}
-          </Text>
-        </View>
-
-        <Text style={s.orgLine} numberOfLines={1}>
-          {item.organiserName}
-          {item.organiserVerified ? " · Verified" : ""}
-          {item.routeLabel ? ` · ${item.routeLabel}` : ""}
-        </Text>
-
-        <View style={s.threadBottomLine}>
-          <Text
-            style={[s.previewText, item.unreadCount > 0 && s.previewTextUnread]}
-            numberOfLines={1}
-          >
-            {preview}
-          </Text>
-          {item.unreadCount > 0 ? (
-            <View style={s.unreadBadge}>
-              <Text style={s.unreadBadgeText}>
-                {item.unreadCount > 99 ? "99+" : item.unreadCount}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-      </View>
-    </Pressable>
-  );
-}
-
 export default function ChatsScreen() {
-  const { profile } = useSession();
+  const { profile, unreadNotificationsCount, refreshUnreadNotifications } = useSession();
+  const insets = useSafeAreaInsets();
+  const { backdropOpacity, onScroll } = useTravellerHomeNavbarScroll();
+
   const [threads, setThreads] = useState<ChatThreadSummary[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<ChatFilterKey>("all");
@@ -131,7 +70,6 @@ export default function ChatsScreen() {
       setError(null);
 
       try {
-        // RLS enforces chat_members visibility; travellers only receive groups they were manually added to.
         const { data: myMemberships, error: memErr } = await supabase
           .from("chat_members")
           .select("thread_id, member_role")
@@ -296,7 +234,7 @@ export default function ChatsScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      void load();
+      void Promise.all([load(), refreshUnreadNotifications()]);
       if (!profile?.userId) return;
       const channel = supabase
         .channel(`chats-list-${profile.userId}`)
@@ -324,7 +262,7 @@ export default function ChatsScreen() {
       return () => {
         void supabase.removeChannel(channel);
       };
-    }, [load, profile?.userId]),
+    }, [load, refreshUnreadNotifications, profile?.userId]),
   );
 
   const visibleThreads = useMemo(
@@ -332,43 +270,60 @@ export default function ChatsScreen() {
     [threads, searchQuery, activeFilter],
   );
 
+  const navbarHeight = getTravellerNavbarHeight(insets.top);
+  const bottomPadding = getTravellerBottomClearance(insets.bottom) + 22;
+
   return (
-    <SafeAreaView style={s.safe} edges={["top"]}>
-      <ScrollView
+    <View style={s.safe}>
+      <Animated.ScrollView
         style={s.scroll}
-        contentContainerStyle={s.scrollContent}
+        contentContainerStyle={[s.scrollContent, { paddingBottom: bottomPadding }]}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={onScroll}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => void load(true)}
-            tintColor={colors.purple}
-            colors={[colors.purple]}
+            onRefresh={() => {
+              void load(true);
+              void refreshUnreadNotifications();
+            }}
+            tintColor={homeTheme.colors.PRIMARY_PURPLE}
+            colors={[homeTheme.colors.PRIMARY_PURPLE]}
+            progressViewOffset={navbarHeight}
           />
         }
       >
-        {/* Header */}
-        <View style={s.header}>
-          <Text style={s.title}>Chats</Text>
-          <Text style={s.subtitle}>
-            Your authorised Yatra group conversations and organiser updates
-          </Text>
-        </View>
+        {/* Home-matched Soft Lavender Header clearing the shared navbar */}
+        <LinearGradient
+          colors={["#F6F2FC", "#EFE8FA", homeTheme.colors.SOFT_BACKGROUND]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={[s.headerGradient, { paddingTop: navbarHeight + 6 }]}
+        >
+          <View style={s.headerTextWrap}>
+            <Text style={s.title}>Chats</Text>
+            <Text style={s.subtitle}>
+              Your Yatra group conversations and organiser updates
+            </Text>
+          </View>
+        </LinearGradient>
 
         {/* Search & Filter Controls */}
         <View style={s.controlsWrap}>
           <View style={s.searchBox}>
-            <SearchIcon size={16} color={colors.muted} />
+            <Search size={15} strokeWidth={2} color={homeTheme.colors.SECONDARY_TEXT} />
             <TextInput
               value={searchQuery}
               onChangeText={setSearchQuery}
               placeholder="Search Yatra, organiser, destination or message..."
-              placeholderTextColor={colors.muted}
+              placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
               style={s.searchInput}
             />
             {searchQuery.length > 0 ? (
               <Pressable onPress={() => setSearchQuery("")} hitSlop={8}>
-                <Text style={s.clearText}>Clear</Text>
+                <X size={15} strokeWidth={2} color={homeTheme.colors.SECONDARY_TEXT} />
               </Pressable>
             ) : null}
           </View>
@@ -383,7 +338,11 @@ export default function ChatsScreen() {
               return (
                 <Pressable
                   key={tab.key}
-                  style={[s.filterChip, active && s.filterChipActive]}
+                  style={({ pressed }) => [
+                    s.filterChip,
+                    active && s.filterChipActive,
+                    pressed && { opacity: 0.85 },
+                  ]}
                   onPress={() => setActiveFilter(tab.key)}
                 >
                   <Text style={[s.filterChipText, active && s.filterChipTextActive]}>
@@ -413,12 +372,12 @@ export default function ChatsScreen() {
         ) : threads.length === 0 ? (
           <View style={s.stateCard}>
             <View style={s.emptyIconWrap}>
-              <ChatIcon size={24} color={colors.purple} />
+              <MessagesSquare size={22} strokeWidth={1.9} color={homeTheme.colors.PRIMARY_PURPLE} />
             </View>
             <Text style={s.stateTitle}>No group conversations yet</Text>
             <Text style={s.stateSub}>
-              Only confirmed travellers who have been manually added by the Yatra organiser appear in
-              a group chat. Once added to a confirmed Yatra, your conversation will show here.
+              Only confirmed travellers added by the Yatra organiser appear in a group chat. Once
+              your seat is confirmed, your group conversation will show here.
             </Text>
             <Pressable style={s.stateBtn} onPress={() => router.push("/user/search")}>
               <Text style={s.stateBtnText}>Explore Yatras</Text>
@@ -445,7 +404,7 @@ export default function ChatsScreen() {
         ) : (
           <View style={s.listWrap}>
             {visibleThreads.map((item) => (
-              <ThreadRow
+              <ChatThreadCard
                 key={item.threadId}
                 item={item}
                 onPress={() =>
@@ -455,284 +414,198 @@ export default function ChatsScreen() {
             ))}
           </View>
         )}
-      </ScrollView>
-    </SafeAreaView>
+      </Animated.ScrollView>
+
+      <TravellerHomeNavbar
+        backdropOpacity={backdropOpacity}
+        unreadCount={unreadNotificationsCount}
+      />
+    </View>
   );
 }
 
 const s = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bgSoft },
-  scroll: { flex: 1 },
-  scrollContent: { paddingBottom: 32 },
+  safe: {
+    flex: 1,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
+  },
+  scroll: {
+    flex: 1,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
+  },
+  scrollContent: {
+    flexGrow: 1,
+  },
 
-  header: {
-    backgroundColor: colors.white,
+  headerGradient: {
     paddingHorizontal: 18,
-    paddingTop: 14,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.line,
+    paddingBottom: 12,
+  },
+  headerTextWrap: {
+    gap: 2,
   },
   title: {
-    fontSize: 24,
-    fontWeight: "800",
-    color: colors.purpleDark,
-    letterSpacing: -0.4,
+    fontSize: 20,
+    lineHeight: 25,
+    fontFamily: homeTheme.fonts.bold,
+    fontWeight: "700",
+    color: homeTheme.colors.DEEP_PURPLE,
+    letterSpacing: -0.3,
   },
   subtitle: {
-    fontSize: 13,
-    color: colors.muted,
-    marginTop: 4,
-    lineHeight: 18,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
   },
 
   controlsWrap: {
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 8,
+    paddingHorizontal: 18,
+    paddingTop: 2,
+    paddingBottom: 10,
     gap: 10,
   },
   searchBox: {
-    minHeight: 44,
+    minHeight: 42,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: colors.white,
+    backgroundColor: homeTheme.colors.WHITE,
     borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 12,
+    borderColor: homeTheme.colors.BORDER,
+    borderRadius: 14,
     paddingHorizontal: 12,
+    shadowColor: homeTheme.colors.DEEP_PURPLE,
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
   },
   searchInput: {
     flex: 1,
-    fontSize: 14,
-    color: colors.ink,
+    fontSize: 12.5,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.PRIMARY_TEXT,
     paddingVertical: 8,
-  },
-  clearText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.purple,
   },
   filterRow: {
     gap: 8,
     paddingVertical: 2,
   },
   filterChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
     borderRadius: 999,
-    backgroundColor: colors.white,
+    backgroundColor: homeTheme.colors.WHITE,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: homeTheme.colors.BORDER,
   },
   filterChipActive: {
-    backgroundColor: colors.purple,
-    borderColor: colors.purple,
+    backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
+    borderColor: homeTheme.colors.PRIMARY_PURPLE,
   },
   filterChipText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: colors.ink,
+    fontSize: 12,
+    lineHeight: 15,
+    fontFamily: homeTheme.fonts.medium,
+    fontWeight: "500",
+    color: homeTheme.colors.PRIMARY_TEXT,
   },
   filterChipTextActive: {
-    color: colors.white,
+    color: homeTheme.colors.WHITE,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
   },
 
   listWrap: {
-    paddingHorizontal: 16,
-    paddingTop: 6,
+    paddingHorizontal: 18,
+    paddingTop: 4,
     gap: 10,
-  },
-  threadCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    backgroundColor: colors.white,
-    borderRadius: 16,
-    padding: 13,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  threadCardPressed: {
-    opacity: 0.9,
-    backgroundColor: colors.purpleSoft,
-  },
-  avatar: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: colors.purpleSoft,
-  },
-  avatarFallback: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: colors.purpleSoft,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: "#E0CEF6",
-  },
-  avatarInitials: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: colors.purpleDark,
-  },
-  threadCenter: {
-    flex: 1,
-    minWidth: 0,
-    gap: 3,
-  },
-  threadTopLine: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  threadTitle: {
-    flex: 1,
-    fontSize: 15,
-    fontWeight: "800",
-    color: colors.ink,
-  },
-  timeText: {
-    fontSize: 11.5,
-    color: colors.muted,
-    fontWeight: "600",
-  },
-  timeTextUnread: {
-    color: colors.purple,
-    fontWeight: "700",
-  },
-  orgLine: {
-    fontSize: 12,
-    color: colors.purpleDark,
-    fontWeight: "600",
-  },
-  threadBottomLine: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-    marginTop: 1,
-  },
-  previewText: {
-    flex: 1,
-    fontSize: 13,
-    color: colors.muted,
-  },
-  previewTextUnread: {
-    color: colors.ink,
-    fontWeight: "600",
-  },
-  unreadBadge: {
-    minWidth: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: colors.purple,
-    paddingHorizontal: 6,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  unreadBadgeText: {
-    color: colors.white,
-    fontSize: 11,
-    fontWeight: "800",
   },
 
   skeletonRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    backgroundColor: colors.white,
+    backgroundColor: homeTheme.colors.WHITE,
     borderRadius: 16,
-    padding: 14,
+    padding: 13,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: homeTheme.colors.BORDER,
   },
   skeletonAvatar: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: "#EFEAF5",
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
   },
   skeletonBody: {
     flex: 1,
-    gap: 8,
+    gap: 7,
   },
-  skeletonLineWide: {
-    height: 14,
-    width: "72%",
+  skeletonLine: {
     borderRadius: 6,
-    backgroundColor: "#E6DDF1",
-  },
-  skeletonLineMid: {
-    height: 11,
-    width: "52%",
-    borderRadius: 6,
-    backgroundColor: "#EFEAF5",
-  },
-  skeletonLineShort: {
-    height: 12,
-    width: "84%",
-    borderRadius: 6,
-    backgroundColor: "#F4EFFA",
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
   },
 
   stateCard: {
-    marginHorizontal: 16,
+    marginHorizontal: 18,
     marginTop: 8,
-    backgroundColor: colors.white,
+    backgroundColor: homeTheme.colors.WHITE,
     borderRadius: 16,
-    padding: 24,
+    padding: 20,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: homeTheme.colors.BORDER,
     alignItems: "center",
-    gap: 10,
+    gap: 8,
   },
   emptyIconWrap: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: colors.purpleSoft,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     alignItems: "center",
     justifyContent: "center",
   },
   stateTitle: {
-    fontSize: 17,
-    fontWeight: "800",
-    color: colors.ink,
+    fontSize: 13.5,
+    lineHeight: 18,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
     textAlign: "center",
   },
   stateSub: {
-    fontSize: 13,
-    color: colors.muted,
+    fontSize: 12,
+    lineHeight: 17,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
     textAlign: "center",
-    lineHeight: 19,
   },
   stateBtn: {
-    backgroundColor: colors.purple,
-    paddingHorizontal: 18,
-    paddingVertical: 11,
+    backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
     borderRadius: 10,
     marginTop: 4,
   },
   stateBtnText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: colors.white,
+    fontSize: 12.5,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.WHITE,
   },
   stateBtnGhost: {
-    backgroundColor: colors.purpleSoft,
-    paddingHorizontal: 18,
-    paddingVertical: 11,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
     borderRadius: 10,
     marginTop: 4,
   },
   stateBtnGhostText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: colors.purpleDark,
+    fontSize: 12.5,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_PURPLE,
   },
 });
