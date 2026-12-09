@@ -131,7 +131,7 @@ const styles = StyleSheet.create({
   },
   imageWrap: {
     width: "100%",
-    aspectRatio: 16 / 9,
+    aspectRatio: 16 / 8.3,
     backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     position: "relative",
   },

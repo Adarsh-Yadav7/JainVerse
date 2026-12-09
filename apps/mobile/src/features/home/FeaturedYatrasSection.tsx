@@ -156,11 +156,11 @@ export function FeaturedYatrasSection({
 
 const styles = StyleSheet.create({
   section: {
-    marginTop: 22,
+    marginTop: 18,
   },
   headerRow: {
     paddingHorizontal: 18,
-    marginBottom: 12,
+    marginBottom: 10,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",

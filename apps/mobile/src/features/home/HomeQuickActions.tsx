@@ -47,7 +47,7 @@ export function HomeQuickActions({
 
 const styles = StyleSheet.create({
   row: {
-    marginTop: 18,
+    marginTop: 14,
     paddingHorizontal: 18,
     flexDirection: "row",
     alignItems: "flex-start",
