@@ -1,6 +1,6 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import { Bell } from "lucide-react-native";
+import { ArrowLeft, Bell } from "lucide-react-native";
 import { useCallback, useRef } from "react";
 import {
   Animated,
@@ -62,16 +62,35 @@ export function useTravellerHomeNavbarScroll() {
 type Props = {
   backdropOpacity: Animated.Value;
   unreadCount: number;
+  showBack?: boolean;
+  onPressBack?: () => void;
 };
 
 /**
- * Fixed top navbar for the Traveller Home screen.
- * Blends seamlessly into the hero at scroll 0 and animates smoothly to solid white
+ * Fixed top navbar shared across Traveller screens.
+ * Blends seamlessly at scroll 0 and animates smoothly to solid white
  * with a subtle bottom border/shadow once vertical scroll exceeds 12px.
  */
-export function TravellerHomeNavbar({ backdropOpacity, unreadCount }: Props) {
+export function TravellerHomeNavbar({
+  backdropOpacity,
+  unreadCount,
+  showBack = false,
+  onPressBack,
+}: Props) {
   const insets = useSafeAreaInsets();
   const totalHeight = insets.top + NAVBAR_TOP_OFFSET + NAVBAR_INNER_HEIGHT;
+
+  function handleBack() {
+    if (onPressBack) {
+      onPressBack();
+      return;
+    }
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+    router.replace("/user/home");
+  }
 
   return (
     <View style={[styles.container, { height: totalHeight }]} pointerEvents="box-none">
@@ -93,7 +112,24 @@ export function TravellerHomeNavbar({ backdropOpacity, unreadCount }: Props) {
 
       {/* Fixed foreground content */}
       <View style={[styles.innerRow, { paddingTop: insets.top + NAVBAR_TOP_OFFSET, height: totalHeight }]}>
-        <JainVerseMark size={24} />
+        <View style={styles.leftGroup}>
+          {showBack ? (
+            <Pressable
+              onPress={handleBack}
+              style={({ pressed }) => [styles.bellButton, pressed && styles.bellPressed]}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+            >
+              <ArrowLeft
+                size={18}
+                strokeWidth={2}
+                color={homeTheme.colors.DEEP_PURPLE}
+              />
+            </Pressable>
+          ) : null}
+          <JainVerseMark size={24} />
+        </View>
 
         <Pressable
           onPress={() => router.push("/user/notifications")}
@@ -148,6 +184,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+  },
+  leftGroup: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
   },
   bellButton: {
     width: 34,

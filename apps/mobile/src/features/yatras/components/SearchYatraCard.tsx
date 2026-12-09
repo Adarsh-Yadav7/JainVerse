@@ -61,15 +61,7 @@ export function SearchYatraCard({ item, onPress }: Props) {
         )}
 
         <View style={styles.topBadgeRow}>
-          {item.verification_status === "verified" ? (
-            <View style={styles.glassBadge}>
-              <BadgeCheck size={12} strokeWidth={2.2} color={homeTheme.colors.PRIMARY_PURPLE} />
-              <Text style={styles.glassBadgeText}>Verified</Text>
-            </View>
-          ) : (
-            <View />
-          )}
-
+          <View />
           {reviewCount > 0 || rating > 0 ? (
             <View style={styles.glassBadge}>
               <Star
