@@ -162,13 +162,14 @@ export default function AdminTravellersScreen() {
   }
 
   return (
-    <AdminScreen refreshing={refreshing} onRefresh={() => void load(true)}>
-      <AdminPageHeader
-        showBack
-        kicker="Directory"
-        title="Travellers"
-        subtitle={`${visible.length} of ${rows.length} registered traveller accounts`}
-      />
+    <AdminScreen
+      refreshing={refreshing}
+      onRefresh={() => void load(true)}
+      topBar={{ title: "Travellers", showUtilityActions: true }}
+    >
+      <Text style={adminType.supporting}>
+        {visible.length} of {rows.length} registered traveller accounts
+      </Text>
 
       <AdminSearchBar
         value={query}

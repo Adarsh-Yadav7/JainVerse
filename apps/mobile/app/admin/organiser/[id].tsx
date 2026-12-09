@@ -301,21 +301,19 @@ export default function AdminOrganiserDetailScreen() {
   const isBlocked = org ? org.account_status !== "active" : false;
 
   return (
-    <AdminScreen refreshing={refreshing} onRefresh={() => void load(true)}>
-      <AdminPageHeader
-        showBack
-        kicker="Organiser profile"
-        title={org?.organiser_name ?? "Organiser details"}
-        subtitle={
-          org
-            ? `${org.city_name || "No city"} · ${
-                org.review_count > 0
-                  ? `${Number(org.average_rating).toFixed(1)} ★ (${org.review_count} reviews)`
-                  : "No reviews yet"
-              }`
-            : undefined
-        }
-      />
+    <AdminScreen
+      refreshing={refreshing}
+      onRefresh={() => void load(true)}
+      topBar={{ title: org?.organiser_name ?? "Organiser details" }}
+    >
+      {org ? (
+        <Text style={adminType.supporting}>
+          {org.city_name || "No city"} ·{" "}
+          {org.review_count > 0
+            ? `${Number(org.average_rating).toFixed(1)} ★ (${org.review_count} reviews)`
+            : "No reviews yet"}
+        </Text>
+      ) : null}
 
       {loading && !detail ? (
         <AdminSkeleton rows={4} />

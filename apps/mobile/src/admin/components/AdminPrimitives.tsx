@@ -18,6 +18,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StorageImage } from "@/src/components/StorageImage";
 import { ChevronLeftIcon, CloseIcon, SearchOutlineIcon } from "@/src/admin/components/AdminIcons";
+import { AdminTopBar } from "@/src/admin/components/AdminTopBar";
 import {
   adminColors,
   adminFonts,
@@ -33,6 +34,7 @@ export function AdminScreen({
   refreshing = false,
   onRefresh,
   inTabs = false,
+  topBar,
   footer,
 }: {
   children: ReactNode;
@@ -40,6 +42,12 @@ export function AdminScreen({
   refreshing?: boolean;
   onRefresh?: () => void;
   inTabs?: boolean;
+  topBar?: {
+    title: string;
+    onBack?: () => void;
+    right?: ReactNode;
+    showUtilityActions?: boolean;
+  };
   footer?: ReactNode;
 }) {
   const bottomPad = inTabs ? 24 : adminSpacing.pageBottom;
@@ -66,11 +74,23 @@ export function AdminScreen({
     <View style={[s.scrollContent, { flex: 1, paddingBottom: bottomPad }]}>{children}</View>
   );
 
+  const safeEdges: ("top" | "bottom" | "left" | "right")[] = inTabs
+    ? ["left", "right"]
+    : topBar
+      ? ["left", "right", "bottom"]
+      : ["top", "left", "right", "bottom"];
+
   return (
-    <SafeAreaView
-      style={s.safe}
-      edges={inTabs ? ["top", "left", "right"] : ["top", "left", "right", "bottom"]}
-    >
+    <SafeAreaView style={s.safe} edges={safeEdges}>
+      {topBar ? (
+        <AdminTopBar
+          variant="detail"
+          title={topBar.title}
+          onBack={topBar.onBack}
+          right={topBar.right}
+          showUtilityActions={topBar.showUtilityActions}
+        />
+      ) : null}
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}

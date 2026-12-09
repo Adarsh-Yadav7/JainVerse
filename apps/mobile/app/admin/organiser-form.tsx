@@ -107,13 +107,10 @@ export default function AdminOrganiserFormScreen() {
   }
 
   return (
-    <AdminScreen>
-      <AdminPageHeader
-        showBack
-        kicker="Provisioning"
-        title="New organiser"
-        subtitle="Self-sign-up is disabled. Provision the account, attach default UPI / QR, and share the one-time setup link."
-      />
+    <AdminScreen topBar={{ title: "New organiser" }}>
+      <Text style={adminType.supporting}>
+        Self-sign-up is disabled. Provision the account, attach default UPI / QR, and share the one-time setup link.
+      </Text>
 
       <AdminBanner tone="destructive" message={error} onDismiss={() => setError(null)} />
 

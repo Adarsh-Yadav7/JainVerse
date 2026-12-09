@@ -214,13 +214,14 @@ export default function AdminComplaintsAndModerationScreen() {
   }
 
   return (
-    <AdminScreen refreshing={refreshing} onRefresh={() => void load(true)}>
-      <AdminPageHeader
-        showBack
-        kicker="Trust & moderation"
-        title="Complaints & moderation"
-        subtitle="Inspect complaints, moderate reviews, and audit gallery actions."
-      />
+    <AdminScreen
+      refreshing={refreshing}
+      onRefresh={() => void load(true)}
+      topBar={{ title: "Complaints & moderation", showUtilityActions: true }}
+    >
+      <Text style={adminType.supporting}>
+        Inspect complaints, moderate reviews, and audit gallery actions.
+      </Text>
 
       <AdminFilterBar
         value={section}

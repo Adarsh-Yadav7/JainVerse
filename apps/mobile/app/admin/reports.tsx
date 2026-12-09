@@ -98,13 +98,14 @@ export default function AdminTravellerReportsScreen() {
   const pendingCount = rows.filter((r) => r.status === "pending").length;
 
   return (
-    <AdminScreen refreshing={refreshing} onRefresh={() => void load(true)}>
-      <AdminPageHeader
-        showBack
-        kicker="Safety & trust"
-        title="Traveller reports"
-        subtitle={`${pendingCount} pending · ${rows.length} total reports submitted by organisers`}
-      />
+    <AdminScreen
+      refreshing={refreshing}
+      onRefresh={() => void load(true)}
+      topBar={{ title: "Traveller reports", showUtilityActions: true }}
+    >
+      <Text style={adminType.supporting}>
+        {pendingCount} pending · {rows.length} total reports submitted by organisers
+      </Text>
 
       <AdminSearchBar
         value={query}

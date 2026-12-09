@@ -1,17 +1,7 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
+import { StyleSheet, View } from "react-native";
 import {
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import {
-  BellOutlineIcon,
-  CloseIcon,
   DocumentOutlineIcon,
   FlagOutlineIcon,
   PlusIcon,
@@ -32,11 +22,9 @@ import {
   AdminPageHeader,
   AdminScreen,
   AdminSectionHeader,
-  AdminStatusBadge,
 } from "@/src/admin/components/AdminPrimitives";
-import { adminColors, adminFonts, adminRadii, adminType } from "@/src/admin/theme";
+import { adminColors } from "@/src/admin/theme";
 import { useSession } from "@/src/features/auth/SessionProvider";
-import { supabase } from "@/src/lib/supabase";
 import { rpc } from "@/src/services/api";
 
 type AdminStats = Record<string, number>;
@@ -97,21 +85,8 @@ type RecentReport = {
   status: string;
 };
 
-type AdminNotification = {
-  id: string;
-  title: string;
-  body: string;
-  read_at: string | null;
-  created_at: string;
-};
-
 export default function AdminOverviewScreen() {
-  const {
-    profile,
-    signOut,
-    unreadNotificationsCount,
-    refreshUnreadNotifications,
-  } = useSession();
+  const { refreshUnreadNotifications } = useSession();
 
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [recentOrgs, setRecentOrgs] = useState<RecentOrganiser[]>([]);
@@ -124,11 +99,6 @@ export default function AdminOverviewScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const [notifOpen, setNotifOpen] = useState(false);
-  const [notifications, setNotifications] = useState<AdminNotification[]>([]);
-  const [notifLoading, setNotifLoading] = useState(false);
-  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
 
   const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -185,33 +155,6 @@ export default function AdminOverviewScreen() {
       void load();
     }, [load]),
   );
-
-  async function openNotifications() {
-    setNotifOpen(true);
-    if (!profile?.userId) return;
-    setNotifLoading(true);
-    try {
-      const { data } = await supabase
-        .from("notifications")
-        .select("id, title, body, read_at, created_at")
-        .eq("user_id", profile.userId)
-        .order("created_at", { ascending: false })
-        .limit(20);
-      setNotifications((data ?? []) as AdminNotification[]);
-      const unreadIds = (data ?? [])
-        .filter((n) => !n.read_at)
-        .map((n) => n.id as string);
-      if (unreadIds.length > 0) {
-        await supabase
-          .from("notifications")
-          .update({ read_at: new Date().toISOString() })
-          .in("id", unreadIds);
-        void refreshUnreadNotifications();
-      }
-    } finally {
-      setNotifLoading(false);
-    }
-  }
 
   const metrics: {
     label: string;
@@ -322,33 +265,8 @@ export default function AdminOverviewScreen() {
   return (
     <AdminScreen inTabs refreshing={refreshing} onRefresh={() => void load(true)}>
       <AdminPageHeader
-        kicker="JainVerse Admin"
         title="Overview"
         subtitle="Platform health, live activity, and governance controls."
-        right={
-          <View style={s.headerActions}>
-            <Pressable
-              onPress={() => void openNotifications()}
-              hitSlop={6}
-              accessibilityRole="button"
-              accessibilityLabel={`Notifications${unreadNotificationsCount > 0 ? `, ${unreadNotificationsCount} unread` : ""}`}
-              style={({ pressed }) => [s.iconCircle, pressed && { opacity: 0.78 }]}
-            >
-              <BellOutlineIcon color={adminColors.foreground} size={18} />
-              {unreadNotificationsCount > 0 ? <View style={s.unreadDot} /> : null}
-            </Pressable>
-
-            <Pressable
-              onPress={() => setProfileMenuOpen(true)}
-              hitSlop={6}
-              accessibilityRole="button"
-              accessibilityLabel="Open admin account menu"
-              style={({ pressed }) => [pressed && { opacity: 0.78 }]}
-            >
-              <AdminAvatar name={profile?.fullName || "Admin"} path={profile?.photoPath} size={38} />
-            </Pressable>
-          </View>
-        }
       />
 
       <View style={s.quickActions}>
@@ -549,132 +467,11 @@ export default function AdminOverviewScreen() {
           ))}
         </AdminCard>
       )}
-
-      {/* Notifications Sheet */}
-      <Modal
-        visible={notifOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setNotifOpen(false)}
-      >
-        <View style={s.backdrop}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setNotifOpen(false)} />
-          <SafeAreaView edges={["bottom"]} style={s.sheet}>
-            <View style={s.sheetHandle} />
-            <View style={s.sheetHeader}>
-              <Text style={adminType.sectionHeading}>Admin notifications</Text>
-              <Pressable onPress={() => setNotifOpen(false)} hitSlop={8}>
-                <CloseIcon color={adminColors.mutedForeground} size={18} />
-              </Pressable>
-            </View>
-            <ScrollView style={{ maxHeight: 380 }} contentContainerStyle={{ gap: 10 }}>
-              {notifLoading ? (
-                <AdminSkeleton rows={3} />
-              ) : notifications.length === 0 ? (
-                <AdminEmptyState
-                  title="All caught up"
-                  message="No notifications have been delivered to your Admin account yet."
-                />
-              ) : (
-                notifications.map((n) => (
-                  <AdminCard key={n.id} variant={n.read_at ? "default" : "tinted"}>
-                    <View style={s.notifTop}>
-                      <Text style={adminType.cardHeading}>{n.title}</Text>
-                      <Text style={adminType.supporting}>{n.created_at.slice(0, 10)}</Text>
-                    </View>
-                    <Text style={adminType.supporting}>{n.body}</Text>
-                  </AdminCard>
-                ))
-              )}
-            </ScrollView>
-          </SafeAreaView>
-        </View>
-      </Modal>
-
-      {/* Admin Profile / Account Menu */}
-      <Modal
-        visible={profileMenuOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setProfileMenuOpen(false)}
-      >
-        <View style={s.backdrop}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setProfileMenuOpen(false)} />
-          <SafeAreaView edges={["bottom"]} style={s.sheet}>
-            <View style={s.sheetHandle} />
-            <View style={s.profileSheetHead}>
-              <AdminAvatar name={profile?.fullName || "Admin"} path={profile?.photoPath} size={46} />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={adminType.cardHeading} numberOfLines={1}>
-                  {profile?.fullName || "JainVerse Admin"}
-                </Text>
-                <Text style={adminType.supporting} numberOfLines={1}>
-                  {profile?.email || profile?.phone || "Authorised administrator"}
-                </Text>
-              </View>
-              <AdminStatusBadge label="Admin" tone="primary" />
-            </View>
-
-            <View style={{ gap: 8 }}>
-              <AdminButton
-                label="Platform settings"
-                variant="outline"
-                onPress={() => {
-                  setProfileMenuOpen(false);
-                  router.push("/admin/settings");
-                }}
-              />
-              <AdminButton
-                label="Audit logs"
-                variant="outline"
-                onPress={() => {
-                  setProfileMenuOpen(false);
-                  router.push("/admin/audit-logs");
-                }}
-              />
-              <AdminButton
-                label="Log out"
-                variant="destructive"
-                onPress={() => {
-                  setProfileMenuOpen(false);
-                  void signOut().then(() => router.replace("/login"));
-                }}
-              />
-            </View>
-          </SafeAreaView>
-        </View>
-      </Modal>
     </AdminScreen>
   );
 }
 
 const s = StyleSheet.create({
-  headerActions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  iconCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: adminColors.muted,
-    borderWidth: 1,
-    borderColor: adminColors.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  unreadDot: {
-    position: "absolute",
-    top: 7,
-    right: 8,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: adminColors.primary,
-    borderWidth: 1.5,
-    borderColor: adminColors.background,
-  },
   quickActions: {
     flexDirection: "row",
     gap: 10,
@@ -683,45 +480,5 @@ const s = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 10,
-  },
-  backdrop: {
-    flex: 1,
-    backgroundColor: adminColors.overlay,
-    justifyContent: "flex-end",
-  },
-  sheet: {
-    backgroundColor: adminColors.background,
-    borderTopLeftRadius: adminRadii.sheet,
-    borderTopRightRadius: adminRadii.sheet,
-    paddingHorizontal: 20,
-    paddingTop: 10,
-    paddingBottom: 18,
-    gap: 14,
-  },
-  sheetHandle: {
-    alignSelf: "center",
-    width: 38,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: adminColors.borderStrong,
-  },
-  sheetHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  notifTop: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 8,
-  },
-  profileSheetHead: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingBottom: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: adminColors.border,
   },
 });

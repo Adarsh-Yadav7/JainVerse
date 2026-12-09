@@ -200,13 +200,14 @@ export default function AdminGalleriesScreen() {
   }
 
   return (
-    <AdminScreen refreshing={refreshing} onRefresh={() => void load(true)}>
-      <AdminPageHeader
-        showBack
-        kicker="Media moderation"
-        title="Photo galleries"
-        subtitle={`${visible.length} galleries · Tap any photo to inspect full-size`}
-      />
+    <AdminScreen
+      refreshing={refreshing}
+      onRefresh={() => void load(true)}
+      topBar={{ title: "Photo galleries", showUtilityActions: true }}
+    >
+      <Text style={adminType.supporting}>
+        {visible.length} galleries · Tap any photo to inspect full-size
+      </Text>
 
       <AdminFilterBar
         value={filter}

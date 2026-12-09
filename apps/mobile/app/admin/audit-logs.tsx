@@ -107,13 +107,14 @@ export default function AdminAuditLogsScreen() {
   const activeAdvancedCount = (actorFilter ? 1 : 0) + (dateWindow !== "all" ? 1 : 0);
 
   return (
-    <AdminScreen refreshing={refreshing} onRefresh={() => void load(true)}>
-      <AdminPageHeader
-        showBack
-        kicker="Compliance"
-        title="Audit logs"
-        subtitle={`${visible.length} immutable records · Logs cannot be edited or deleted`}
-      />
+    <AdminScreen
+      refreshing={refreshing}
+      onRefresh={() => void load(true)}
+      topBar={{ title: "Audit logs", showUtilityActions: true }}
+    >
+      <Text style={adminType.supporting}>
+        {visible.length} immutable records · Logs cannot be edited or deleted
+      </Text>
 
       <AdminSearchBar
         value={query}

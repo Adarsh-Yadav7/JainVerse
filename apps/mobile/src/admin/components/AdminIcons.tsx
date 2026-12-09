@@ -7,82 +7,105 @@ export type AdminIconProps = {
   strokeWidth?: number;
 };
 
-export function OverviewIcon({ color = adminColors.mutedForeground, size = 20, strokeWidth = 1.75 }: AdminIconProps) {
-  const s = size / 20;
-  const box = (w: number, h: number) => ({
+export function OverviewIcon({
+  color = adminColors.mutedForeground,
+  size = 22,
+  strokeWidth = 1.8,
+}: AdminIconProps) {
+  const s = size / 22;
+  const rect = (w: number, h: number) => ({
     width: w * s,
     height: h * s,
-    borderRadius: 2.2 * s,
+    borderRadius: 2 * s,
     borderWidth: strokeWidth,
     borderColor: color,
   });
   return (
-    <View style={{ width: size, height: size, padding: 2 * s, gap: 2.5 * s, justifyContent: "center" }}>
-      <View style={{ flexDirection: "row", gap: 2.5 * s }}>
-        <View style={box(6.5, 6.5)} />
-        <View style={box(6.5, 6.5)} />
+    <View
+      style={{
+        width: size,
+        height: size,
+        flexDirection: "row",
+        justifyContent: "center",
+        alignItems: "center",
+        gap: 2.5 * s,
+      }}
+    >
+      <View style={{ gap: 2.5 * s }}>
+        <View style={rect(7, 9.5)} />
+        <View style={rect(7, 5)} />
       </View>
-      <View style={{ flexDirection: "row", gap: 2.5 * s }}>
-        <View style={box(6.5, 6.5)} />
-        <View style={box(6.5, 6.5)} />
+      <View style={{ gap: 2.5 * s }}>
+        <View style={rect(7, 5)} />
+        <View style={rect(7, 9.5)} />
       </View>
     </View>
   );
 }
 
-export function OrganisersIcon({ color = adminColors.mutedForeground, size = 20, strokeWidth = 1.75 }: AdminIconProps) {
-  const s = size / 20;
+export function OrganisersIcon({
+  color = adminColors.mutedForeground,
+  size = 22,
+  strokeWidth = 1.8,
+}: AdminIconProps) {
+  const s = size / 22;
   return (
-    <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
-      <View
-        style={{
-          width: 6.5 * s,
-          height: 6.5 * s,
-          borderRadius: 3.25 * s,
-          borderWidth: strokeWidth,
-          borderColor: color,
-          marginBottom: 1.5 * s,
-        }}
-      />
-      <View
-        style={{
-          width: 13 * s,
-          height: 6.5 * s,
-          borderTopLeftRadius: 6 * s,
-          borderTopRightRadius: 6 * s,
-          borderBottomLeftRadius: 2 * s,
-          borderBottomRightRadius: 2 * s,
-          borderWidth: strokeWidth,
-          borderColor: color,
-        }}
-      />
-    </View>
-  );
-}
-
-export function YatrasIcon({ color = adminColors.mutedForeground, size = 20, strokeWidth = 1.75 }: AdminIconProps) {
-  const s = size / 20;
-  return (
-    <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
-      <View
-        style={{
-          width: 14 * s,
-          height: 14 * s,
-          borderRadius: 7 * s,
-          borderWidth: strokeWidth,
-          borderColor: color,
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
+    <View style={{ width: size, height: size, justifyContent: "center", alignItems: "center" }}>
+      <View style={{ width: 17 * s, height: 15 * s, position: "relative" }}>
+        {/* Primary person */}
         <View
           style={{
-            width: 5 * s,
-            height: 5 * s,
-            borderRadius: 1 * s,
+            position: "absolute",
+            left: 2.5 * s,
+            top: 0.5 * s,
+            width: 6.2 * s,
+            height: 6.2 * s,
+            borderRadius: 3.1 * s,
             borderWidth: strokeWidth,
             borderColor: color,
-            transform: [{ rotate: "45deg" }],
+          }}
+        />
+        <View
+          style={{
+            position: "absolute",
+            left: 0.5 * s,
+            bottom: 0.5 * s,
+            width: 10.5 * s,
+            height: 6.2 * s,
+            borderTopLeftRadius: 5 * s,
+            borderTopRightRadius: 5 * s,
+            borderBottomLeftRadius: 1.5 * s,
+            borderBottomRightRadius: 1.5 * s,
+            borderWidth: strokeWidth,
+            borderColor: color,
+          }}
+        />
+        {/* Secondary person */}
+        <View
+          style={{
+            position: "absolute",
+            right: 1.8 * s,
+            top: 1.8 * s,
+            width: 4.8 * s,
+            height: 4.8 * s,
+            borderRadius: 2.4 * s,
+            borderWidth: strokeWidth,
+            borderColor: color,
+          }}
+        />
+        <View
+          style={{
+            position: "absolute",
+            right: 0.5 * s,
+            bottom: 0.5 * s,
+            width: 5.5 * s,
+            height: 5.4 * s,
+            borderTopRightRadius: 4 * s,
+            borderBottomRightRadius: 1.5 * s,
+            borderTopWidth: strokeWidth,
+            borderRightWidth: strokeWidth,
+            borderBottomWidth: strokeWidth,
+            borderColor: color,
           }}
         />
       </View>
@@ -90,11 +113,62 @@ export function YatrasIcon({ color = adminColors.mutedForeground, size = 20, str
   );
 }
 
-export function MoreGridIcon({ color = adminColors.mutedForeground, size = 20, strokeWidth = 1.75 }: AdminIconProps) {
-  const s = size / 20;
-  const line = { width: 14 * s, height: strokeWidth, borderRadius: 1, backgroundColor: color };
+export function YatrasIcon({
+  color = adminColors.mutedForeground,
+  size = 22,
+  strokeWidth = 1.8,
+}: AdminIconProps) {
+  const s = size / 22;
   return (
-    <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center", gap: 3.5 * s }}>
+    <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+      <View style={{ flexDirection: "row", alignItems: "center" }}>
+        <View
+          style={{
+            width: 5.5 * s,
+            height: 13 * s,
+            borderWidth: strokeWidth,
+            borderColor: color,
+            borderTopLeftRadius: 2 * s,
+            borderBottomLeftRadius: 2 * s,
+            transform: [{ skewY: "-10deg" }],
+          }}
+        />
+        <View
+          style={{
+            width: 5.5 * s,
+            height: 13 * s,
+            borderTopWidth: strokeWidth,
+            borderBottomWidth: strokeWidth,
+            borderColor: color,
+            marginHorizontal: -0.5 * s,
+            transform: [{ skewY: "10deg" }],
+          }}
+        />
+        <View
+          style={{
+            width: 5.5 * s,
+            height: 13 * s,
+            borderWidth: strokeWidth,
+            borderColor: color,
+            borderTopRightRadius: 2 * s,
+            borderBottomRightRadius: 2 * s,
+            transform: [{ skewY: "-10deg" }],
+          }}
+        />
+      </View>
+    </View>
+  );
+}
+
+export function MoreGridIcon({
+  color = adminColors.mutedForeground,
+  size = 22,
+  strokeWidth = 1.9,
+}: AdminIconProps) {
+  const s = size / 22;
+  const line = { width: 15 * s, height: strokeWidth, borderRadius: 1, backgroundColor: color };
+  return (
+    <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center", gap: 3.6 * s }}>
       <View style={line} />
       <View style={line} />
       <View style={line} />

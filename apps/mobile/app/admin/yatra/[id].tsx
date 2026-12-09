@@ -189,18 +189,19 @@ export default function AdminYatraDetailScreen() {
   const y = detail?.yatra;
 
   return (
-    <AdminScreen refreshing={refreshing} onRefresh={() => void load(true)}>
-      <AdminPageHeader
-        showBack
-        kicker="Yatra inspection"
-        title={y?.name ?? "Yatra details"}
-        subtitle={
-          y
-            ? `${y.starting_city_name} → ${y.destination_name} · ${y.departure_date} to ${y.return_date}`
-            : undefined
-        }
-        right={y ? <AdminStatusBadge label={y.is_hidden ? "hidden" : y.status} /> : undefined}
-      />
+    <AdminScreen
+      refreshing={refreshing}
+      onRefresh={() => void load(true)}
+      topBar={{
+        title: y?.name ?? "Yatra details",
+        right: y ? <AdminStatusBadge label={y.is_hidden ? "hidden" : y.status} /> : undefined,
+      }}
+    >
+      {y ? (
+        <Text style={adminType.supporting}>
+          {y.starting_city_name} → {y.destination_name} · {y.departure_date} to {y.return_date}
+        </Text>
+      ) : null}
 
       {loading && !detail ? (
         <AdminSkeleton rows={4} />

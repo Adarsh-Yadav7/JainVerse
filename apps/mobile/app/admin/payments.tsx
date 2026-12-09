@@ -232,13 +232,12 @@ export default function AdminPaymentsScreen() {
     : null;
 
   return (
-    <AdminScreen refreshing={refreshing} onRefresh={() => void load(true)}>
-      <AdminPageHeader
-        showBack
-        kicker="Finance"
-        title="Payments & refunds"
-        subtitle="Refunds stay in initiated status until a confirmed provider reference is recorded."
-        right={
+    <AdminScreen
+      refreshing={refreshing}
+      onRefresh={() => void load(true)}
+      topBar={{
+        title: "Payments & refunds",
+        right: (
           <AdminButton
             label="Export CSV"
             variant="outline"
@@ -246,8 +245,12 @@ export default function AdminPaymentsScreen() {
             disabled={visible.length === 0}
             onPress={exportCsv}
           />
-        }
-      />
+        ),
+      }}
+    >
+      <Text style={adminType.supporting}>
+        Refunds stay in initiated status until a confirmed provider reference is recorded.
+      </Text>
 
       <View style={s.kpiGrid}>
         <AdminMetricCard

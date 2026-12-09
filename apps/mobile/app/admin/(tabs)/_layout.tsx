@@ -1,10 +1,14 @@
 import { Tabs } from "expo-router";
 import { AdminBottomNavigation } from "@/src/admin/components/AdminNavigation";
+import { AdminTopBar } from "@/src/admin/components/AdminTopBar";
 
 export default function AdminTabs() {
   return (
     <Tabs
-      screenOptions={{ headerShown: false }}
+      screenOptions={{
+        headerShown: true,
+        header: () => <AdminTopBar variant="main" />,
+      }}
       tabBar={(props) => <AdminBottomNavigation {...props} />}
     >
       <Tabs.Screen name="home" options={{ title: "Overview" }} />

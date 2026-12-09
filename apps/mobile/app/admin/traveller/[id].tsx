@@ -141,13 +141,16 @@ export default function AdminTravellerDetailScreen() {
   const isActive = user ? user.is_active && user.account_status === "active" : true;
 
   return (
-    <AdminScreen refreshing={refreshing} onRefresh={() => void load(true)}>
-      <AdminPageHeader
-        showBack
-        kicker="Traveller inspection"
-        title={user?.full_name || "Traveller profile"}
-        subtitle={user ? `${user.home_city || "No city"} · Joined ${user.created_at.slice(0, 10)}` : undefined}
-      />
+    <AdminScreen
+      refreshing={refreshing}
+      onRefresh={() => void load(true)}
+      topBar={{ title: user?.full_name || "Traveller profile" }}
+    >
+      {user ? (
+        <Text style={adminType.supporting}>
+          {user.home_city || "No city"} · Joined {user.created_at.slice(0, 10)}
+        </Text>
+      ) : null}
 
       {loading && !detail ? (
         <AdminSkeleton rows={4} />

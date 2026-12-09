@@ -191,26 +191,26 @@ export default function AdminTravellerReportDetailScreen() {
     : true;
 
   return (
-    <AdminScreen refreshing={refreshing} onRefresh={() => void load(true)}>
-      <AdminPageHeader
-        showBack
-        kicker="Report inspection"
-        title="Traveller report"
-        subtitle={
-          detail
-            ? `Submitted ${detail.report.created_at.slice(0, 16).replace("T", " ")}${
-                detail.report.reviewed_at
-                  ? ` · Reviewed ${detail.report.reviewed_at.slice(0, 10)}${
-                      detail.report.reviewed_by_name
-                        ? ` by ${detail.report.reviewed_by_name}`
-                        : ""
-                    }`
+    <AdminScreen
+      refreshing={refreshing}
+      onRefresh={() => void load(true)}
+      topBar={{
+        title: "Traveller report",
+        right: detail ? <AdminStatusBadge label={detail.report.status} /> : undefined,
+      }}
+    >
+      {detail ? (
+        <Text style={adminType.supporting}>
+          Submitted {detail.report.created_at.slice(0, 16).replace("T", " ")}
+          {detail.report.reviewed_at
+            ? ` · Reviewed ${detail.report.reviewed_at.slice(0, 10)}${
+                detail.report.reviewed_by_name
+                  ? ` by ${detail.report.reviewed_by_name}`
                   : ""
               }`
-            : undefined
-        }
-        right={detail ? <AdminStatusBadge label={detail.report.status} /> : undefined}
-      />
+            : ""}
+        </Text>
+      ) : null}
 
       <AdminBanner tone="success" message={message} onDismiss={() => setMessage(null)} />
       {error && detail ? (
