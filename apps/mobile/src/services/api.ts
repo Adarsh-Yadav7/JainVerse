@@ -1,4 +1,6 @@
 import { FunctionsHttpError } from "@supabase/supabase-js";
+import { File } from "expo-file-system";
+import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { supabase } from "@/src/lib/supabase";
 
 export async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
@@ -26,6 +28,44 @@ export async function invoke<T>(name: string, body: Record<string, unknown>): Pr
   return data as T;
 }
 
+export type ImageUploadPreset =
+  | "avatar"
+  | "logo"
+  | "qr"
+  | "cover"
+  | "gallery"
+  | "chat"
+  | "proof"
+  | "default";
+
+const IMAGE_PRESETS: Record<ImageUploadPreset, { maxDimension: number; compress: number }> = {
+  avatar: { maxDimension: 720, compress: 0.8 },
+  logo: { maxDimension: 720, compress: 0.82 },
+  qr: { maxDimension: 1024, compress: 0.9 },
+  cover: { maxDimension: 1440, compress: 0.78 },
+  gallery: { maxDimension: 1440, compress: 0.78 },
+  chat: { maxDimension: 1440, compress: 0.78 },
+  proof: { maxDimension: 1440, compress: 0.8 },
+  default: { maxDimension: 1440, compress: 0.78 },
+};
+
+export type PickedImageInput = {
+  uri: string;
+  width?: number | null;
+  height?: number | null;
+  mimeType?: string | null;
+  base64?: string | null;
+};
+
+export type PreparedImage = {
+  uri: string;
+  base64: string | null;
+  ext: "jpg" | "png" | "webp";
+  mimeType: string;
+  width?: number;
+  height?: number;
+};
+
 function contentTypeForPath(path: string): string {
   const lower = path.toLowerCase();
   if (lower.endsWith(".png")) return "image/png";
@@ -36,7 +76,11 @@ function contentTypeForPath(path: string): string {
 const B64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 function decodeBase64ToArrayBuffer(base64: string): ArrayBuffer {
-  const clean = base64.replace(/^data:[^;]+;base64,/, "").replace(/[\r\n\s=]/g, "");
+  const clean = base64
+    .replace(/^data:[^;]+;base64,/, "")
+    .replace(/-/g, "+")
+    .replace(/_/g, "/")
+    .replace(/[\r\n\s=]/g, "");
   const outLen = Math.floor((clean.length * 3) / 4);
   const bytes = new Uint8Array(outLen);
   let p = 0;
@@ -71,8 +115,27 @@ export function detectImageExtension(asset: {
   return "jpg";
 }
 
-export function imageExtensionForAsset(asset: { uri: string; mimeType?: string | null }): "jpg" | "png" | "webp" {
+export function imageExtensionForAsset(asset: {
+  uri: string;
+  mimeType?: string | null;
+}): "jpg" | "png" | "webp" {
   return detectImageExtension(asset);
+}
+
+function isIsoBmffImage(b: Uint8Array): boolean {
+  if (b.length < 12) return false;
+  if (b[4] !== 0x66 || b[5] !== 0x74 || b[6] !== 0x79 || b[7] !== 0x70) return false;
+  const brand = String.fromCharCode(b[8] ?? 0, b[9] ?? 0, b[10] ?? 0, b[11] ?? 0).toLowerCase();
+  return (
+    brand === "heic" ||
+    brand === "heix" ||
+    brand === "hevc" ||
+    brand === "hevx" ||
+    brand === "mif1" ||
+    brand === "msf1" ||
+    brand === "avif" ||
+    brand === "avis"
+  );
 }
 
 function hasValidMediaMagicBytes(buffer: ArrayBuffer): boolean {
@@ -85,7 +148,28 @@ function hasValidMediaMagicBytes(buffer: ArrayBuffer): boolean {
     b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 &&
     b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50;
   const isPdf = b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46;
-  return isJpeg || isPng || isGif || isWebp || isPdf;
+  return isJpeg || isPng || isGif || isWebp || isPdf || isIsoBmffImage(b);
+}
+
+function detectContentTypeFromBytes(buffer: ArrayBuffer, path: string): string {
+  if (buffer.byteLength >= 12) {
+    const b = new Uint8Array(buffer, 0, 12);
+    if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+    if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
+    if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38) return "image/gif";
+    if (
+      b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 &&
+      b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50
+    ) {
+      return "image/webp";
+    }
+    if (isIsoBmffImage(b)) {
+      const brand = String.fromCharCode(b[8] ?? 0, b[9] ?? 0, b[10] ?? 0, b[11] ?? 0).toLowerCase();
+      return brand === "avif" || brand === "avis" ? "image/avif" : "image/heic";
+    }
+    if (b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46) return "application/pdf";
+  }
+  return contentTypeForPath(path);
 }
 
 function readLocalUriViaXhr(uri: string): Promise<ArrayBuffer> {
@@ -110,6 +194,19 @@ function readLocalUriViaXhr(uri: string): Promise<ArrayBuffer> {
 }
 
 async function readUriAsArrayBuffer(uri: string): Promise<ArrayBuffer> {
+  if (uri.startsWith("data:")) {
+    const buffer = decodeBase64ToArrayBuffer(uri);
+    if (hasValidMediaMagicBytes(buffer)) return buffer;
+  }
+
+  // Native File API reliably reads file:// and Android content:// URIs on SDK 57+.
+  try {
+    const buffer = await new File(uri).arrayBuffer();
+    if (hasValidMediaMagicBytes(buffer)) return buffer;
+  } catch {
+    // Fall through to XHR / fetch.
+  }
+
   try {
     const buffer = await readLocalUriViaXhr(uri);
     if (hasValidMediaMagicBytes(buffer)) return buffer;
@@ -128,22 +225,162 @@ async function readUriAsArrayBuffer(uri: string): Promise<ArrayBuffer> {
   return bytes;
 }
 
+async function manipulateToJpeg(
+  sourceUri: string,
+  width: number | null | undefined,
+  height: number | null | undefined,
+  maxDimension: number,
+  compress: number,
+) {
+  if (width && height && width > 0 && height > 0) {
+    const ctx = ImageManipulator.manipulate(sourceUri);
+    if (Math.max(width, height) > maxDimension) {
+      ctx.resize(width >= height ? { width: maxDimension } : { height: maxDimension });
+    }
+    const rendered = await ctx.renderAsync();
+    return rendered.saveAsync({
+      compress,
+      format: SaveFormat.JPEG,
+      base64: true,
+    });
+  }
+
+  const initialRef = await ImageManipulator.manipulate(sourceUri).renderAsync();
+  let finalRef = initialRef;
+  if (Math.max(initialRef.width, initialRef.height) > maxDimension) {
+    const resizedCtx = ImageManipulator.manipulate(initialRef);
+    resizedCtx.resize(
+      initialRef.width >= initialRef.height
+        ? { width: maxDimension }
+        : { height: maxDimension },
+    );
+    finalRef = await resizedCtx.renderAsync();
+  }
+  return finalRef.saveAsync({
+    compress,
+    format: SaveFormat.JPEG,
+    base64: true,
+  });
+}
+
+/**
+ * Resizes oversized images proportionally and compresses them to fast-loading JPEG
+ * before upload, converting HEIC/HEIF/PNG/WebP assets reliably on iOS & Android.
+ */
+export async function prepareImageForUpload(
+  asset: PickedImageInput,
+  preset: ImageUploadPreset = "default",
+): Promise<PreparedImage> {
+  const { maxDimension, compress } = IMAGE_PRESETS[preset];
+  const candidateUri =
+    asset.uri?.trim() ||
+    (asset.base64?.trim()
+      ? `data:${asset.mimeType || "image/jpeg"};base64,${asset.base64.trim()}`
+      : "");
+
+  if (candidateUri) {
+    try {
+      const saved = await manipulateToJpeg(
+        candidateUri,
+        asset.width,
+        asset.height,
+        maxDimension,
+        compress,
+      );
+      if (saved.base64 && saved.base64.length > 0) {
+        return {
+          uri: saved.uri,
+          base64: saved.base64,
+          ext: "jpg",
+          mimeType: "image/jpeg",
+          width: saved.width,
+          height: saved.height,
+        };
+      }
+    } catch {
+      // Retry using base64 data URI if direct URI loading failed on this device/scheme.
+      if (asset.uri?.trim() && asset.base64?.trim()) {
+        try {
+          const dataUri = `data:${asset.mimeType || "image/jpeg"};base64,${asset.base64.trim()}`;
+          const saved = await manipulateToJpeg(
+            dataUri,
+            asset.width,
+            asset.height,
+            maxDimension,
+            compress,
+          );
+          if (saved.base64 && saved.base64.length > 0) {
+            return {
+              uri: saved.uri,
+              base64: saved.base64,
+              ext: "jpg",
+              mimeType: "image/jpeg",
+              width: saved.width,
+              height: saved.height,
+            };
+          }
+        } catch {
+          // Fall back below to raw bytes reading.
+        }
+      }
+    }
+  }
+
+  const ext = detectImageExtension(asset);
+  return {
+    uri: asset.uri,
+    base64: asset.base64 ?? null,
+    ext,
+    mimeType: ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg",
+  };
+}
+
 export type StorageBucket = "yatra-media" | "chat-files" | "organiser-docs" | "payment-proofs";
 
 export async function uploadImage(
   bucket: StorageBucket,
   path: string,
   uri: string,
-  options?: { base64?: string | null },
+  options?: {
+    base64?: string | null;
+    preset?: ImageUploadPreset;
+    maxBytes?: number;
+    skipCompression?: boolean;
+    width?: number | null;
+    height?: number | null;
+  },
 ) {
-  const bytes = options?.base64?.trim()
-    ? decodeBase64ToArrayBuffer(options.base64)
-    : await readUriAsArrayBuffer(uri);
+  let effectiveUri = uri;
+  let effectiveBase64 = options?.base64 ?? null;
+
+  if (!options?.skipCompression) {
+    const prepared = await prepareImageForUpload(
+      {
+        uri,
+        base64: options?.base64,
+        width: options?.width,
+        height: options?.height,
+      },
+      options?.preset ?? "default",
+    );
+    effectiveUri = prepared.uri;
+    effectiveBase64 = prepared.base64;
+  }
+
+  const bytes = effectiveBase64?.trim()
+    ? decodeBase64ToArrayBuffer(effectiveBase64)
+    : await readUriAsArrayBuffer(effectiveUri);
+
   if (!hasValidMediaMagicBytes(bytes)) {
     throw new Error("Selected file could not be read as a valid image. Please pick another image.");
   }
+  if (options?.maxBytes && bytes.byteLength > options.maxBytes) {
+    const maxMb = Math.round((options.maxBytes / (1024 * 1024)) * 10) / 10;
+    throw new Error(`Image is too large even after compression (max ${maxMb} MB).`);
+  }
+
   const { error } = await supabase.storage.from(bucket).upload(path, bytes, {
-    contentType: contentTypeForPath(path),
+    contentType: detectContentTypeFromBytes(bytes, path),
     upsert: true,
   });
   if (error) throw new Error(error.message);

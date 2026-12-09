@@ -43,7 +43,7 @@ import {
 import { getOrganiserBottomClearance } from "@/src/features/organiser/OrganiserBottomNavigation";
 import { OrganiserNavbar } from "@/src/features/organiser/OrganiserNavbar";
 import { supabase } from "@/src/lib/supabase";
-import { detectImageExtension, rpc, uploadImage } from "@/src/services/api";
+import { prepareImageForUpload, rpc, uploadImage } from "@/src/services/api";
 import { fetchSavedLocation, resolveLocationId } from "@/src/services/locations";
 import { homeTheme } from "@/src/theme";
 
@@ -180,18 +180,21 @@ export default function OrganiserProfile() {
     try {
       const picked = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ["images"],
-        quality: 0.75,
+        quality: 0.9,
         base64: true,
       });
       if (picked.canceled || !picked.assets[0]) return;
       setBusy(true);
       const asset = picked.assets[0];
       const targetOrgId = organiserId ?? profile?.organiserId;
-      const ext = detectImageExtension(asset);
+      const prepared = await prepareImageForUpload(asset, "logo");
       const path = targetOrgId
-        ? `organisers/${targetOrgId}/${Date.now()}.${ext}`
-        : `organisers/${Date.now()}.${ext}`;
-      await uploadImage("yatra-media", path, asset.uri, { base64: asset.base64 });
+        ? `organisers/${targetOrgId}/${Date.now()}.${prepared.ext}`
+        : `organisers/${Date.now()}.${prepared.ext}`;
+      await uploadImage("yatra-media", path, prepared.uri, {
+        base64: prepared.base64,
+        skipCompression: true,
+      });
       setLogo(path);
       setLogoErrorReason(null);
       const savedNow = await persistMediaPatch({ logoPath: path });
@@ -215,18 +218,21 @@ export default function OrganiserProfile() {
     try {
       const picked = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ["images"],
-        quality: 0.8,
+        quality: 0.9,
         base64: true,
       });
       if (picked.canceled || !picked.assets[0]) return;
       setBusy(true);
       const asset = picked.assets[0];
       const targetOrgId = organiserId ?? profile?.organiserId;
-      const ext = detectImageExtension(asset);
+      const prepared = await prepareImageForUpload(asset, "qr");
       const path = targetOrgId
-        ? `organisers/${targetOrgId}/qr-${Date.now()}.${ext}`
-        : `organisers/qr-${Date.now()}.${ext}`;
-      await uploadImage("yatra-media", path, asset.uri, { base64: asset.base64 });
+        ? `organisers/${targetOrgId}/qr-${Date.now()}.${prepared.ext}`
+        : `organisers/qr-${Date.now()}.${prepared.ext}`;
+      await uploadImage("yatra-media", path, prepared.uri, {
+        base64: prepared.base64,
+        skipCompression: true,
+      });
       setUpiQrPath(path);
       setQrErrorReason(null);
       const savedNow = await persistMediaPatch({ qrPath: path });

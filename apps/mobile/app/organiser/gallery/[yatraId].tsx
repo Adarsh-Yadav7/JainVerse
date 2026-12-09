@@ -38,12 +38,11 @@ import {
 import { OrganiserNavbar } from "@/src/features/organiser/OrganiserNavbar";
 import { mediaUrl } from "@/src/lib/env";
 import { supabase } from "@/src/lib/supabase";
-import { removeStorageFiles, uploadImage } from "@/src/services/api";
+import { prepareImageForUpload, removeStorageFiles, uploadImage } from "@/src/services/api";
 import { homeTheme } from "@/src/theme";
 
 const MAX_PHOTOS = 10;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
-const ALLOWED_EXTS = new Set(["jpg", "jpeg", "png", "webp"]);
 
 type YatraMeta = {
   id: string;
@@ -74,16 +73,6 @@ type PhotoRow = {
 
 function todayIstIso(): string {
   return new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
-}
-
-function extensionForAsset(asset: ImagePicker.ImagePickerAsset): string {
-  const fromName = asset.fileName?.split(".").pop()?.toLowerCase() ?? "";
-  if (ALLOWED_EXTS.has(fromName)) return fromName;
-  const fromUri = asset.uri.split("?")[0].split(".").pop()?.toLowerCase() ?? "";
-  if (ALLOWED_EXTS.has(fromUri)) return fromUri;
-  if (asset.mimeType === "image/png") return "png";
-  if (asset.mimeType === "image/webp") return "webp";
-  return "jpg";
 }
 
 function galleryStatusStyle(status: string) {
@@ -258,16 +247,11 @@ export default function OrganiserGalleryScreen() {
       mediaTypes: ["images"],
       allowsMultipleSelection: true,
       selectionLimit: remainingSlots,
-      quality: 0.8,
+      quality: 0.9,
     });
     if (picked.canceled || picked.assets.length === 0) return;
 
     const selected = picked.assets.slice(0, remainingSlots);
-    const oversized = selected.find((a) => typeof a.fileSize === "number" && a.fileSize > MAX_FILE_BYTES);
-    if (oversized) {
-      setError("Each photo must be 10 MB or smaller.");
-      return;
-    }
 
     setBusy(true);
     try {
@@ -276,9 +260,13 @@ export default function OrganiserGalleryScreen() {
 
       for (let i = 0; i < selected.length; i += 1) {
         const asset = selected[i];
-        const ext = extensionForAsset(asset);
-        const path = `gallery/${yatraId}/${Date.now()}-${i}.${ext}`;
-        await uploadImage("yatra-media", path, asset.uri);
+        const prepared = await prepareImageForUpload(asset, "gallery");
+        const path = `gallery/${yatraId}/${Date.now()}-${i}.${prepared.ext}`;
+        await uploadImage("yatra-media", path, prepared.uri, {
+          base64: prepared.base64,
+          skipCompression: true,
+          maxBytes: MAX_FILE_BYTES,
+        });
         const { error: insertErr } = await supabase.from("organiser_yatra_photos").insert({
           gallery_id: targetGallery.id,
           yatra_id: yatraId,
@@ -305,23 +293,23 @@ export default function OrganiserGalleryScreen() {
     if (!canEdit || !yatraId) return;
     const picked = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
-      quality: 0.8,
+      quality: 0.9,
     });
     if (picked.canceled || !picked.assets[0]) return;
 
     const asset = picked.assets[0];
-    if (typeof asset.fileSize === "number" && asset.fileSize > MAX_FILE_BYTES) {
-      setError("Photo must be 10 MB or smaller.");
-      return;
-    }
 
     setBusy(true);
     setError(null);
     setStatusMessage(null);
     try {
-      const ext = extensionForAsset(asset);
-      const nextPath = `gallery/${yatraId}/${Date.now()}.${ext}`;
-      await uploadImage("yatra-media", nextPath, asset.uri);
+      const prepared = await prepareImageForUpload(asset, "gallery");
+      const nextPath = `gallery/${yatraId}/${Date.now()}.${prepared.ext}`;
+      await uploadImage("yatra-media", nextPath, prepared.uri, {
+        base64: prepared.base64,
+        skipCompression: true,
+        maxBytes: MAX_FILE_BYTES,
+      });
 
       const { error: updErr } = await supabase
         .from("organiser_yatra_photos")

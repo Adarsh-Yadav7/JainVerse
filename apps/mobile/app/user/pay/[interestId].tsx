@@ -13,7 +13,7 @@ import { StorageImage } from "@/src/components/StorageImage";
 import { Button, Card, ErrorText, Muted, Pill, Screen, Title } from "@/src/components/ui";
 import { useSession } from "@/src/features/auth/SessionProvider";
 import { supabase } from "@/src/lib/supabase";
-import { detectImageExtension, rpc, uploadImage } from "@/src/services/api";
+import { prepareImageForUpload, rpc, uploadImage } from "@/src/services/api";
 import { colors } from "@/src/theme";
 
 type Instructions = {
@@ -87,15 +87,16 @@ export default function PayScreen() {
       mediaTypes: ["images"],
       allowsMultipleSelection: false,
       selectionLimit: 1,
-      quality: 0.8,
+      quality: 0.9,
       base64: true,
     });
     if (picked.canceled || !picked.assets[0]?.uri) return;
     const asset = picked.assets[0];
+    const prepared = await prepareImageForUpload(asset, "proof");
     setSelectedProof({
-      uri: asset.uri,
-      base64: asset.base64,
-      ext: detectImageExtension(asset),
+      uri: prepared.uri,
+      base64: prepared.base64,
+      ext: prepared.ext,
     });
   }
 
@@ -108,7 +109,10 @@ export default function PayScreen() {
       throw new Error("Sign in again to upload your payment screenshot.");
     }
     const storagePath = `${profile.userId}/${interestId}-${Date.now()}.${proof.ext}`;
-    await uploadImage("payment-proofs", storagePath, proof.uri, { base64: proof.base64 });
+    await uploadImage("payment-proofs", storagePath, proof.uri, {
+      base64: proof.base64,
+      skipCompression: true,
+    });
     await rpc("submit_payment_proof", {
       p_interest_id: interestId,
       p_proof_path: storagePath,

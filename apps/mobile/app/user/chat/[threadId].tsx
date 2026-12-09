@@ -46,7 +46,7 @@ import {
 } from "@/src/features/chat/components/ChatMessageBubble";
 import { mediaUrl } from "@/src/lib/env";
 import { supabase } from "@/src/lib/supabase";
-import { detectImageExtension, uploadImage } from "@/src/services/api";
+import { prepareImageForUpload, uploadImage } from "@/src/services/api";
 import { homeTheme } from "@/src/theme";
 
 type ThreadYatraMeta = {
@@ -356,16 +356,17 @@ export default function ChatScreen() {
       mediaTypes: ["images"],
       allowsMultipleSelection: false,
       selectionLimit: 1,
-      quality: 0.75,
+      quality: 0.9,
       base64: true,
     });
     if (picked.canceled || !picked.assets[0]?.uri) return;
 
     const asset = picked.assets[0];
+    const prepared = await prepareImageForUpload(asset, "chat");
     setPendingPhoto({
-      uri: asset.uri,
-      base64: asset.base64,
-      ext: detectImageExtension(asset),
+      uri: prepared.uri,
+      base64: prepared.base64,
+      ext: prepared.ext,
       caption: "",
     });
   }
@@ -384,7 +385,7 @@ export default function ChatScreen() {
 
     try {
       const storagePath = `${threadId}/${Date.now()}.${ext}`;
-      await uploadImage("chat-files", storagePath, uri, { base64 });
+      await uploadImage("chat-files", storagePath, uri, { base64, skipCompression: true });
       const { data: inserted, error: msgErr } = await supabase
         .from("chat_messages")
         .insert({

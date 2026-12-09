@@ -13,7 +13,7 @@ import {
 } from "@/src/admin/components/AdminPrimitives";
 import { adminColors, adminFonts, adminRadii, adminType } from "@/src/admin/theme";
 import { supabase } from "@/src/lib/supabase";
-import { detectImageExtension, invoke, uploadImage } from "@/src/services/api";
+import { invoke, prepareImageForUpload, uploadImage } from "@/src/services/api";
 
 type City = { id: string; name: string };
 
@@ -46,16 +46,19 @@ export default function AdminOrganiserFormScreen() {
     setError(null);
     const picked = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
-      quality: 0.8,
+      quality: 0.9,
       base64: true,
     });
     if (picked.canceled || !picked.assets[0]) return;
     setBusy(true);
     try {
       const asset = picked.assets[0];
-      const ext = detectImageExtension(asset);
-      const path = `organisers/qr-${Date.now()}.${ext}`;
-      await uploadImage("yatra-media", path, asset.uri, { base64: asset.base64 });
+      const prepared = await prepareImageForUpload(asset, "qr");
+      const path = `organisers/qr-${Date.now()}.${prepared.ext}`;
+      await uploadImage("yatra-media", path, prepared.uri, {
+        base64: prepared.base64,
+        skipCompression: true,
+      });
       setQrPath(path);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not upload QR image.");

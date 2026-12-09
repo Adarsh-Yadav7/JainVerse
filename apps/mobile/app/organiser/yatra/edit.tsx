@@ -42,7 +42,7 @@ import {
 } from "@/src/features/home/TravellerHomeNavbar";
 import { OrganiserNavbar } from "@/src/features/organiser/OrganiserNavbar";
 import { supabase } from "@/src/lib/supabase";
-import { detectImageExtension, rpc, uploadImage } from "@/src/services/api";
+import { prepareImageForUpload, rpc, uploadImage } from "@/src/services/api";
 import { fetchSavedLocation, resolveLocationId } from "@/src/services/locations";
 import { homeTheme } from "@/src/theme";
 
@@ -368,16 +368,19 @@ export default function YatraEditor() {
     }
     const picked = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
-      quality: 0.75,
+      quality: 0.9,
       base64: true,
     });
     if (picked.canceled || !picked.assets[0]) return;
     setBusy(true);
     try {
       const asset = picked.assets[0];
-      const ext = detectImageExtension(asset);
-      const path = `${targetId}/${kind}-${Date.now()}.${ext}`;
-      await uploadImage("yatra-media", path, asset.uri, { base64: asset.base64 });
+      const prepared = await prepareImageForUpload(asset, kind);
+      const path = `${targetId}/${kind}-${Date.now()}.${prepared.ext}`;
+      await uploadImage("yatra-media", path, prepared.uri, {
+        base64: prepared.base64,
+        skipCompression: true,
+      });
       const patch = kind === "cover" ? { cover_path: path } : { upi_qr_path: path };
       const { error: updErr } = await supabase.from("yatras").update(patch).eq("id", targetId);
       if (updErr) throw updErr;
