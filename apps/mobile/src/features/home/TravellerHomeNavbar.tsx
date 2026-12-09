@@ -16,7 +16,11 @@ import { JainVerseMark } from "@/src/components/JainVerseMark";
 import { homeTheme } from "@/src/theme";
 
 export const NAVBAR_INNER_HEIGHT = 48;
-const NAVBAR_TOP_OFFSET = 8;
+export const NAVBAR_TOP_OFFSET = 8;
+
+export function getTravellerNavbarHeight(topInset: number): number {
+  return topInset + NAVBAR_TOP_OFFSET + NAVBAR_INNER_HEIGHT;
+}
 const SCROLL_THRESHOLD_PX = 12;
 
 /**

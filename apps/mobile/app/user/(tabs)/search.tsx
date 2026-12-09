@@ -1,6 +1,19 @@
-import { router, useLocalSearchParams } from "expo-router";
+import { LinearGradient } from "expo-linear-gradient";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import {
+  Calendar,
+  Check,
+  ChevronDown,
+  MapPin,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  X,
+} from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Animated,
+  Easing,
   FlatList,
   Modal,
   Pressable,
@@ -11,12 +24,22 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { CalendarIcon, PinIcon, SearchIcon } from "@/src/components/Icons";
-import { NotificationBellButton } from "@/src/components/NotificationBellButton";
-import { YatraCard, type YatraCardData } from "@/src/components/YatraCard";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import type { YatraCardData } from "@/src/components/YatraCard";
 import { useSession } from "@/src/features/auth/SessionProvider";
+import { getTravellerBottomClearance } from "@/src/features/home/TravellerBottomNavigation";
 import {
+  getTravellerNavbarHeight,
+  TravellerHomeNavbar,
+  useTravellerHomeNavbarScroll,
+} from "@/src/features/home/TravellerHomeNavbar";
+import {
+  CalendarPickerModal,
+  formatShortDisplayDate,
+} from "@/src/features/yatras/components/CalendarPickerModal";
+import { SearchYatraCard } from "@/src/features/yatras/components/SearchYatraCard";
+import {
+  getIstDateBounds,
   isValidIsoDate,
   resolveSearchQuery,
   type QuickFilterKey,
@@ -24,7 +47,7 @@ import {
   type SortOptionKey,
 } from "@/src/features/yatras/searchHelpers";
 import { supabase } from "@/src/lib/supabase";
-import { colors } from "@/src/theme";
+import { homeTheme } from "@/src/theme";
 
 type Option = { id: string; name: string };
 
@@ -83,10 +106,13 @@ function YatraSkeletonCard() {
     <View style={s.skeletonCard}>
       <View style={s.skeletonCover} />
       <View style={s.skeletonBody}>
-        <View style={s.skeletonOrgRow} />
-        <View style={s.skeletonTitle} />
-        <View style={s.skeletonLine} />
-        <View style={s.skeletonLineShort} />
+        <View style={s.skeletonTitleRow}>
+          <View style={[s.skeletonLine, { width: "68%", height: 16 }]} />
+          <View style={[s.skeletonLine, { width: 58, height: 22, borderRadius: 9 }]} />
+        </View>
+        <View style={[s.skeletonLine, { width: "42%", height: 11 }]} />
+        <View style={[s.skeletonLine, { width: "62%", height: 11 }]} />
+        <View style={[s.skeletonLine, { width: "54%", height: 11 }]} />
         <View style={s.skeletonFooter} />
       </View>
     </View>
@@ -96,6 +122,7 @@ function YatraSkeletonCard() {
 function PickerModal({
   visible,
   title,
+  emptyHint,
   allLabel,
   options,
   selectedId,
@@ -104,12 +131,14 @@ function PickerModal({
 }: {
   visible: boolean;
   title: string;
+  emptyHint: string;
   allLabel: string;
   options: Option[];
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   onClose: () => void;
 }) {
+  const insets = useSafeAreaInsets();
   const [search, setSearch] = useState("");
 
   useEffect(() => {
@@ -123,25 +152,45 @@ function PickerModal({
   }, [options, search]);
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={s.modalBackdrop} onPress={onClose}>
-        <Pressable style={s.modalSheet} onPress={() => { }}>
+        <Pressable
+          style={[s.modalSheet, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}
+          onPress={() => undefined}
+        >
+          <View style={s.modalHandle} />
+
           <View style={s.modalHeader}>
-            <Text style={s.modalTitle}>{title}</Text>
-            <Pressable onPress={onClose} hitSlop={8}>
-              <Text style={s.modalClose}>Close</Text>
+            <View style={s.modalTitleRow}>
+              <View style={s.modalIconBadge}>
+                <MapPin size={16} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+              </View>
+              <View>
+                <Text style={s.modalTitle}>{title}</Text>
+                <Text style={s.modalSub}>
+                  {options.length} {options.length === 1 ? "option" : "options"} listed by organisers
+                </Text>
+              </View>
+            </View>
+            <Pressable onPress={onClose} hitSlop={8} style={s.modalCloseBtn}>
+              <X size={18} strokeWidth={2} color={homeTheme.colors.SECONDARY_TEXT} />
             </Pressable>
           </View>
 
           <View style={s.modalSearchBox}>
-            <SearchIcon size={16} color={colors.muted} />
+            <Search size={15} strokeWidth={2} color={homeTheme.colors.SECONDARY_TEXT} />
             <TextInput
               value={search}
               onChangeText={setSearch}
-              placeholder="Filter list..."
-              placeholderTextColor={colors.muted}
+              placeholder="Search list..."
+              placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
               style={s.modalSearchInput}
             />
+            {search.length > 0 ? (
+              <Pressable onPress={() => setSearch("")} hitSlop={6}>
+                <X size={14} strokeWidth={2} color={homeTheme.colors.SECONDARY_TEXT} />
+              </Pressable>
+            ) : null}
           </View>
 
           <FlatList
@@ -149,12 +198,17 @@ function PickerModal({
             keyExtractor={(item) => item.id}
             style={s.modalList}
             keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
             renderItem={({ item }) => {
               const isAll = item.id === "__ALL__";
               const active = isAll ? selectedId === null : selectedId === item.id;
               return (
                 <Pressable
-                  style={[s.modalOption, active && s.modalOptionActive]}
+                  style={({ pressed }) => [
+                    s.modalOption,
+                    active && s.modalOptionActive,
+                    pressed && { opacity: 0.8 },
+                  ]}
                   onPress={() => {
                     onSelect(isAll ? null : item.id);
                     onClose();
@@ -163,11 +217,15 @@ function PickerModal({
                   <Text style={[s.modalOptionText, active && s.modalOptionTextActive]}>
                     {item.name}
                   </Text>
-                  {active ? <Text style={s.modalCheck}>Selected</Text> : null}
+                  {active ? (
+                    <View style={s.modalCheckCircle}>
+                      <Check size={13} strokeWidth={2.5} color={homeTheme.colors.WHITE} />
+                    </View>
+                  ) : null}
                 </Pressable>
               );
             }}
-            ListEmptyComponent={<Text style={s.modalEmpty}>No matches found</Text>}
+            ListEmptyComponent={<Text style={s.modalEmpty}>{emptyHint}</Text>}
           />
         </Pressable>
       </Pressable>
@@ -177,7 +235,8 @@ function PickerModal({
 
 export default function TravellerSearch() {
   const params = useLocalSearchParams<{ destinationId?: string; cityId?: string }>();
-  const { profile } = useSession();
+  const { profile, unreadNotificationsCount, refreshUnreadNotifications } = useSession();
+  const insets = useSafeAreaInsets();
 
   const paramCityId = typeof params.cityId === "string" && params.cityId ? params.cityId : null;
   const paramDestinationId =
@@ -186,11 +245,18 @@ export default function TravellerSearch() {
 
   const [cities, setCities] = useState<Option[]>([]);
   const [destinations, setDestinations] = useState<Option[]>([]);
+  const [fallbackCityNames, setFallbackCityNames] = useState<Record<string, string>>({});
+  const [fallbackDestinationNames, setFallbackDestinationNames] = useState<Record<string, string>>(
+    {},
+  );
+
   const [filters, setFilters] = useState<SearchFilterState>(() =>
     CREATE_INITIAL_FILTERS(defaultCityId, paramDestinationId),
   );
   const [filtersExpanded, setFiltersExpanded] = useState(false);
+  const [filterBodyHeight, setFilterBodyHeight] = useState(0);
   const [pickerKind, setPickerKind] = useState<"city" | "destination" | null>(null);
+  const [calendarField, setCalendarField] = useState<"dateFrom" | "dateTo" | null>(null);
 
   const [results, setResults] = useState<YatraCardData[]>([]);
   const [loading, setLoading] = useState(true);
@@ -203,14 +269,123 @@ export default function TravellerSearch() {
   const latestFiltersRef = useRef(filters);
   latestFiltersRef.current = filters;
 
+  const { backdropOpacity, onScroll } = useTravellerHomeNavbarScroll();
+  const chevronAnim = useRef(new Animated.Value(0)).current;
+  const expandAnim = useRef(new Animated.Value(0)).current;
+
+  const toggleFilters = useCallback(() => {
+    setFiltersExpanded((prev) => {
+      const next = !prev;
+      const toValue = next ? 1 : 0;
+      Animated.parallel([
+        Animated.timing(chevronAnim, {
+          toValue,
+          duration: 240,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(expandAnim, {
+          toValue,
+          duration: 260,
+          easing: Easing.bezier(0.25, 0.1, 0.25, 1),
+          useNativeDriver: false,
+        }),
+      ]).start();
+      return next;
+    });
+  }, [chevronAnim, expandAnim]);
+
+  const chevronRotate = chevronAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ["0deg", "180deg"],
+  });
+
+  const animatedHeight = expandAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, Math.max(filterBodyHeight, 1)],
+  });
+
+  const bodyOpacity = expandAnim.interpolate({
+    inputRange: [0, 0.25, 1],
+    outputRange: [0, 0.4, 1],
+  });
+
+  const todayIso = useMemo(() => getIstDateBounds().today, []);
+
+  // Load distinct From Cities and To Destinations listed by organisers on upcoming Yatras.
   const loadLookups = useCallback(async () => {
-    const [cRes, dRes] = await Promise.all([
-      supabase.from("cities").select("id, name").eq("is_active", true).order("name"),
-      supabase.from("destinations").select("id, name").eq("is_active", true).order("name"),
-    ]);
-    if (cRes.data) setCities(cRes.data as Option[]);
-    if (dRes.data) setDestinations(dRes.data as Option[]);
+    const { today } = getIstDateBounds();
+    const { data, error } = await supabase
+      .from("yatra_cards")
+      .select("starting_city_id, starting_city_name, destination_id, destination_name")
+      .in("status", ["published", "registration_closed"])
+      .gte("departure_date", today);
+
+    if (error || !data) return;
+
+    const cityMap = new Map<string, string>();
+    const destMap = new Map<string, string>();
+
+    for (const row of data as {
+      starting_city_id: string | null;
+      starting_city_name: string | null;
+      destination_id: string | null;
+      destination_name: string | null;
+    }[]) {
+      if (row.starting_city_id && row.starting_city_name) {
+        cityMap.set(row.starting_city_id, row.starting_city_name);
+      }
+      if (row.destination_id && row.destination_name) {
+        destMap.set(row.destination_id, row.destination_name);
+      }
+    }
+
+    const sortedCities = Array.from(cityMap.entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    const sortedDests = Array.from(destMap.entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    setCities(sortedCities);
+    setDestinations(sortedDests);
   }, []);
+
+  // Resolve display label if filters.cityId or destinationId came from Home/profile and isn't in active options
+  useEffect(() => {
+    const cid = filters.cityId;
+    if (cid && !cities.some((c) => c.id === cid) && !fallbackCityNames[cid]) {
+      void supabase
+        .from("cities")
+        .select("id, name")
+        .eq("id", cid)
+        .maybeSingle()
+        .then(({ data }) => {
+          const row = data as Option | null;
+          if (row?.id && row.name) {
+            setFallbackCityNames((prev) => ({ ...prev, [row.id]: row.name }));
+          }
+        });
+    }
+  }, [filters.cityId, cities, fallbackCityNames]);
+
+  useEffect(() => {
+    const did = filters.destinationId;
+    if (did && !destinations.some((d) => d.id === did) && !fallbackDestinationNames[did]) {
+      void supabase
+        .from("destinations")
+        .select("id, name")
+        .eq("id", did)
+        .maybeSingle()
+        .then(({ data }) => {
+          const row = data as Option | null;
+          if (row?.id && row.name) {
+            setFallbackDestinationNames((prev) => ({ ...prev, [row.id]: row.name }));
+          }
+        });
+    }
+  }, [filters.destinationId, destinations, fallbackDestinationNames]);
 
   const executeQuery = useCallback(async (nextFilters: SearchFilterState, isRefresh = false) => {
     const resolved = resolveSearchQuery(nextFilters);
@@ -286,6 +461,12 @@ export default function TravellerSearch() {
     void loadLookups();
   }, [loadLookups]);
 
+  useFocusEffect(
+    useCallback(() => {
+      void refreshUnreadNotifications();
+    }, [refreshUnreadNotifications]),
+  );
+
   // Initial query and route param changes from Home screen
   useEffect(() => {
     if (paramCityId !== null || paramDestinationId !== null) {
@@ -318,7 +499,7 @@ export default function TravellerSearch() {
     }
   }, [profile?.homeCityId, paramCityId, paramDestinationId, executeQuery]);
 
-  // Auto-query when user pauses typing organiser name, valid dates, or budget range
+  // Auto-query when user pauses typing organiser name, dates, or budget range
   const didMountTextWatch = useRef(false);
   useEffect(() => {
     if (!didMountTextWatch.current) {
@@ -328,14 +509,13 @@ export default function TravellerSearch() {
 
     const df = filters.dateFrom.trim();
     const dt = filters.dateTo.trim();
-    // Wait until incomplete date typing finishes or is cleared; button click shows explicit error
     if ((df.length > 0 && !isValidIsoDate(df)) || (dt.length > 0 && !isValidIsoDate(dt))) {
       return;
     }
 
     const timer = setTimeout(() => {
       void executeQuery(latestFiltersRef.current);
-    }, 350);
+    }, 320);
 
     return () => clearTimeout(timer);
   }, [
@@ -371,15 +551,23 @@ export default function TravellerSearch() {
     [executeQuery, profile?.homeCityId],
   );
 
-  const selectedCityName = useMemo(
-    () => cities.find((c) => c.id === filters.cityId)?.name ?? null,
-    [cities, filters.cityId],
-  );
+  const selectedCityName = useMemo(() => {
+    if (!filters.cityId) return null;
+    return (
+      cities.find((c) => c.id === filters.cityId)?.name ??
+      fallbackCityNames[filters.cityId] ??
+      null
+    );
+  }, [cities, filters.cityId, fallbackCityNames]);
 
-  const selectedDestinationName = useMemo(
-    () => destinations.find((d) => d.id === filters.destinationId)?.name ?? null,
-    [destinations, filters.destinationId],
-  );
+  const selectedDestinationName = useMemo(() => {
+    if (!filters.destinationId) return null;
+    return (
+      destinations.find((d) => d.id === filters.destinationId)?.name ??
+      fallbackDestinationNames[filters.destinationId] ??
+      null
+    );
+  }, [destinations, filters.destinationId, fallbackDestinationNames]);
 
   const activeFilterCount = useMemo(() => {
     let count = 0;
@@ -389,18 +577,21 @@ export default function TravellerSearch() {
     if (filters.dateFrom.trim() || filters.dateTo.trim()) count++;
     if (filters.minPrice.trim() || filters.maxPrice.trim()) count++;
     if (filters.quickFilter !== "all") count++;
-    if (filters.seatsOnly) count++;
-    if (filters.verifiedOnly) count++;
     return count;
   }, [filters]);
 
+  const navbarHeight = getTravellerNavbarHeight(insets.top);
+  const bottomPadding = getTravellerBottomClearance(insets.bottom) + 22;
+
   return (
-    <SafeAreaView style={s.safe} edges={["top"]}>
-      <ScrollView
+    <View style={s.safe}>
+      <Animated.ScrollView
         style={s.scroll}
-        contentContainerStyle={s.scrollContent}
+        contentContainerStyle={[s.scrollContent, { paddingBottom: bottomPadding }]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={onScroll}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -408,232 +599,325 @@ export default function TravellerSearch() {
               void loadLookups();
               void executeQuery(filters, true);
             }}
-            tintColor={colors.purple}
-            colors={[colors.purple]}
+            tintColor={homeTheme.colors.PRIMARY_PURPLE}
+            colors={[homeTheme.colors.PRIMARY_PURPLE]}
+            progressViewOffset={navbarHeight}
           />
         }
       >
-        {/* Header */}
-        <View style={s.header}>
+        {/* Home-matched Soft Lavender Header clearing the shared navbar */}
+        <LinearGradient
+          colors={["#F6F2FC", "#EFE8FA", homeTheme.colors.SOFT_BACKGROUND]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={[s.headerGradient, { paddingTop: navbarHeight + 6 }]}
+        >
           <View style={s.headerTextWrap}>
             <Text style={s.title}>Discover Yatras</Text>
-            <Text style={s.subtitle}>Search upcoming yatra</Text>
+            <Text style={s.subtitle}>Find upcoming journeys by route, dates & budget</Text>
           </View>
-          <NotificationBellButton />
-        </View>
+        </LinearGradient>
 
-        {/* Search & Filter Panel */}
+        {/* Animated Search & Filter Panel */}
         <View style={s.filterCard}>
           <Pressable
             style={s.filterDropdownHeader}
-            onPress={() => setFiltersExpanded((prev) => !prev)}
+            onPress={toggleFilters}
             accessibilityRole="button"
             accessibilityLabel="Toggle search filters"
           >
             <View style={s.filterDropdownLeft}>
               <View style={s.filterIconBadge}>
-                <SearchIcon size={15} color={colors.purple} />
+                <SlidersHorizontal size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={s.filterDropdownTitle}>Search & Filters</Text>
+                <View style={s.filterTitleRow}>
+                  <Text style={s.filterDropdownTitle}>Search & Filters</Text>
+                  {activeFilterCount > 0 ? (
+                    <View style={s.activeCountBadge}>
+                      <Text style={s.activeCountText}>{activeFilterCount}</Text>
+                    </View>
+                  ) : null}
+                </View>
                 <Text style={s.filterDropdownSub} numberOfLines={1}>
                   {activeFilterCount > 0
-                    ? `${activeFilterCount} active${selectedCityName ? ` · ${selectedCityName}` : ""}${
+                    ? `${selectedCityName ?? "All cities"}${
                         selectedDestinationName ? ` → ${selectedDestinationName}` : ""
-                      }`
-                    : "City, destination, organiser, dates & budget"}
+                      }${filters.dateFrom ? ` · From ${formatShortDisplayDate(filters.dateFrom)}` : ""}`
+                    : "From city, destination, organiser, dates & budget"}
                 </Text>
               </View>
             </View>
+
             <View style={s.dropdownChevronBox}>
-              <Text style={s.dropdownChevron}>{filtersExpanded ? "▴" : "▾"}</Text>
+              <Animated.View style={{ transform: [{ rotate: chevronRotate }] }}>
+                <ChevronDown size={17} strokeWidth={2.2} color={homeTheme.colors.PRIMARY_PURPLE} />
+              </Animated.View>
             </View>
           </Pressable>
 
-          {filtersExpanded ? (
-            <View style={s.filterBody}>
-            {/* From City & Destination */}
-            <View style={s.rowGap}>
-              <View style={s.halfCol}>
-                <Text style={s.fieldLabel}>From City</Text>
-                <Pressable style={s.selectBtn} onPress={() => setPickerKind("city")}>
-                  <PinIcon size={15} color={filters.cityId ? colors.purple : colors.muted} />
-                  <Text
-                    style={[s.selectText, !selectedCityName && s.selectPlaceholder]}
-                    numberOfLines={1}
-                  >
-                    {selectedCityName ?? "All Cities"}
-                  </Text>
-                  <Text style={s.chevron}>▾</Text>
-                </Pressable>
-              </View>
-
-              <View style={s.halfCol}>
-                <Text style={s.fieldLabel}>Destination</Text>
-                <Pressable style={s.selectBtn} onPress={() => setPickerKind("destination")}>
-                  <PinIcon
-                    size={15}
-                    color={filters.destinationId ? colors.purple : colors.muted}
-                  />
-                  <Text
-                    style={[s.selectText, !selectedDestinationName && s.selectPlaceholder]}
-                    numberOfLines={1}
-                  >
-                    {selectedDestinationName ?? "All Destinations"}
-                  </Text>
-                  <Text style={s.chevron}>▾</Text>
-                </Pressable>
-              </View>
-            </View>
-
-            {/* Organiser Name */}
-            <View style={s.fieldBlock}>
-              <Text style={s.fieldLabel}>Organiser Name</Text>
-              <View style={s.inputWrap}>
-                <SearchIcon size={15} color={colors.muted} />
-                <TextInput
-                  value={filters.organiserQuery}
-                  onChangeText={(organiserQuery) =>
-                    setFilters((prev) => ({ ...prev, organiserQuery }))
-                  }
-                  placeholder="e.g. Arihant Sangh, Navkar Travels"
-                  placeholderTextColor={colors.muted}
-                  returnKeyType="search"
-                  onSubmitEditing={() => void executeQuery(filters)}
-                  style={s.input}
-                />
-                {filters.organiserQuery.length > 0 ? (
+          <Animated.View
+            pointerEvents={filtersExpanded ? "auto" : "none"}
+            style={[
+              s.accordionClip,
+              {
+                height: animatedHeight,
+                opacity: bodyOpacity,
+              },
+            ]}
+          >
+            <View
+              style={s.filterBodyMeasured}
+              onLayout={(e) => {
+                const h = Math.ceil(e.nativeEvent.layout.height);
+                if (h > 0 && Math.abs(h - filterBodyHeight) > 1) {
+                  setFilterBodyHeight(h);
+                }
+              }}
+            >
+              <View style={s.filterDivider} />
+              {/* From City & Destination */}
+              <View style={s.rowGap}>
+                <View style={s.halfCol}>
+                  <Text style={s.fieldLabel}>From City</Text>
                   <Pressable
-                    onPress={() => applyImmediateChange({ organiserQuery: "" })}
-                    hitSlop={8}
+                    style={({ pressed }) => [
+                      s.selectBtn,
+                      filters.cityId && s.selectBtnActive,
+                      pressed && { opacity: 0.85 },
+                    ]}
+                    onPress={() => setPickerKind("city")}
                   >
-                    <Text style={s.clearMini}>Clear</Text>
+                    <MapPin
+                      size={14}
+                      strokeWidth={2}
+                      color={
+                        filters.cityId
+                          ? homeTheme.colors.PRIMARY_PURPLE
+                          : homeTheme.colors.SECONDARY_TEXT
+                      }
+                    />
+                    <Text
+                      style={[s.selectText, !selectedCityName && s.selectPlaceholder]}
+                      numberOfLines={1}
+                    >
+                      {selectedCityName ?? "All Cities"}
+                    </Text>
+                    <ChevronDown size={14} strokeWidth={2} color={homeTheme.colors.SECONDARY_TEXT} />
+                  </Pressable>
+                </View>
+
+                <View style={s.halfCol}>
+                  <Text style={s.fieldLabel}>Destination (To)</Text>
+                  <Pressable
+                    style={({ pressed }) => [
+                      s.selectBtn,
+                      filters.destinationId && s.selectBtnActive,
+                      pressed && { opacity: 0.85 },
+                    ]}
+                    onPress={() => setPickerKind("destination")}
+                  >
+                    <MapPin
+                      size={14}
+                      strokeWidth={2}
+                      color={
+                        filters.destinationId
+                          ? homeTheme.colors.PRIMARY_PURPLE
+                          : homeTheme.colors.SECONDARY_TEXT
+                      }
+                    />
+                    <Text
+                      style={[s.selectText, !selectedDestinationName && s.selectPlaceholder]}
+                      numberOfLines={1}
+                    >
+                      {selectedDestinationName ?? "All Destinations"}
+                    </Text>
+                    <ChevronDown size={14} strokeWidth={2} color={homeTheme.colors.SECONDARY_TEXT} />
+                  </Pressable>
+                </View>
+              </View>
+
+              {/* Organiser Name */}
+              <View style={s.fieldBlock}>
+                <Text style={s.fieldLabel}>Organiser Name</Text>
+                <View style={s.inputWrap}>
+                  <Search size={14} strokeWidth={2} color={homeTheme.colors.SECONDARY_TEXT} />
+                  <TextInput
+                    value={filters.organiserQuery}
+                    onChangeText={(organiserQuery) =>
+                      setFilters((prev) => ({ ...prev, organiserQuery }))
+                    }
+                    placeholder="e.g. Arihant Sangh, Navkar Travels"
+                    placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
+                    returnKeyType="search"
+                    onSubmitEditing={() => void executeQuery(filters)}
+                    style={s.input}
+                  />
+                  {filters.organiserQuery.length > 0 ? (
+                    <Pressable
+                      onPress={() => applyImmediateChange({ organiserQuery: "" })}
+                      hitSlop={8}
+                    >
+                      <X size={14} strokeWidth={2} color={homeTheme.colors.SECONDARY_TEXT} />
+                    </Pressable>
+                  ) : null}
+                </View>
+              </View>
+
+              {/* Travel Date Range (Calendar Pickers) */}
+              <View style={s.rowGap}>
+                <View style={s.halfCol}>
+                  <Text style={s.fieldLabel}>From Date</Text>
+                  <Pressable
+                    style={({ pressed }) => [
+                      s.selectBtn,
+                      Boolean(filters.dateFrom) && s.selectBtnActive,
+                      pressed && { opacity: 0.85 },
+                    ]}
+                    onPress={() => setCalendarField("dateFrom")}
+                  >
+                    <Calendar
+                      size={14}
+                      strokeWidth={2}
+                      color={
+                        filters.dateFrom
+                          ? homeTheme.colors.PRIMARY_PURPLE
+                          : homeTheme.colors.SECONDARY_TEXT
+                      }
+                    />
+                    <Text
+                      style={[s.selectText, !filters.dateFrom && s.selectPlaceholder]}
+                      numberOfLines={1}
+                    >
+                      {filters.dateFrom
+                        ? formatShortDisplayDate(filters.dateFrom)
+                        : "Today onwards"}
+                    </Text>
+                    {filters.dateFrom ? (
+                      <Pressable
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          applyImmediateChange({ dateFrom: "" });
+                        }}
+                        hitSlop={8}
+                      >
+                        <X size={13} strokeWidth={2.2} color={homeTheme.colors.PRIMARY_PURPLE} />
+                      </Pressable>
+                    ) : null}
+                  </Pressable>
+                </View>
+
+                <View style={s.halfCol}>
+                  <Text style={s.fieldLabel}>To Date</Text>
+                  <Pressable
+                    style={({ pressed }) => [
+                      s.selectBtn,
+                      Boolean(filters.dateTo) && s.selectBtnActive,
+                      pressed && { opacity: 0.85 },
+                    ]}
+                    onPress={() => setCalendarField("dateTo")}
+                  >
+                    <Calendar
+                      size={14}
+                      strokeWidth={2}
+                      color={
+                        filters.dateTo
+                          ? homeTheme.colors.PRIMARY_PURPLE
+                          : homeTheme.colors.SECONDARY_TEXT
+                      }
+                    />
+                    <Text
+                      style={[s.selectText, !filters.dateTo && s.selectPlaceholder]}
+                      numberOfLines={1}
+                    >
+                      {filters.dateTo ? formatShortDisplayDate(filters.dateTo) : "Any date"}
+                    </Text>
+                    {filters.dateTo ? (
+                      <Pressable
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          applyImmediateChange({ dateTo: "" });
+                        }}
+                        hitSlop={8}
+                      >
+                        <X size={13} strokeWidth={2.2} color={homeTheme.colors.PRIMARY_PURPLE} />
+                      </Pressable>
+                    ) : null}
+                  </Pressable>
+                </View>
+              </View>
+
+              {/* Budget Min & Max */}
+              <View style={s.rowGap}>
+                <View style={s.halfCol}>
+                  <Text style={s.fieldLabel}>Min Budget (₹)</Text>
+                  <View style={s.inputWrap}>
+                    <Text style={s.rupeePrefix}>₹</Text>
+                    <TextInput
+                      value={filters.minPrice}
+                      onChangeText={(minPrice) =>
+                        setFilters((prev) => ({
+                          ...prev,
+                          minPrice: minPrice.replace(/[^0-9]/g, ""),
+                        }))
+                      }
+                      placeholder="0"
+                      placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
+                      keyboardType="number-pad"
+                      returnKeyType="search"
+                      onSubmitEditing={() => void executeQuery(filters)}
+                      style={s.input}
+                    />
+                  </View>
+                </View>
+
+                <View style={s.halfCol}>
+                  <Text style={s.fieldLabel}>Max Budget (₹)</Text>
+                  <View style={s.inputWrap}>
+                    <Text style={s.rupeePrefix}>₹</Text>
+                    <TextInput
+                      value={filters.maxPrice}
+                      onChangeText={(maxPrice) =>
+                        setFilters((prev) => ({
+                          ...prev,
+                          maxPrice: maxPrice.replace(/[^0-9]/g, ""),
+                        }))
+                      }
+                      placeholder="Any"
+                      placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
+                      keyboardType="number-pad"
+                      returnKeyType="search"
+                      onSubmitEditing={() => void executeQuery(filters)}
+                      style={s.input}
+                    />
+                  </View>
+                </View>
+              </View>
+
+              {validationError ? <Text style={s.validationText}>{validationError}</Text> : null}
+
+              {/* Search CTA + Reset */}
+              <View style={s.ctaRow}>
+                <Pressable
+                  style={({ pressed }) => [s.searchBtn, pressed && s.searchBtnPressed]}
+                  onPress={() => void executeQuery(filters)}
+                >
+                  <Search size={16} strokeWidth={2.2} color={homeTheme.colors.WHITE} />
+                  <Text style={s.searchBtnText}>Search Yatras</Text>
+                </Pressable>
+
+                {activeFilterCount > 0 ? (
+                  <Pressable
+                    style={({ pressed }) => [s.resetBtn, pressed && { opacity: 0.78 }]}
+                    onPress={() => handleResetFilters(true)}
+                  >
+                    <RotateCcw size={14} strokeWidth={2} color={homeTheme.colors.PRIMARY_TEXT} />
+                    <Text style={s.resetBtnText}>Reset</Text>
                   </Pressable>
                 ) : null}
               </View>
             </View>
-
-            {/* Travel Date Range */}
-            <View style={s.rowGap}>
-              <View style={s.halfCol}>
-                <Text style={s.fieldLabel}>From Date</Text>
-                <View style={s.inputWrap}>
-                  <CalendarIcon size={14} color={colors.muted} />
-                  <TextInput
-                    value={filters.dateFrom}
-                    onChangeText={(dateFrom) => setFilters((prev) => ({ ...prev, dateFrom }))}
-                    placeholder="YYYY-MM-DD"
-                    placeholderTextColor={colors.muted}
-                    autoCapitalize="none"
-                    keyboardType="numbers-and-punctuation"
-                    returnKeyType="search"
-                    onSubmitEditing={() => void executeQuery(filters)}
-                    style={s.input}
-                  />
-                </View>
-              </View>
-
-              <View style={s.halfCol}>
-                <Text style={s.fieldLabel}>To Date</Text>
-                <View style={s.inputWrap}>
-                  <CalendarIcon size={14} color={colors.muted} />
-                  <TextInput
-                    value={filters.dateTo}
-                    onChangeText={(dateTo) => setFilters((prev) => ({ ...prev, dateTo }))}
-                    placeholder="YYYY-MM-DD"
-                    placeholderTextColor={colors.muted}
-                    autoCapitalize="none"
-                    keyboardType="numbers-and-punctuation"
-                    returnKeyType="search"
-                    onSubmitEditing={() => void executeQuery(filters)}
-                    style={s.input}
-                  />
-                </View>
-              </View>
-            </View>
-
-            {/* Budget Min & Max */}
-            <View style={s.rowGap}>
-              <View style={s.halfCol}>
-                <Text style={s.fieldLabel}>Min Budget (₹)</Text>
-                <View style={s.inputWrap}>
-                  <Text style={s.rupeePrefix}>₹</Text>
-                  <TextInput
-                    value={filters.minPrice}
-                    onChangeText={(minPrice) =>
-                      setFilters((prev) => ({ ...prev, minPrice: minPrice.replace(/[^0-9]/g, "") }))
-                    }
-                    placeholder="0"
-                    placeholderTextColor={colors.muted}
-                    keyboardType="number-pad"
-                    returnKeyType="search"
-                    onSubmitEditing={() => void executeQuery(filters)}
-                    style={s.input}
-                  />
-                </View>
-              </View>
-
-              <View style={s.halfCol}>
-                <Text style={s.fieldLabel}>Max Budget (₹)</Text>
-                <View style={s.inputWrap}>
-                  <Text style={s.rupeePrefix}>₹</Text>
-                  <TextInput
-                    value={filters.maxPrice}
-                    onChangeText={(maxPrice) =>
-                      setFilters((prev) => ({ ...prev, maxPrice: maxPrice.replace(/[^0-9]/g, "") }))
-                    }
-                    placeholder="Any"
-                    placeholderTextColor={colors.muted}
-                    keyboardType="number-pad"
-                    returnKeyType="search"
-                    onSubmitEditing={() => void executeQuery(filters)}
-                    style={s.input}
-                  />
-                </View>
-              </View>
-            </View>
-
-            {/* Availability & Verification Toggles */}
-            <View style={s.toggleRow}>
-              <Pressable
-                style={[s.miniToggle, filters.seatsOnly && s.miniToggleActive]}
-                onPress={() => applyImmediateChange({ seatsOnly: !filters.seatsOnly })}
-              >
-                <Text style={[s.miniToggleText, filters.seatsOnly && s.miniToggleTextActive]}>
-                  Seats available
-                </Text>
-              </Pressable>
-
-              <Pressable
-                style={[s.miniToggle, filters.verifiedOnly && s.miniToggleActive]}
-                onPress={() => applyImmediateChange({ verifiedOnly: !filters.verifiedOnly })}
-              >
-                <Text style={[s.miniToggleText, filters.verifiedOnly && s.miniToggleTextActive]}>
-                  Verified organisers
-                </Text>
-              </Pressable>
-            </View>
-
-            {validationError ? <Text style={s.validationText}>{validationError}</Text> : null}
-
-            {/* Prominent Search CTA + Reset */}
-            <View style={s.ctaRow}>
-              <Pressable
-                style={({ pressed }) => [s.searchBtn, pressed && s.searchBtnPressed]}
-                onPress={() => void executeQuery(filters)}
-              >
-                <SearchIcon size={18} color={colors.white} />
-                <Text style={s.searchBtnText}>Search Yatras</Text>
-              </Pressable>
-
-              {activeFilterCount > 0 ? (
-                <Pressable style={s.resetBtn} onPress={() => handleResetFilters(true)}>
-                  <Text style={s.resetBtnText}>Reset</Text>
-                </Pressable>
-              ) : null}
-            </View>
-            </View>
-          ) : null}
+          </Animated.View>
         </View>
 
         {/* Quick Filter Chips */}
@@ -647,11 +931,12 @@ export default function TravellerSearch() {
             return (
               <Pressable
                 key={chip.key}
-                style={[s.quickChip, active && s.quickChipActive]}
-                onPress={() => {
-                  // Tapping Budget Friendly applies <= 15000 unless user set a custom maxPrice already
-                  applyImmediateChange({ quickFilter: chip.key });
-                }}
+                style={({ pressed }) => [
+                  s.quickChip,
+                  active && s.quickChipActive,
+                  pressed && { opacity: 0.85 },
+                ]}
+                onPress={() => applyImmediateChange({ quickFilter: chip.key })}
               >
                 <Text style={[s.quickChipText, active && s.quickChipTextActive]}>
                   {chip.label}
@@ -666,8 +951,9 @@ export default function TravellerSearch() {
           <Text style={s.resultCount}>
             {loading
               ? "Searching Yatras..."
-              : `${results.length} ${results.length === 1 ? "Yatra" : "Yatras"} found${selectedCityName ? ` from ${selectedCityName}` : ""
-              }`}
+              : `${results.length} ${results.length === 1 ? "Yatra" : "Yatras"} found${
+                  selectedCityName ? ` from ${selectedCityName}` : ""
+                }`}
           </Text>
 
           <ScrollView
@@ -680,7 +966,11 @@ export default function TravellerSearch() {
               return (
                 <Pressable
                   key={opt.key}
-                  style={[s.sortChip, active && s.sortChipActive]}
+                  style={({ pressed }) => [
+                    s.sortChip,
+                    active && s.sortChipActive,
+                    pressed && { opacity: 0.85 },
+                  ]}
                   onPress={() => applyImmediateChange({ sort: opt.key })}
                 >
                   <Text style={[s.sortChipText, active && s.sortChipTextActive]}>
@@ -697,7 +987,6 @@ export default function TravellerSearch() {
           <View style={s.listWrap}>
             <YatraSkeletonCard />
             <YatraSkeletonCard />
-            <YatraSkeletonCard />
           </View>
         ) : fetchError ? (
           <View style={s.stateCard}>
@@ -710,7 +999,7 @@ export default function TravellerSearch() {
         ) : results.length === 0 ? (
           <View style={s.stateCard}>
             <View style={s.emptyIconWrap}>
-              <SearchIcon size={24} color={colors.purple} />
+              <Search size={20} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
             </View>
             <Text style={s.stateTitle}>No matching Yatras found</Text>
             <Text style={s.stateSub}>
@@ -735,7 +1024,7 @@ export default function TravellerSearch() {
         ) : (
           <View style={s.listWrap}>
             {results.map((item) => (
-              <YatraCard
+              <SearchYatraCard
                 key={item.id}
                 item={item}
                 onPress={() => router.push(`/yatra/${item.id}`)}
@@ -743,12 +1032,18 @@ export default function TravellerSearch() {
             ))}
           </View>
         )}
-      </ScrollView>
+      </Animated.ScrollView>
 
-      {/* City & Destination Modals */}
+      <TravellerHomeNavbar
+        backdropOpacity={backdropOpacity}
+        unreadCount={unreadNotificationsCount}
+      />
+
+      {/* Organiser-Listed City & Destination Modals */}
       <PickerModal
         visible={pickerKind === "city"}
         title="Select From City"
+        emptyHint="No starting cities listed by organisers yet."
         allLabel="All Cities"
         options={cities}
         selectedId={filters.cityId}
@@ -758,58 +1053,93 @@ export default function TravellerSearch() {
 
       <PickerModal
         visible={pickerKind === "destination"}
-        title="Select Destination"
+        title="Select Destination (To)"
+        emptyHint="No destinations listed by organisers yet."
         allLabel="All Destinations"
         options={destinations}
         selectedId={filters.destinationId}
         onSelect={(destinationId) => applyImmediateChange({ destinationId })}
         onClose={() => setPickerKind(null)}
       />
-    </SafeAreaView>
+
+      {/* Calendar Picker Modal for From Date & To Date */}
+      <CalendarPickerModal
+        visible={calendarField !== null}
+        title={calendarField === "dateFrom" ? "Select From Date" : "Select To Date"}
+        todayDate={todayIso}
+        selectedDate={calendarField === "dateFrom" ? filters.dateFrom : filters.dateTo}
+        minDate={calendarField === "dateTo" && filters.dateFrom ? filters.dateFrom : todayIso}
+        rangeStart={filters.dateFrom || undefined}
+        rangeEnd={filters.dateTo || undefined}
+        onSelect={(iso) => {
+          if (calendarField === "dateFrom") {
+            const nextDateTo = filters.dateTo && filters.dateTo < iso ? "" : filters.dateTo;
+            applyImmediateChange({ dateFrom: iso, dateTo: nextDateTo });
+          } else if (calendarField === "dateTo") {
+            applyImmediateChange({ dateTo: iso });
+          }
+        }}
+        onClear={() => {
+          if (calendarField === "dateFrom") {
+            applyImmediateChange({ dateFrom: "" });
+          } else if (calendarField === "dateTo") {
+            applyImmediateChange({ dateTo: "" });
+          }
+        }}
+        onClose={() => setCalendarField(null)}
+      />
+    </View>
   );
 }
 
 const s = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bgSoft },
-  scroll: { flex: 1 },
-  scrollContent: { paddingBottom: 32 },
+  safe: {
+    flex: 1,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
+  },
+  scroll: {
+    flex: 1,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
+  },
+  scrollContent: {
+    flexGrow: 1,
+  },
 
-  header: {
-    backgroundColor: colors.white,
+  headerGradient: {
     paddingHorizontal: 18,
-    paddingTop: 14,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.line,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
+    paddingBottom: 12,
   },
   headerTextWrap: {
-    flex: 1,
+    gap: 2,
   },
   title: {
-    fontSize: 24,
-    fontWeight: "800",
-    color: colors.purpleDark,
-    letterSpacing: -0.4,
+    fontSize: 20,
+    lineHeight: 25,
+    fontFamily: homeTheme.fonts.bold,
+    fontWeight: "700",
+    color: homeTheme.colors.DEEP_PURPLE,
+    letterSpacing: -0.3,
   },
   subtitle: {
-    fontSize: 13,
-    color: colors.muted,
-    marginTop: 4,
-    lineHeight: 18,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
   },
 
   filterCard: {
-    marginHorizontal: 16,
-    marginTop: 14,
-    backgroundColor: colors.white,
+    marginHorizontal: 18,
+    marginTop: 2,
+    backgroundColor: homeTheme.colors.WHITE,
     borderRadius: 16,
-    padding: 14,
+    padding: 13,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: homeTheme.colors.BORDER,
+    shadowColor: homeTheme.colors.DEEP_PURPLE,
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 2,
   },
   filterDropdownHeader: {
     flexDirection: "row",
@@ -828,40 +1158,66 @@ const s = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 10,
-    backgroundColor: colors.purpleSoft,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     alignItems: "center",
     justifyContent: "center",
   },
+  filterTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
   filterDropdownTitle: {
-    fontSize: 15,
-    fontWeight: "800",
-    color: colors.ink,
+    fontSize: 13.5,
+    lineHeight: 18,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
+  },
+  activeCountBadge: {
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 5,
+    backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  activeCountText: {
+    fontSize: 10.5,
+    fontFamily: homeTheme.fonts.bold,
+    fontWeight: "700",
+    color: homeTheme.colors.WHITE,
   },
   filterDropdownSub: {
-    fontSize: 12,
-    color: colors.muted,
+    fontSize: 11.5,
+    lineHeight: 15,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
     marginTop: 1,
   },
   dropdownChevronBox: {
-    width: 32,
-    height: 32,
-    borderRadius: 999,
-    backgroundColor: colors.purpleSoft,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     alignItems: "center",
     justifyContent: "center",
   },
-  dropdownChevron: {
-    fontSize: 15,
-    fontWeight: "800",
-    color: colors.purple,
-    lineHeight: 18,
+  accordionClip: {
+    overflow: "hidden",
   },
-  filterBody: {
-    marginTop: 14,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
-    gap: 12,
+  filterBodyMeasured: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    gap: 11,
+  },
+  filterDivider: {
+    marginTop: 12,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: homeTheme.colors.BORDER,
   },
   rowGap: {
     flexDirection: "row",
@@ -872,66 +1228,69 @@ const s = StyleSheet.create({
     minWidth: 0,
   },
   fieldBlock: {
-    gap: 5,
+    gap: 4,
   },
   fieldLabel: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.ink,
+    fontSize: 11,
+    lineHeight: 14,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
     marginBottom: 4,
   },
   selectBtn: {
-    minHeight: 44,
+    minHeight: 40,
     flexDirection: "row",
     alignItems: "center",
-    gap: 7,
-    backgroundColor: colors.bgSoft,
+    gap: 6,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: homeTheme.colors.BORDER,
     borderRadius: 12,
-    paddingHorizontal: 11,
+    paddingHorizontal: 10,
+  },
+  selectBtnActive: {
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    borderColor: "rgba(104, 69, 184, 0.35)",
   },
   selectText: {
     flex: 1,
-    fontSize: 14,
-    fontWeight: "600",
-    color: colors.ink,
+    fontSize: 12.5,
+    lineHeight: 16,
+    fontFamily: homeTheme.fonts.medium,
+    fontWeight: "500",
+    color: homeTheme.colors.PRIMARY_TEXT,
   },
   selectPlaceholder: {
-    color: colors.muted,
-    fontWeight: "500",
-  },
-  chevron: {
-    fontSize: 12,
-    color: colors.muted,
+    color: homeTheme.colors.SECONDARY_TEXT,
+    fontFamily: homeTheme.fonts.regular,
+    fontWeight: "400",
   },
   inputWrap: {
-    minHeight: 44,
+    minHeight: 40,
     flexDirection: "row",
     alignItems: "center",
-    gap: 7,
-    backgroundColor: colors.bgSoft,
+    gap: 6,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: homeTheme.colors.BORDER,
     borderRadius: 12,
-    paddingHorizontal: 11,
+    paddingHorizontal: 10,
   },
   input: {
     flex: 1,
     minWidth: 0,
-    fontSize: 14,
-    color: colors.ink,
-    paddingVertical: 8,
+    fontSize: 12.5,
+    lineHeight: 16,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.PRIMARY_TEXT,
+    paddingVertical: 7,
   },
   rupeePrefix: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: colors.muted,
-  },
-  clearMini: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.purple,
+    fontSize: 12.5,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.SECONDARY_TEXT,
   },
 
   toggleRow: {
@@ -940,327 +1299,380 @@ const s = StyleSheet.create({
     gap: 8,
   },
   miniToggle: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
     borderRadius: 999,
-    backgroundColor: colors.bgSoft,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: homeTheme.colors.BORDER,
   },
   miniToggleActive: {
-    backgroundColor: colors.purpleSoft,
-    borderColor: colors.purple,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    borderColor: homeTheme.colors.PRIMARY_PURPLE,
   },
   miniToggleText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: colors.muted,
+    fontSize: 11.5,
+    lineHeight: 15,
+    fontFamily: homeTheme.fonts.medium,
+    fontWeight: "500",
+    color: homeTheme.colors.SECONDARY_TEXT,
   },
   miniToggleTextActive: {
-    color: colors.purpleDark,
-    fontWeight: "700",
+    color: homeTheme.colors.PRIMARY_PURPLE,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
   },
 
   validationText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: colors.danger,
+    fontSize: 12,
+    fontFamily: homeTheme.fonts.medium,
+    fontWeight: "500",
+    color: "#B42318",
   },
 
   ctaRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 8,
     marginTop: 2,
   },
   searchBtn: {
     flex: 1,
-    minHeight: 48,
+    minHeight: 42,
     borderRadius: 12,
-    backgroundColor: colors.purple,
+    backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
+    gap: 7,
   },
   searchBtnPressed: {
-    backgroundColor: colors.purpleDark,
+    backgroundColor: homeTheme.colors.DEEP_PURPLE,
   },
   searchBtnText: {
-    fontSize: 15,
-    fontWeight: "800",
-    color: colors.white,
+    fontSize: 13,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.WHITE,
   },
   resetBtn: {
-    minHeight: 48,
-    paddingHorizontal: 16,
+    minHeight: 42,
+    paddingHorizontal: 13,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.white,
+    borderColor: homeTheme.colors.BORDER,
+    backgroundColor: homeTheme.colors.WHITE,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 5,
   },
   resetBtnText: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: colors.ink,
+    fontSize: 12.5,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
   },
 
   quickChipRow: {
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 6,
+    paddingHorizontal: 18,
+    paddingTop: 12,
+    paddingBottom: 4,
     gap: 8,
   },
   quickChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 9,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
     borderRadius: 999,
-    backgroundColor: colors.white,
+    backgroundColor: homeTheme.colors.WHITE,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: homeTheme.colors.BORDER,
   },
   quickChipActive: {
-    backgroundColor: colors.purple,
-    borderColor: colors.purple,
+    backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
+    borderColor: homeTheme.colors.PRIMARY_PURPLE,
   },
   quickChipText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: colors.ink,
+    fontSize: 12,
+    lineHeight: 15,
+    fontFamily: homeTheme.fonts.medium,
+    fontWeight: "500",
+    color: homeTheme.colors.PRIMARY_TEXT,
   },
   quickChipTextActive: {
-    color: colors.white,
+    color: homeTheme.colors.WHITE,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
   },
 
   metaSortBar: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
     paddingTop: 10,
-    paddingBottom: 12,
+    paddingBottom: 10,
     gap: 8,
   },
   resultCount: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: colors.muted,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.SECONDARY_TEXT,
   },
   sortRow: {
     gap: 8,
   },
   sortChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
     borderRadius: 10,
-    backgroundColor: colors.white,
+    backgroundColor: homeTheme.colors.WHITE,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: homeTheme.colors.BORDER,
   },
   sortChipActive: {
-    backgroundColor: colors.purpleSoft,
-    borderColor: colors.purple,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    borderColor: "rgba(104, 69, 184, 0.4)",
   },
   sortChipText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: colors.muted,
+    fontSize: 11.5,
+    lineHeight: 15,
+    fontFamily: homeTheme.fonts.medium,
+    fontWeight: "500",
+    color: homeTheme.colors.SECONDARY_TEXT,
   },
   sortChipTextActive: {
-    color: colors.purpleDark,
-    fontWeight: "800",
+    color: homeTheme.colors.PRIMARY_PURPLE,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
   },
 
   listWrap: {
-    paddingHorizontal: 16,
-    gap: 14,
+    paddingHorizontal: 18,
+    gap: 12,
   },
 
   skeletonCard: {
-    backgroundColor: colors.white,
+    backgroundColor: homeTheme.colors.WHITE,
     borderRadius: 16,
     overflow: "hidden",
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: homeTheme.colors.BORDER,
   },
   skeletonCover: {
-    height: 165,
-    backgroundColor: "#EFEAF5",
+    width: "100%",
+    aspectRatio: 16 / 7.8,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
   },
   skeletonBody: {
     padding: 14,
-    gap: 10,
+    gap: 8,
   },
-  skeletonOrgRow: {
-    height: 12,
-    width: "42%",
-    borderRadius: 6,
-    backgroundColor: "#EFEAF5",
-  },
-  skeletonTitle: {
-    height: 18,
-    width: "78%",
-    borderRadius: 6,
-    backgroundColor: "#E6DDF1",
+  skeletonTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
   },
   skeletonLine: {
-    height: 12,
-    width: "64%",
     borderRadius: 6,
-    backgroundColor: "#EFEAF5",
-  },
-  skeletonLineShort: {
-    height: 12,
-    width: "48%",
-    borderRadius: 6,
-    backgroundColor: "#EFEAF5",
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
   },
   skeletonFooter: {
-    height: 28,
+    height: 24,
     width: "100%",
     borderRadius: 8,
-    backgroundColor: "#F4EFFA",
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
     marginTop: 4,
   },
 
   stateCard: {
-    marginHorizontal: 16,
+    marginHorizontal: 18,
     marginTop: 6,
-    backgroundColor: colors.white,
+    backgroundColor: homeTheme.colors.WHITE,
     borderRadius: 16,
-    padding: 24,
+    padding: 20,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: homeTheme.colors.BORDER,
     alignItems: "center",
-    gap: 10,
+    gap: 8,
   },
   emptyIconWrap: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: colors.purpleSoft,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 2,
   },
   stateTitle: {
-    fontSize: 17,
-    fontWeight: "800",
-    color: colors.ink,
+    fontSize: 13.5,
+    lineHeight: 18,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
     textAlign: "center",
   },
   stateSub: {
-    fontSize: 13,
-    color: colors.muted,
+    fontSize: 12,
+    lineHeight: 17,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
     textAlign: "center",
-    lineHeight: 19,
   },
   emptyActions: {
     flexDirection: "row",
     flexWrap: "wrap",
     justifyContent: "center",
-    gap: 10,
-    marginTop: 6,
+    gap: 8,
+    marginTop: 4,
   },
   stateBtn: {
-    backgroundColor: colors.purple,
-    paddingHorizontal: 16,
-    paddingVertical: 11,
+    backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
     borderRadius: 10,
   },
   stateBtnText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: colors.white,
+    fontSize: 12,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.WHITE,
   },
   stateBtnGhost: {
-    backgroundColor: colors.purpleSoft,
-    paddingHorizontal: 16,
-    paddingVertical: 11,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
     borderRadius: 10,
   },
   stateBtnGhostText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: colors.purpleDark,
+    fontSize: 12,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_PURPLE,
   },
 
   modalBackdrop: {
     flex: 1,
-    backgroundColor: "rgba(33, 24, 43, 0.45)",
-    justifyContent: "center",
-    padding: 20,
+    backgroundColor: "rgba(37, 33, 45, 0.38)",
+    justifyContent: "flex-end",
   },
   modalSheet: {
-    backgroundColor: colors.white,
-    borderRadius: 18,
-    padding: 16,
-    maxHeight: "75%",
-    gap: 12,
+    backgroundColor: homeTheme.colors.WHITE,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: 18,
+    paddingTop: 10,
+    maxHeight: "76%",
+    gap: 10,
+  },
+  modalHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: homeTheme.colors.BORDER,
+    alignSelf: "center",
+    marginBottom: 4,
   },
   modalHeader: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
-  modalTitle: {
-    fontSize: 17,
-    fontWeight: "800",
-    color: colors.ink,
+  modalTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
   },
-  modalClose: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: colors.purple,
+  modalIconBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalTitle: {
+    fontSize: 15,
+    lineHeight: 19,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
+  },
+  modalSub: {
+    fontSize: 11.5,
+    lineHeight: 15,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
+  },
+  modalCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
+    alignItems: "center",
+    justifyContent: "center",
   },
   modalSearchBox: {
-    minHeight: 42,
+    minHeight: 40,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: colors.bgSoft,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
     borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 10,
-    paddingHorizontal: 10,
+    borderColor: homeTheme.colors.BORDER,
+    borderRadius: 12,
+    paddingHorizontal: 11,
   },
   modalSearchInput: {
     flex: 1,
-    fontSize: 14,
-    color: colors.ink,
-    paddingVertical: 8,
+    fontSize: 12.5,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.PRIMARY_TEXT,
+    paddingVertical: 7,
   },
   modalList: {
     maxHeight: 340,
   },
   modalOption: {
-    paddingVertical: 13,
+    paddingVertical: 11,
     paddingHorizontal: 12,
-    borderRadius: 10,
+    borderRadius: 12,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    marginBottom: 2,
   },
   modalOptionActive: {
-    backgroundColor: colors.purpleSoft,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
   },
   modalOptionText: {
-    fontSize: 15,
-    color: colors.ink,
+    fontSize: 13,
+    lineHeight: 17,
+    fontFamily: homeTheme.fonts.medium,
     fontWeight: "500",
+    color: homeTheme.colors.PRIMARY_TEXT,
   },
   modalOptionTextActive: {
-    color: colors.purpleDark,
-    fontWeight: "700",
+    color: homeTheme.colors.PRIMARY_PURPLE,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
   },
-  modalCheck: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.purple,
+  modalCheckCircle: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
+    alignItems: "center",
+    justifyContent: "center",
   },
   modalEmpty: {
     textAlign: "center",
-    color: colors.muted,
-    paddingVertical: 20,
-    fontSize: 13,
+    color: homeTheme.colors.SECONDARY_TEXT,
+    fontFamily: homeTheme.fonts.regular,
+    paddingVertical: 22,
+    fontSize: 12,
   },
 });
