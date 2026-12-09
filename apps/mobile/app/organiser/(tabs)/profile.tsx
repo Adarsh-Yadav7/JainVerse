@@ -2,19 +2,50 @@ import {
   validateSelectedLocation,
   type SelectedLocation,
 } from "@jain-yatra/shared";
+import { LinearGradient } from "expo-linear-gradient";
 import * as ImagePicker from "expo-image-picker";
 import { router, useFocusEffect } from "expo-router";
+import {
+  AlertCircle,
+  BadgeCheck,
+  Building2,
+  Camera,
+  CheckCircle2,
+  ChevronRight,
+  Eye,
+  Globe,
+  LogOut,
+  QrCode,
+  Star,
+  UserRound,
+} from "lucide-react-native";
 import { useCallback, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Animated,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatePlacePicker } from "@/src/components/StatePlacePicker";
-import { OrganiserNotificationBell } from "@/src/components/OrganiserNotificationBell";
 import { StorageImage } from "@/src/components/StorageImage";
-import { Button, Card, ErrorText, Field, Muted, Pill, Screen, Title } from "@/src/components/ui";
 import { useSession } from "@/src/features/auth/SessionProvider";
+import {
+  getTravellerNavbarHeight,
+  useTravellerHomeNavbarScroll,
+} from "@/src/features/home/TravellerHomeNavbar";
+import { getOrganiserBottomClearance } from "@/src/features/organiser/OrganiserBottomNavigation";
+import { OrganiserNavbar } from "@/src/features/organiser/OrganiserNavbar";
 import { supabase } from "@/src/lib/supabase";
 import { detectImageExtension, rpc, uploadImage } from "@/src/services/api";
 import { fetchSavedLocation, resolveLocationId } from "@/src/services/locations";
-import { colors } from "@/src/theme";
+import { homeTheme } from "@/src/theme";
 
 type OrganiserRecord = {
   id: string;
@@ -35,6 +66,8 @@ type SummaryYatra = { id: string; name: string; status: string; departure_date: 
 
 export default function OrganiserProfile() {
   const { profile, signOut } = useSession();
+  const insets = useSafeAreaInsets();
+  const { backdropOpacity, onScroll } = useTravellerHomeNavbarScroll();
 
   const [organiserId, setOrganiserId] = useState<string | null>(profile?.organiserId ?? null);
   const [name, setName] = useState("");
@@ -57,13 +90,15 @@ export default function OrganiserProfile() {
   const [publishedGalleries, setPublishedGalleries] = useState(0);
 
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const pickingMediaRef = useRef(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
     setError(null);
     try {
       const row = await rpc<OrganiserRecord | null>("get_my_organiser");
@@ -110,6 +145,7 @@ export default function OrganiserProfile() {
       setError(err instanceof Error ? err.message : "Could not load organiser profile.");
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
@@ -160,7 +196,9 @@ export default function OrganiserProfile() {
       setLogoErrorReason(null);
       const savedNow = await persistMediaPatch({ logoPath: path });
       setStatusMessage(
-        savedNow ? "Logo uploaded and saved." : "Logo uploaded. Enter Display name and tap Save profile to apply.",
+        savedNow
+          ? "Logo uploaded and saved."
+          : "Logo uploaded. Enter Display name and tap Save profile to apply.",
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not upload logo.");
@@ -250,214 +288,790 @@ export default function OrganiserProfile() {
     }
   }
 
-  return (
-    <Screen>
-      <View style={styles.headerRow}>
-        <Title>Organiser profile</Title>
-        <OrganiserNotificationBell />
-      </View>
+  const navbarHeight = getTravellerNavbarHeight(insets.top);
+  const bottomPadding = getOrganiserBottomClearance(insets.bottom) + 22;
 
-      {loading ? (
-        <Card>
-          <ActivityIndicator color={colors.purple} />
-          <Muted>Loading profile…</Muted>
-        </Card>
-      ) : (
-        <>
-          <Card>
-            <View style={styles.badgeRow}>
-              <Pill label={`Verification: ${verificationStatus}`} />
-              <Pill label={`Account: ${accountStatus}`} />
-            </View>
-            <Text style={styles.statsLine}>
-              Rating: {reviewCount > 0 ? `${rating.toFixed(1)} ★ (${reviewCount} reviews)` : "No reviews yet"} ·{" "}
-              {publishedGalleries} published galleries
+  return (
+    <View style={s.root}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
+        <Animated.ScrollView
+          style={s.scroll}
+          contentContainerStyle={[s.scrollContent, { paddingBottom: bottomPadding }]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          scrollEventThrottle={16}
+          onScroll={onScroll}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => void load(true)}
+              tintColor={homeTheme.colors.PRIMARY_PURPLE}
+              colors={[homeTheme.colors.PRIMARY_PURPLE]}
+              progressViewOffset={navbarHeight}
+            />
+          }
+        >
+          {/* Lavender Top Header & Overview Card */}
+          <LinearGradient
+            colors={["#F6F2FC", "#EFE8FA", homeTheme.colors.SOFT_BACKGROUND]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 0, y: 1 }}
+            style={[s.headerWrap, { paddingTop: navbarHeight + 6 }]}
+          >
+            <Text style={s.title}>Organiser Profile</Text>
+            <Text style={s.subtitle}>
+              Manage your public Sangh details, verification & default UPI payment
             </Text>
-            {profile?.organiserId ? (
-              <View style={{ flexDirection: "row", gap: 8 }}>
-                <View style={{ flex: 1 }}>
-                  <Button
-                    label="Preview public profile"
-                    tone="ghost"
-                    onPress={() =>
-                      router.push({ pathname: "/organiser/preview-profile", params: { id: profile.organiserId! } })
+
+            {loading ? (
+              <View style={s.loadingCard}>
+                <ActivityIndicator color={homeTheme.colors.PRIMARY_PURPLE} />
+                <Text style={s.mutedText}>Loading profile…</Text>
+              </View>
+            ) : (
+              <View style={s.heroCard}>
+                <View style={s.logoRow}>
+                  <Pressable
+                    onPress={() => void pickLogo()}
+                    disabled={busy}
+                    style={({ pressed }) => [s.avatarWrap, pressed && { opacity: 0.9 }]}
+                  >
+                    <StorageImage
+                      path={logo}
+                      style={s.logo}
+                      contentFit="cover"
+                      onLoadFailed={(reason) =>
+                        setLogoErrorReason(reason ?? "Could not load image")
+                      }
+                      fallback={
+                        <View style={[s.logo, s.logoFallback]}>
+                          <Text style={s.logoInitials}>
+                            {(name || "JV").slice(0, 2).toUpperCase()}
+                          </Text>
+                        </View>
+                      }
+                    />
+                    <View style={s.cameraBadge}>
+                      <Camera size={12} strokeWidth={2.2} color={homeTheme.colors.WHITE} />
+                    </View>
+                  </Pressable>
+
+                  <View style={{ flex: 1, gap: 5 }}>
+                    <Text style={s.orgDisplayName} numberOfLines={1}>
+                      {name.trim() || "Organiser Name"}
+                    </Text>
+
+                    <View style={s.badgeRow}>
+                      <View
+                        style={[
+                          s.badgePill,
+                          verificationStatus === "verified" && s.badgePillSuccess,
+                        ]}
+                      >
+                        {verificationStatus === "verified" ? (
+                          <BadgeCheck
+                            size={11}
+                            strokeWidth={2.2}
+                            color={homeTheme.colors.SUCCESS}
+                          />
+                        ) : null}
+                        <Text
+                          style={[
+                            s.badgePillText,
+                            verificationStatus === "verified" && s.badgePillTextSuccess,
+                          ]}
+                        >
+                          {verificationStatus}
+                        </Text>
+                      </View>
+                      <View style={s.badgePill}>
+                        <Text style={s.badgePillText}>{accountStatus}</Text>
+                      </View>
+                    </View>
+                  </View>
+                </View>
+
+                {logoErrorReason ? (
+                  <Text style={s.mutedText}>
+                    Stored logo could not be loaded. Tap the logo to re-upload.
+                  </Text>
+                ) : null}
+
+                {/* Metrics Strip */}
+                <View style={s.metricsRow}>
+                  <View style={s.metricBox}>
+                    <View style={s.metricValRow}>
+                      <Star
+                        size={13}
+                        strokeWidth={2}
+                        color={homeTheme.colors.PRIMARY_PURPLE}
+                        fill={reviewCount > 0 ? homeTheme.colors.PRIMARY_PURPLE : "transparent"}
+                      />
+                      <Text style={s.metricValue}>
+                        {reviewCount > 0 ? rating.toFixed(1) : "New"}
+                      </Text>
+                    </View>
+                    <Text style={s.metricLabel}>
+                      {reviewCount} {reviewCount === 1 ? "review" : "reviews"}
+                    </Text>
+                  </View>
+                  <View style={s.metricDivider} />
+                  <View style={s.metricBox}>
+                    <Text style={s.metricValue}>{publishedGalleries}</Text>
+                    <Text style={s.metricLabel}>Galleries</Text>
+                  </View>
+                </View>
+
+                {profile?.organiserId ? (
+                  <View style={s.heroBtnRow}>
+                    <Pressable
+                      onPress={() =>
+                        router.push({
+                          pathname: "/organiser/preview-profile",
+                          params: { id: profile.organiserId! },
+                        })
+                      }
+                      style={({ pressed }) => [s.heroActionBtn, pressed && { opacity: 0.8 }]}
+                    >
+                      <Eye size={14} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+                      <Text style={s.heroActionText}>Preview public</Text>
+                    </Pressable>
+
+                    <Pressable
+                      onPress={() => router.push("/organiser/reviews")}
+                      style={({ pressed }) => [s.heroActionBtn, pressed && { opacity: 0.8 }]}
+                    >
+                      <Star size={14} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+                      <Text style={s.heroActionText}>View reviews</Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+              </View>
+            )}
+          </LinearGradient>
+
+          {!loading ? (
+            <View style={s.bodyContainer}>
+              {statusMessage ? (
+                <View style={s.successBanner}>
+                  <CheckCircle2 size={15} strokeWidth={2.2} color={homeTheme.colors.SUCCESS} />
+                  <Text style={s.successText}>{statusMessage}</Text>
+                </View>
+              ) : null}
+
+              {error ? (
+                <View style={s.errorBanner}>
+                  <AlertCircle size={15} strokeWidth={2.2} color="#B42318" />
+                  <Text style={s.errorText}>{error}</Text>
+                </View>
+              ) : null}
+
+              {/* Profile Details Card */}
+              <View style={s.card}>
+                <View style={s.cardTitleRow}>
+                  <UserRound size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+                  <Text style={s.cardTitle}>Organiser Details</Text>
+                </View>
+
+                <View style={s.fieldBlock}>
+                  <Text style={s.fieldLabel}>Display Name *</Text>
+                  <View style={s.inputWrap}>
+                    <TextInput
+                      value={name}
+                      onChangeText={setName}
+                      placeholder="Organiser display name"
+                      placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
+                      style={s.input}
+                    />
+                  </View>
+                </View>
+
+                <View style={s.fieldBlock}>
+                  <Text style={s.fieldLabel}>Business / Sangh Name</Text>
+                  <View style={s.inputWrap}>
+                    <Building2 size={14} strokeWidth={2} color={homeTheme.colors.SECONDARY_TEXT} />
+                    <TextInput
+                      value={business}
+                      onChangeText={setBusiness}
+                      placeholder="Sangh, trust, or group name"
+                      placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
+                      style={s.input}
+                    />
+                  </View>
+                </View>
+
+                <View style={s.fieldBlock}>
+                  <Text style={s.fieldLabel}>Description</Text>
+                  <View style={s.textAreaWrap}>
+                    <TextInput
+                      value={description}
+                      onChangeText={setDescription}
+                      placeholder="Tell travellers about your Yatras and experience..."
+                      placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
+                      multiline
+                      style={s.textArea}
+                    />
+                  </View>
+                </View>
+
+                <StatePlacePicker
+                  label="Public city"
+                  kind="city"
+                  selectedState={publicCityState}
+                  selectedPlace={publicCityPlace}
+                  onChangeState={setPublicCityState}
+                  onChangePlace={setPublicCityPlace}
+                  placePlaceholder="Type your city or town..."
+                  allowClear
+                />
+              </View>
+
+              {/* Social Links Card */}
+              <View style={s.card}>
+                <View style={s.cardTitleRow}>
+                  <Globe size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+                  <Text style={s.cardTitle}>Social & Website</Text>
+                </View>
+
+                <View style={s.fieldBlock}>
+                  <Text style={s.fieldLabel}>Instagram URL</Text>
+                  <View style={s.inputWrap}>
+                    <TextInput
+                      value={instagramUrl}
+                      onChangeText={setInstagramUrl}
+                      placeholder="https://instagram.com/..."
+                      placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
+                      autoCapitalize="none"
+                      style={s.input}
+                    />
+                  </View>
+                </View>
+
+                <View style={s.fieldBlock}>
+                  <Text style={s.fieldLabel}>Website URL</Text>
+                  <View style={s.inputWrap}>
+                    <TextInput
+                      value={websiteUrl}
+                      onChangeText={setWebsiteUrl}
+                      placeholder="https://..."
+                      placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
+                      autoCapitalize="none"
+                      style={s.input}
+                    />
+                  </View>
+                </View>
+              </View>
+
+              {/* UPI & Payment QR Card */}
+              <View style={s.card}>
+                <View style={s.cardTitleRow}>
+                  <QrCode size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+                  <Text style={s.cardTitle}>Default Payment Details</Text>
+                </View>
+
+                <View style={s.fieldBlock}>
+                  <Text style={s.fieldLabel}>
+                    Default UPI ID (used across Yatras unless overridden)
+                  </Text>
+                  <View style={s.inputWrap}>
+                    <TextInput
+                      value={upiId}
+                      onChangeText={setUpiId}
+                      placeholder="sangh@upi"
+                      placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
+                      autoCapitalize="none"
+                      style={s.input}
+                    />
+                  </View>
+                </View>
+
+                <View style={s.qrPreviewWrap}>
+                  <StorageImage
+                    path={upiQrPath}
+                    style={s.qrImage}
+                    contentFit="contain"
+                    onLoadFailed={(reason) => setQrErrorReason(reason ?? "Could not load image")}
+                    fallback={
+                      <View style={s.qrPlaceholder}>
+                        <QrCode size={24} strokeWidth={1.8} color={homeTheme.colors.PRIMARY_PURPLE} />
+                        <Text style={s.mutedText}>
+                          {upiQrPath && qrErrorReason
+                            ? "Stored payment QR could not be loaded. Tap below to re-upload."
+                            : "No default payment QR uploaded yet."}
+                        </Text>
+                      </View>
                     }
                   />
                 </View>
-                <View style={{ flex: 1 }}>
-                  <Button
-                    label="View reviews"
-                    tone="ghost"
-                    onPress={() => router.push("/organiser/reviews")}
-                  />
-                </View>
-              </View>
-            ) : null}
-          </Card>
 
-          <Card>
-            <View style={styles.logoRow}>
-              <StorageImage
-                path={logo}
-                style={styles.logo}
-                contentFit="cover"
-                onLoadFailed={(reason) => setLogoErrorReason(reason ?? "Could not load image")}
-                fallback={
-                  <View style={[styles.logo, styles.logoFallback]}>
-                    <Text style={styles.logoInitials}>
-                      {(name || "JV").slice(0, 2).toUpperCase()}
-                    </Text>
-                  </View>
-                }
-              />
-              <View style={{ flex: 1, gap: 4 }}>
-                <Button label="Upload logo" tone="ghost" busy={busy} onPress={() => void pickLogo()} />
-                {logoErrorReason ? (
-                  <Muted>Stored logo could not be loaded. Tap Upload logo to re-upload.</Muted>
-                ) : null}
-              </View>
-            </View>
-            {statusMessage ? (
-              <View style={styles.successBox}>
-                <Text style={styles.successText}>{statusMessage}</Text>
-              </View>
-            ) : null}
-            <ErrorText>{error}</ErrorText>
-
-            <Field label="Display name *" value={name} onChangeText={setName} />
-            <Field label="Business / Sangh name" value={business} onChangeText={setBusiness} />
-            <Field label="Description" value={description} onChangeText={setDescription} multiline />
-            <Field
-              label="Instagram URL"
-              value={instagramUrl}
-              onChangeText={setInstagramUrl}
-              placeholder="https://instagram.com/..."
-              autoCapitalize="none"
-            />
-            <Field
-              label="Website URL"
-              value={websiteUrl}
-              onChangeText={setWebsiteUrl}
-              placeholder="https://..."
-              autoCapitalize="none"
-            />
-            <Field
-              label="Default UPI ID (used across Yatras unless overridden)"
-              value={upiId}
-              onChangeText={setUpiId}
-              placeholder="sangh@upi"
-              autoCapitalize="none"
-            />
-            <StorageImage
-              path={upiQrPath}
-              style={{ width: "100%", height: 170, borderRadius: 12, backgroundColor: colors.bgSoft }}
-              contentFit="contain"
-              onLoadFailed={(reason) => setQrErrorReason(reason ?? "Could not load image")}
-              fallback={
-                <Muted>
-                  {upiQrPath && qrErrorReason
-                    ? "Stored payment QR could not be loaded. Tap Replace default payment QR to re-upload."
-                    : "No default payment QR uploaded yet."}
-                </Muted>
-              }
-            />
-            <Button
-              label={upiQrPath ? "Replace default payment QR" : "Upload default payment QR"}
-              tone="ghost"
-              busy={busy}
-              onPress={() => void pickQr()}
-            />
-
-            <StatePlacePicker
-              label="Public city"
-              kind="city"
-              selectedState={publicCityState}
-              selectedPlace={publicCityPlace}
-              onChangeState={setPublicCityState}
-              onChangePlace={setPublicCityPlace}
-              placePlaceholder="Type your city or town..."
-              allowClear
-            />
-
-            <Button label="Save profile" busy={busy} onPress={() => void save()} />
-          </Card>
-
-          {completedYatras.length > 0 ? (
-            <Card>
-              <Text style={styles.sectionTitle}>Completed Yatras & photo galleries</Text>
-              {completedYatras.map((item) => (
                 <Pressable
-                  key={item.id}
-                  onPress={() =>
-                    router.push({ pathname: "/organiser/gallery/[yatraId]", params: { yatraId: item.id } })
-                  }
-                  style={styles.yatraLinkRow}
+                  onPress={() => void pickQr()}
+                  disabled={busy}
+                  style={({ pressed }) => [s.secondaryBtn, pressed && { opacity: 0.85 }]}
                 >
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.yatraLinkName}>{item.name}</Text>
-                    <Muted>{item.departure_date}</Muted>
-                  </View>
-                  <Text style={styles.yatraLinkAction}>Photos →</Text>
+                  <Text style={s.secondaryBtnText}>
+                    {upiQrPath ? "Replace Default Payment QR" : "Upload Default Payment QR"}
+                  </Text>
                 </Pressable>
-              ))}
-            </Card>
+              </View>
+
+              <Pressable
+                onPress={() => void save()}
+                disabled={busy}
+                style={({ pressed }) => [
+                  s.saveBtn,
+                  busy && { opacity: 0.65 },
+                  pressed && !busy && { opacity: 0.9 },
+                ]}
+              >
+                {busy ? (
+                  <ActivityIndicator size="small" color={homeTheme.colors.WHITE} />
+                ) : (
+                  <Text style={s.saveBtnText}>Save Profile</Text>
+                )}
+              </Pressable>
+
+              {/* Completed Yatras Galleries */}
+              {completedYatras.length > 0 ? (
+                <View style={s.card}>
+                  <Text style={s.cardTitle}>Completed Yatras & Photo Galleries</Text>
+                  {completedYatras.map((item) => (
+                    <Pressable
+                      key={item.id}
+                      onPress={() =>
+                        router.push({
+                          pathname: "/organiser/gallery/[yatraId]",
+                          params: { yatraId: item.id },
+                        })
+                      }
+                      style={({ pressed }) => [s.yatraLinkRow, pressed && { opacity: 0.8 }]}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={s.yatraLinkName}>{item.name}</Text>
+                        <Text style={s.mutedText}>{item.departure_date}</Text>
+                      </View>
+                      <Text style={s.yatraLinkAction}>Photos</Text>
+                      <ChevronRight
+                        size={14}
+                        strokeWidth={2}
+                        color={homeTheme.colors.PRIMARY_PURPLE}
+                      />
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
+
+              {/* Log Out */}
+              <Pressable
+                onPress={() => void signOut().then(() => router.replace("/login"))}
+                style={({ pressed }) => [s.logoutBtn, pressed && { opacity: 0.88 }]}
+              >
+                <LogOut size={16} strokeWidth={2} color="#B42318" />
+                <Text style={s.logoutBtnText}>Log Out</Text>
+              </Pressable>
+            </View>
           ) : null}
+        </Animated.ScrollView>
+      </KeyboardAvoidingView>
 
-          <Button
-            label="Log out"
-            tone="danger"
-            onPress={() => void signOut().then(() => router.replace("/login"))}
-          />
-        </>
-      )}
-
-      {statusMessage ? (
-        <View style={styles.successBox}>
-          <Text style={styles.successText}>{statusMessage}</Text>
-        </View>
-      ) : null}
-      <ErrorText>{error}</ErrorText>
-    </Screen>
+      <OrganiserNavbar backdropOpacity={backdropOpacity} />
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
-  headerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
-  badgeRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  statsLine: { fontSize: 13.5, fontWeight: "600", color: colors.ink, marginTop: 4 },
-  logoRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-  logo: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.purpleSoft },
-  logoFallback: { alignItems: "center", justifyContent: "center" },
-  logoInitials: { fontSize: 20, fontWeight: "700", color: colors.purpleDark },
-  fieldLabel: { color: colors.ink, fontWeight: "600", fontSize: 14, marginTop: 4 },
-  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: colors.bgSoft,
-    borderWidth: 1,
-    borderColor: colors.line,
+const s = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
   },
-  chipActive: { backgroundColor: colors.purple, borderColor: colors.purple },
-  chipText: { fontSize: 13, fontWeight: "600", color: colors.ink },
-  chipTextActive: { color: colors.white },
-  sectionTitle: { fontSize: 15, fontWeight: "700", color: colors.ink },
+  scroll: {
+    flex: 1,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
+  },
+  scrollContent: {
+    flexGrow: 1,
+  },
+
+  headerWrap: {
+    paddingHorizontal: 18,
+    paddingBottom: 14,
+  },
+  title: {
+    fontSize: 20,
+    lineHeight: 25,
+    fontFamily: homeTheme.fonts.bold,
+    fontWeight: "700",
+    color: homeTheme.colors.DEEP_PURPLE,
+    letterSpacing: -0.3,
+  },
+  subtitle: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
+    marginTop: 2,
+    marginBottom: 12,
+  },
+  loadingCard: {
+    backgroundColor: homeTheme.colors.WHITE,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+    padding: 20,
+    alignItems: "center",
+    gap: 8,
+  },
+
+  heroCard: {
+    backgroundColor: homeTheme.colors.WHITE,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+    padding: 15,
+    gap: 12,
+    shadowColor: homeTheme.colors.DEEP_PURPLE,
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 2,
+  },
+  logoRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 13,
+  },
+  avatarWrap: {
+    position: "relative",
+  },
+  logo: {
+    width: 62,
+    height: 62,
+    borderRadius: 31,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+  },
+  logoFallback: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  logoInitials: {
+    fontSize: 19,
+    fontFamily: homeTheme.fonts.bold,
+    fontWeight: "700",
+    color: homeTheme.colors.PRIMARY_PURPLE,
+  },
+  cameraBadge: {
+    position: "absolute",
+    right: -2,
+    bottom: -2,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
+    borderWidth: 2,
+    borderColor: homeTheme.colors.WHITE,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  orgDisplayName: {
+    fontSize: 16,
+    lineHeight: 21,
+    fontFamily: homeTheme.fonts.bold,
+    fontWeight: "700",
+    color: homeTheme.colors.DEEP_PURPLE,
+  },
+  badgeRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  badgePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  badgePillSuccess: {
+    backgroundColor: "#ECFDF3",
+  },
+  badgePillText: {
+    fontSize: 11,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_PURPLE,
+    textTransform: "capitalize",
+  },
+  badgePillTextSuccess: {
+    color: homeTheme.colors.SUCCESS,
+  },
+
+  metricsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: homeTheme.colors.BORDER,
+    paddingVertical: 9,
+  },
+  metricBox: {
+    flex: 1,
+    alignItems: "center",
+    gap: 1,
+  },
+  metricValRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  metricValue: {
+    fontSize: 14.5,
+    fontFamily: homeTheme.fonts.bold,
+    fontWeight: "700",
+    color: homeTheme.colors.DEEP_PURPLE,
+  },
+  metricLabel: {
+    fontSize: 11,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
+  },
+  metricDivider: {
+    width: StyleSheet.hairlineWidth,
+    height: 22,
+    backgroundColor: homeTheme.colors.BORDER,
+  },
+
+  heroBtnRow: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  heroActionBtn: {
+    flex: 1,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  heroActionText: {
+    fontSize: 12,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_PURPLE,
+  },
+
+  bodyContainer: {
+    paddingHorizontal: 18,
+    gap: 14,
+  },
+  card: {
+    backgroundColor: homeTheme.colors.WHITE,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+    padding: 14,
+    gap: 11,
+    shadowColor: homeTheme.colors.DEEP_PURPLE,
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
+  },
+  cardTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+  },
+  cardTitle: {
+    fontSize: 14,
+    lineHeight: 19,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
+  },
+  mutedText: {
+    fontSize: 11.5,
+    lineHeight: 16,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
+    textAlign: "center",
+  },
+
+  fieldBlock: {
+    gap: 4,
+  },
+  fieldLabel: {
+    fontSize: 11.5,
+    lineHeight: 15,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
+  },
+  inputWrap: {
+    minHeight: 42,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+    borderRadius: 12,
+    paddingHorizontal: 11,
+  },
+  input: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 13,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.PRIMARY_TEXT,
+    paddingVertical: 8,
+  },
+  textAreaWrap: {
+    minHeight: 84,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+    borderRadius: 12,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+  },
+  textArea: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.PRIMARY_TEXT,
+    textAlignVertical: "top",
+    minHeight: 68,
+  },
+
+  qrPreviewWrap: {
+    borderRadius: 12,
+    overflow: "hidden",
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+  },
+  qrImage: {
+    width: "100%",
+    height: 170,
+  },
+  qrPlaceholder: {
+    padding: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+
+  secondaryBtn: {
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  secondaryBtnText: {
+    fontSize: 12.5,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_PURPLE,
+  },
+
+  saveBtn: {
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  saveBtnText: {
+    fontSize: 13.5,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.WHITE,
+  },
+
   yatraLinkRow: {
     flexDirection: "row",
     alignItems: "center",
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
+    gap: 8,
+    paddingTop: 9,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: homeTheme.colors.BORDER,
   },
-  yatraLinkName: { fontSize: 14, fontWeight: "700", color: colors.ink },
-  yatraLinkAction: { fontSize: 13, fontWeight: "700", color: colors.purple },
-  successBox: {
-    backgroundColor: colors.successSoft,
-    borderRadius: 12,
-    padding: 12,
+  yatraLinkName: {
+    fontSize: 13.5,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
+  },
+  yatraLinkAction: {
+    fontSize: 12,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_PURPLE,
+  },
+
+  logoutBtn: {
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: homeTheme.colors.WHITE,
     borderWidth: 1,
-    borderColor: colors.success,
+    borderColor: "#FECDCA",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
   },
-  successText: { color: colors.success, fontSize: 13, fontWeight: "600" },
+  logoutBtnText: {
+    fontSize: 13.5,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: "#B42318",
+  },
+
+  successBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#ECFDF3",
+    borderWidth: 1,
+    borderColor: "#A6F4C5",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  successText: {
+    flex: 1,
+    fontSize: 12,
+    fontFamily: homeTheme.fonts.medium,
+    fontWeight: "500",
+    color: homeTheme.colors.SUCCESS,
+  },
+  errorBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#FEF3F2",
+    borderWidth: 1,
+    borderColor: "#FECDCA",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  errorText: {
+    flex: 1,
+    fontSize: 12,
+    fontFamily: homeTheme.fonts.medium,
+    fontWeight: "500",
+    color: "#B42318",
+  },
 });

@@ -6,25 +6,45 @@ import {
   type SelectedLocation,
 } from "@jain-yatra/shared";
 import * as ImagePicker from "expo-image-picker";
+import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
+import {
+  AlertCircle,
+  CheckCircle2,
+  ExternalLink,
+  ImagePlus,
+  Plus,
+  QrCode,
+  Rocket,
+  Save,
+  Trash2,
+} from "lucide-react-native";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DateAutoInput } from "@/src/components/DateAutoInput";
 import { StatePlacePicker } from "@/src/components/StatePlacePicker";
 import { StorageImage } from "@/src/components/StorageImage";
-import { Button, Card, ErrorText, Field, Muted, Screen, Title } from "@/src/components/ui";
 import { useSession } from "@/src/features/auth/SessionProvider";
+import {
+  getTravellerNavbarHeight,
+  useTravellerHomeNavbarScroll,
+} from "@/src/features/home/TravellerHomeNavbar";
+import { OrganiserNavbar } from "@/src/features/organiser/OrganiserNavbar";
 import { supabase } from "@/src/lib/supabase";
 import { detectImageExtension, rpc, uploadImage } from "@/src/services/api";
 import { fetchSavedLocation, resolveLocationId } from "@/src/services/locations";
-import { colors } from "@/src/theme";
+import { homeTheme } from "@/src/theme";
 
 type ItineraryDay = { day_number: number; title: string; details: string };
 
@@ -39,7 +59,46 @@ function formatItineraryText(days: ItineraryDay[], fallback: string): string {
     .join("\n\n");
 }
 
+function InputField({
+  label,
+  value,
+  onChangeText,
+  placeholder,
+  multiline,
+  keyboardType,
+  autoCapitalize,
+}: {
+  label: string;
+  value: string;
+  onChangeText: (text: string) => void;
+  placeholder?: string;
+  multiline?: boolean;
+  keyboardType?: "default" | "numeric";
+  autoCapitalize?: "none" | "sentences";
+}) {
+  return (
+    <View style={styles.fieldGroup}>
+      <Text style={styles.fieldLabel}>{label}</Text>
+      <TextInput
+        style={[styles.input, multiline && styles.inputMultiline]}
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
+        multiline={multiline}
+        keyboardType={keyboardType}
+        autoCapitalize={autoCapitalize}
+        textAlignVertical={multiline ? "top" : "center"}
+      />
+    </View>
+  );
+}
+
 export default function YatraEditor() {
+  const insets = useSafeAreaInsets();
+  const navbarHeight = getTravellerNavbarHeight(insets.top);
+  const { backdropOpacity, onScroll } = useTravellerHomeNavbarScroll();
+
   const params = useLocalSearchParams<{ id?: string }>();
   const { profile } = useSession();
 
@@ -152,9 +211,13 @@ export default function YatraEditor() {
     );
     if (!dateCheck.ok) return dateCheck.error;
     const seatNum = Number(seats);
-    if (!Number.isInteger(seatNum) || seatNum <= 0) return "Total seats must be a whole number above 0.";
+    if (!Number.isInteger(seatNum) || seatNum <= 0) {
+      return "Total seats must be a whole number above 0.";
+    }
     const priceNum = Number(price);
-    if (price.trim() === "" || Number.isNaN(priceNum) || priceNum < 0) return "Enter a valid package price.";
+    if (price.trim() === "" || Number.isNaN(priceNum) || priceNum < 0) {
+      return "Enter a valid package price.";
+    }
     const min = minAge.trim() ? Number(minAge) : null;
     const max = maxAge.trim() ? Number(maxAge) : null;
     if (min !== null && (Number.isNaN(min) || min < 0)) return "Minimum age must be 0 or higher.";
@@ -332,208 +395,653 @@ export default function YatraEditor() {
     setDays((prev) => prev.map((d, i) => (i === index ? { ...d, ...patch } : d)));
   }
 
+  const stickyBarClearance = Math.max(insets.bottom, 14) + 84;
+
   return (
-    <Screen>
-      <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={8}>
-        <Text style={styles.backText}>← Back</Text>
-      </Pressable>
-      <Title>{yatraId ? "Edit yatra" : "New yatra"}</Title>
-
-      {loading ? (
-        <Card>
-          <ActivityIndicator color={colors.purple} />
-          <Muted>Loading Yatra editor…</Muted>
-        </Card>
-      ) : (
-        <>
-          <Field label="Yatra name *" value={name} onChangeText={setName} />
-
-          <StatePlacePicker
-            label="Starting city *"
-            kind="city"
-            selectedState={startingCityState}
-            selectedPlace={startingCityPlace}
-            onChangeState={setStartingCityState}
-            onChangePlace={setStartingCityPlace}
-            placePlaceholder="Type departure city or town..."
-          />
-
-          <StatePlacePicker
-            label="Destination *"
-            kind="destination"
-            selectedState={destinationState}
-            selectedPlace={destinationPlace}
-            onChangeState={setDestinationState}
-            onChangePlace={setDestinationPlace}
-            placePlaceholder="Type destination city, town, or tirth..."
-          />
-
-          <DateAutoInput
-            label="Departure date * (DD-MM-YYYY)"
-            value={departure}
-            onChangeText={setDeparture}
-          />
-          <DateAutoInput
-            label="Return date * (DD-MM-YYYY)"
-            value={ret}
-            onChangeText={setRet}
-          />
-          <Field label="Total seats *" keyboardType="numeric" value={seats} onChangeText={setSeats} />
-          <Field label="Price per person (₹) *" keyboardType="numeric" value={price} onChangeText={setPrice} />
-          <Field label="Minimum age (optional)" keyboardType="numeric" value={minAge} onChangeText={setMinAge} />
-          <Field label="Maximum age (optional)" keyboardType="numeric" value={maxAge} onChangeText={setMaxAge} />
-          <Field label="Description" value={description} onChangeText={setDescription} multiline />
-
-          <Card>
-            <View style={styles.rowBetween}>
-              <Text style={styles.sectionTitle}>Day-wise itinerary</Text>
-              <Pressable
-                onPress={() =>
-                  setDays((prev) => [
-                    ...prev,
-                    { day_number: prev.length + 1, title: "", details: "" },
-                  ])
-                }
-                style={styles.addDayBtn}
-              >
-                <Text style={styles.addDayText}>+ Add day</Text>
-              </Pressable>
+    <View style={styles.root}>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        <Animated.ScrollView
+          style={styles.flex}
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: stickyBarClearance }]}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          onScroll={onScroll}
+          scrollEventThrottle={16}
+        >
+          <LinearGradient
+            colors={["#F6F2FC", "#EFE8FA", homeTheme.colors.SOFT_BACKGROUND]}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 1 }}
+            style={[styles.hero, { paddingTop: navbarHeight + 12 }]}
+          >
+            <View style={styles.heroTitleRow}>
+              <Text style={styles.pageTitle}>{yatraId ? "Edit Yatra" : "Create New Yatra"}</Text>
+              {yatraId ? (
+                <View style={styles.statusPill}>
+                  <Text style={styles.statusPillText}>{yatraStatus.replace(/_/g, " ")}</Text>
+                </View>
+              ) : null}
             </View>
-            {days.map((day, idx) => (
-              <View key={idx} style={styles.dayBox}>
-                <View style={styles.rowBetween}>
-                  <Text style={styles.dayHeading}>Day {idx + 1}</Text>
-                  {days.length > 1 ? (
+            <Text style={styles.pageSubtitle}>
+              Set route, dates, day-wise itinerary, inclusions, and UPI collection details.
+            </Text>
+          </LinearGradient>
+
+          <View style={styles.body}>
+            {statusMessage ? (
+              <View style={styles.successBox}>
+                <CheckCircle2 size={16} color={homeTheme.colors.SUCCESS} strokeWidth={2.2} />
+                <Text style={styles.successText}>{statusMessage}</Text>
+              </View>
+            ) : null}
+
+            {error ? (
+              <View style={styles.errorCard}>
+                <AlertCircle size={16} color="#B4233C" strokeWidth={2} />
+                <Text style={styles.errorText}>{error}</Text>
+              </View>
+            ) : null}
+
+            {loading ? (
+              <View style={styles.stateCard}>
+                <ActivityIndicator color={homeTheme.colors.PRIMARY_PURPLE} />
+                <Text style={styles.stateSub}>Loading Yatra editor...</Text>
+              </View>
+            ) : (
+              <>
+                <View style={styles.sectionCard}>
+                  <Text style={styles.sectionTitle}>Basic Details & Route</Text>
+                  <InputField label="Yatra name *" value={name} onChangeText={setName} />
+
+                  <StatePlacePicker
+                    label="Starting city *"
+                    kind="city"
+                    selectedState={startingCityState}
+                    selectedPlace={startingCityPlace}
+                    onChangeState={setStartingCityState}
+                    onChangePlace={setStartingCityPlace}
+                    placePlaceholder="Type departure city or town..."
+                  />
+
+                  <StatePlacePicker
+                    label="Destination *"
+                    kind="destination"
+                    selectedState={destinationState}
+                    selectedPlace={destinationPlace}
+                    onChangeState={setDestinationState}
+                    onChangePlace={setDestinationPlace}
+                    placePlaceholder="Type destination city, town, or tirth..."
+                  />
+                </View>
+
+                <View style={styles.sectionCard}>
+                  <Text style={styles.sectionTitle}>Dates, Capacity & Pricing</Text>
+                  <DateAutoInput
+                    label="Departure date * (DD-MM-YYYY)"
+                    value={departure}
+                    onChangeText={setDeparture}
+                  />
+                  <DateAutoInput
+                    label="Return date * (DD-MM-YYYY)"
+                    value={ret}
+                    onChangeText={setRet}
+                  />
+
+                  <View style={styles.twoColRow}>
+                    <View style={{ flex: 1 }}>
+                      <InputField
+                        label="Total seats *"
+                        keyboardType="numeric"
+                        value={seats}
+                        onChangeText={setSeats}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <InputField
+                        label="Price / person (₹) *"
+                        keyboardType="numeric"
+                        value={price}
+                        onChangeText={setPrice}
+                      />
+                    </View>
+                  </View>
+
+                  <View style={styles.twoColRow}>
+                    <View style={{ flex: 1 }}>
+                      <InputField
+                        label="Min age (optional)"
+                        keyboardType="numeric"
+                        value={minAge}
+                        onChangeText={setMinAge}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <InputField
+                        label="Max age (optional)"
+                        keyboardType="numeric"
+                        value={maxAge}
+                        onChangeText={setMaxAge}
+                      />
+                    </View>
+                  </View>
+
+                  <InputField
+                    label="Description"
+                    value={description}
+                    onChangeText={setDescription}
+                    multiline
+                    placeholder="Overview of the pilgrimage experience"
+                  />
+                </View>
+
+                <View style={styles.sectionCard}>
+                  <View style={styles.rowBetween}>
+                    <Text style={styles.sectionTitle}>Day-wise Itinerary</Text>
                     <Pressable
-                      onPress={() => setDays((prev) => prev.filter((_, i) => i !== idx))}
+                      onPress={() =>
+                        setDays((prev) => [
+                          ...prev,
+                          { day_number: prev.length + 1, title: "", details: "" },
+                        ])
+                      }
+                      style={({ pressed }) => [styles.addDayBtn, pressed && { opacity: 0.8 }]}
                     >
-                      <Text style={styles.removeDayText}>Remove</Text>
+                      <Plus size={14} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2.4} />
+                      <Text style={styles.addDayText}>Add day</Text>
+                    </Pressable>
+                  </View>
+
+                  {days.map((day, idx) => (
+                    <View key={idx} style={styles.dayBox}>
+                      <View style={styles.rowBetween}>
+                        <View style={styles.dayBadge}>
+                          <Text style={styles.dayHeading}>Day {idx + 1}</Text>
+                        </View>
+                        {days.length > 1 ? (
+                          <Pressable
+                            onPress={() => setDays((prev) => prev.filter((_, i) => i !== idx))}
+                            style={styles.removeDayBtn}
+                            hitSlop={8}
+                          >
+                            <Trash2 size={14} color="#B4233C" strokeWidth={2} />
+                            <Text style={styles.removeDayText}>Remove</Text>
+                          </Pressable>
+                        ) : null}
+                      </View>
+
+                      <TextInput
+                        style={styles.input}
+                        placeholder="Day title (e.g. Arrival & Darshan)"
+                        placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
+                        value={day.title}
+                        onChangeText={(text) => updateDay(idx, { title: text })}
+                      />
+                      <TextInput
+                        style={[styles.input, styles.dayDetailsInput]}
+                        placeholder="Activities, darshan timings, travel notes"
+                        placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
+                        value={day.details}
+                        onChangeText={(text) => updateDay(idx, { details: text })}
+                        multiline
+                        textAlignVertical="top"
+                      />
+                    </View>
+                  ))}
+                </View>
+
+                <View style={styles.sectionCard}>
+                  <Text style={styles.sectionTitle}>Travel, Stay & Policies</Text>
+                  <InputField label="Accommodation" value={stay} onChangeText={setStay} />
+                  <InputField label="Transportation" value={transport} onChangeText={setTransport} />
+                  <InputField label="Food" value={food} onChangeText={setFood} />
+                  <InputField label="Included" value={included} onChangeText={setIncluded} multiline />
+                  <InputField label="Excluded" value={excluded} onChangeText={setExcluded} multiline />
+                  <InputField
+                    label="Cancellation policy"
+                    value={terms}
+                    onChangeText={setTerms}
+                    multiline
+                  />
+                </View>
+
+                <View style={styles.sectionCard}>
+                  <Text style={styles.sectionTitle}>Media & Payment</Text>
+                  <InputField
+                    label="UPI ID override (optional — uses account UPI by default)"
+                    value={upi}
+                    onChangeText={setUpi}
+                    autoCapitalize="none"
+                  />
+
+                  {cover ? (
+                    <View style={styles.previewWrap}>
+                      <Text style={styles.fieldLabel}>Cover preview</Text>
+                      <StorageImage
+                        path={cover}
+                        style={styles.coverPreview}
+                        contentFit="cover"
+                        fallback={
+                          <Text style={styles.fallbackText}>
+                            Stored cover image could not be loaded. Re-upload below.
+                          </Text>
+                        }
+                      />
+                    </View>
+                  ) : null}
+
+                  <Pressable
+                    onPress={() => void pick("cover")}
+                    disabled={busy}
+                    style={({ pressed }) => [
+                      styles.secondaryActionBtn,
+                      pressed && { opacity: 0.85 },
+                      busy && { opacity: 0.6 },
+                    ]}
+                  >
+                    <ImagePlus size={16} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2} />
+                    <Text style={styles.secondaryActionText}>
+                      {cover ? "Replace cover image" : "Upload cover image"}
+                    </Text>
+                  </Pressable>
+
+                  {qrPath ? (
+                    <View style={styles.previewWrap}>
+                      <Text style={styles.fieldLabel}>Payment QR preview</Text>
+                      <StorageImage
+                        path={qrPath}
+                        style={styles.qrPreview}
+                        contentFit="contain"
+                        fallback={
+                          <Text style={styles.fallbackText}>
+                            Stored QR image could not be loaded. Re-upload below.
+                          </Text>
+                        }
+                      />
+                    </View>
+                  ) : null}
+
+                  <Pressable
+                    onPress={() => void pick("qr")}
+                    disabled={busy}
+                    style={({ pressed }) => [
+                      styles.secondaryActionBtn,
+                      pressed && { opacity: 0.85 },
+                      busy && { opacity: 0.6 },
+                    ]}
+                  >
+                    <QrCode size={16} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2} />
+                    <Text style={styles.secondaryActionText}>
+                      Upload Yatra QR override (optional)
+                    </Text>
+                  </Pressable>
+
+                  {yatraId ? (
+                    <Pressable
+                      onPress={() =>
+                        router.push({ pathname: "/yatra/[id]", params: { id: yatraId } })
+                      }
+                      style={({ pressed }) => [
+                        styles.secondaryActionBtn,
+                        pressed && { opacity: 0.85 },
+                      ]}
+                    >
+                      <ExternalLink
+                        size={16}
+                        color={homeTheme.colors.PRIMARY_PURPLE}
+                        strokeWidth={2}
+                      />
+                      <Text style={styles.secondaryActionText}>Preview public page</Text>
                     </Pressable>
                   ) : null}
                 </View>
-                <TextInput
-                  style={styles.input}
-                  placeholder="Day title (e.g. Arrival & Darshan)"
-                  placeholderTextColor={colors.muted}
-                  value={day.title}
-                  onChangeText={(text) => updateDay(idx, { title: text })}
-                />
-                <TextInput
-                  style={[styles.input, { minHeight: 68 }]}
-                  placeholder="Activities, darshan timings, travel notes"
-                  placeholderTextColor={colors.muted}
-                  value={day.details}
-                  onChangeText={(text) => updateDay(idx, { details: text })}
-                  multiline
-                />
-              </View>
-            ))}
-          </Card>
 
-          <Field label="Accommodation" value={stay} onChangeText={setStay} />
-          <Field label="Transportation" value={transport} onChangeText={setTransport} />
-          <Field label="Food" value={food} onChangeText={setFood} />
-          <Field label="Included" value={included} onChangeText={setIncluded} multiline />
-          <Field label="Excluded" value={excluded} onChangeText={setExcluded} multiline />
-          <Field label="Cancellation policy" value={terms} onChangeText={setTerms} multiline />
-          <Field
-            label="UPI ID override (optional — uses account UPI by default)"
-            value={upi}
-            onChangeText={setUpi}
-            autoCapitalize="none"
-          />
+                {error ? (
+                  <View style={styles.errorCard}>
+                    <AlertCircle size={16} color="#B4233C" strokeWidth={2} />
+                    <Text style={styles.errorText}>{error}</Text>
+                  </View>
+                ) : null}
 
-          {cover ? (
-            <Card>
-              <Text style={styles.fieldLabel}>Cover preview</Text>
-              <StorageImage
-                path={cover}
-                style={styles.coverPreview}
-                contentFit="cover"
-                fallback={<Muted>Stored cover image could not be loaded. Re-upload below.</Muted>}
-              />
-            </Card>
-          ) : null}
-          {qrPath ? (
-            <Card>
-              <Text style={styles.fieldLabel}>Payment QR preview</Text>
-              <StorageImage
-                path={qrPath}
-                style={styles.qrPreview}
-                contentFit="contain"
-                fallback={<Muted>Stored QR image could not be loaded. Re-upload below.</Muted>}
-              />
-            </Card>
-          ) : null}
+                {statusMessage ? (
+                  <View style={styles.successBox}>
+                    <CheckCircle2 size={16} color={homeTheme.colors.SUCCESS} strokeWidth={2.2} />
+                    <Text style={styles.successText}>{statusMessage}</Text>
+                  </View>
+                ) : null}
+              </>
+            )}
+          </View>
+        </Animated.ScrollView>
+      </KeyboardAvoidingView>
 
-          <Button label="Save draft" busy={busy} onPress={() => void save()} />
-          <Button label="Upload cover image" tone="ghost" busy={busy} onPress={() => void pick("cover")} />
-          <Button label="Upload Yatra QR override (optional)" tone="ghost" busy={busy} onPress={() => void pick("qr")} />
-          {yatraId ? (
-            <Button
-              label="Preview public page"
-              tone="ghost"
-              onPress={() => router.push({ pathname: "/yatra/[id]", params: { id: yatraId } })}
-            />
-          ) : null}
-          <Button label="Publish" busy={busy} onPress={() => void publish()} />
-        </>
-      )}
+      {!loading ? (
+        <View
+          style={[
+            styles.stickyFooter,
+            { paddingBottom: Math.max(insets.bottom, 14) },
+          ]}
+        >
+          <Pressable
+            onPress={() => void save()}
+            disabled={busy}
+            style={({ pressed }) => [
+              styles.saveDraftBtn,
+              pressed && { opacity: 0.85 },
+              busy && { opacity: 0.6 },
+            ]}
+          >
+            <Save size={16} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2.2} />
+            <Text style={styles.saveDraftText}>Save draft</Text>
+          </Pressable>
 
-      {statusMessage ? (
-        <View style={styles.successBox}>
-          <Text style={styles.successText}>{statusMessage}</Text>
+          <Pressable
+            onPress={() => void publish()}
+            disabled={busy}
+            style={({ pressed }) => [
+              styles.publishBtn,
+              pressed && { opacity: 0.9 },
+              busy && { opacity: 0.6 },
+            ]}
+          >
+            {busy ? (
+              <ActivityIndicator size="small" color={homeTheme.colors.WHITE} />
+            ) : (
+              <>
+                <Rocket size={16} color={homeTheme.colors.WHITE} strokeWidth={2.2} />
+                <Text style={styles.publishText}>Publish</Text>
+              </>
+            )}
+          </Pressable>
         </View>
       ) : null}
-      <ErrorText>{error}</ErrorText>
-    </Screen>
+
+      <OrganiserNavbar
+        backdropOpacity={backdropOpacity}
+        showBack
+        onPressBack={() => {
+          if (router.canGoBack()) router.back();
+          else router.replace("/organiser/yatras");
+        }}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  backBtn: {
-    alignSelf: "flex-start",
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: colors.purpleSoft,
+  root: {
+    flex: 1,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
   },
-  backText: { fontSize: 13, fontWeight: "700", color: colors.purpleDark },
-  fieldLabel: { color: colors.ink, fontWeight: "600", fontSize: 14 },
-  rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  sectionTitle: { fontSize: 15, fontWeight: "700", color: colors.ink },
+  flex: {
+    flex: 1,
+  },
+  scrollContent: {
+    flexGrow: 1,
+  },
+  hero: {
+    paddingHorizontal: 18,
+    paddingBottom: 12,
+    gap: 3,
+  },
+  heroTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  pageTitle: {
+    fontFamily: homeTheme.fonts.bold,
+    fontSize: 20,
+    lineHeight: 25,
+    color: homeTheme.colors.DEEP_PURPLE,
+    letterSpacing: -0.3,
+  },
+  statusPill: {
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  statusPillText: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 10.5,
+    color: homeTheme.colors.PRIMARY_PURPLE,
+    textTransform: "capitalize",
+  },
+  pageSubtitle: {
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 12,
+    lineHeight: 16,
+    color: homeTheme.colors.SECONDARY_TEXT,
+  },
+  body: {
+    paddingHorizontal: 18,
+    gap: 12,
+  },
+  stateCard: {
+    backgroundColor: homeTheme.colors.WHITE,
+    borderRadius: 16,
+    padding: 20,
+    alignItems: "center",
+    gap: 8,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+  },
+  stateSub: {
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 12,
+    color: homeTheme.colors.SECONDARY_TEXT,
+  },
+  successBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#ECFDF5",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: "#BDECD1",
+  },
+  successText: {
+    flex: 1,
+    fontFamily: homeTheme.fonts.medium,
+    fontSize: 12,
+    color: homeTheme.colors.SUCCESS,
+  },
+  errorCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#FFF1F3",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: "#F9CCD6",
+  },
+  errorText: {
+    flex: 1,
+    fontFamily: homeTheme.fonts.medium,
+    fontSize: 12,
+    color: "#B4233C",
+  },
+  sectionCard: {
+    backgroundColor: homeTheme.colors.WHITE,
+    borderRadius: 16,
+    padding: 14,
+    gap: 11,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+  },
+  sectionTitle: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 14,
+    lineHeight: 19,
+    color: homeTheme.colors.DEEP_PURPLE,
+  },
+  twoColRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  fieldGroup: {
+    gap: 4,
+  },
+  fieldLabel: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 11.5,
+    lineHeight: 15,
+    color: homeTheme.colors.PRIMARY_TEXT,
+  },
+  input: {
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+    borderRadius: 12,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 13,
+    lineHeight: 17,
+    color: homeTheme.colors.PRIMARY_TEXT,
+  },
+  inputMultiline: {
+    minHeight: 78,
+    paddingTop: 10,
+  },
+  dayDetailsInput: {
+    minHeight: 68,
+    paddingTop: 9,
+  },
+  rowBetween: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
   addDayBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 8,
-    backgroundColor: colors.purpleSoft,
+    borderRadius: 9,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
   },
-  addDayText: { fontSize: 12, fontWeight: "700", color: colors.purpleDark },
+  addDayText: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 11.5,
+    color: homeTheme.colors.PRIMARY_PURPLE,
+  },
   dayBox: {
     gap: 8,
-    paddingTop: 8,
+    paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: colors.line,
+    borderTopColor: "#F2EFF6",
   },
-  dayHeading: { fontSize: 13, fontWeight: "700", color: colors.purpleDark },
-  removeDayText: { fontSize: 12, fontWeight: "600", color: colors.danger },
-  input: {
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    color: colors.ink,
+  dayBadge: {
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
   },
-  coverPreview: { width: "100%", height: 170, borderRadius: 12, backgroundColor: colors.purpleSoft },
-  qrPreview: { width: "100%", height: 180, borderRadius: 12, backgroundColor: colors.bgSoft },
-  successBox: {
-    backgroundColor: colors.successSoft,
+  dayHeading: {
+    fontFamily: homeTheme.fonts.bold,
+    fontSize: 11,
+    color: homeTheme.colors.PRIMARY_PURPLE,
+  },
+  removeDayBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  removeDayText: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 11.5,
+    color: "#B4233C",
+  },
+  previewWrap: {
+    gap: 5,
+  },
+  coverPreview: {
+    width: "100%",
+    height: 160,
     borderRadius: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: colors.success,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
   },
-  successText: { color: colors.success, fontSize: 13, fontWeight: "600" },
+  qrPreview: {
+    width: "100%",
+    height: 170,
+    borderRadius: 12,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
+  },
+  fallbackText: {
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 12,
+    color: homeTheme.colors.SECONDARY_TEXT,
+    paddingVertical: 6,
+  },
+  secondaryActionBtn: {
+    minHeight: 42,
+    borderRadius: 12,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    borderWidth: 1,
+    borderColor: "#E0D4F7",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 7,
+  },
+  secondaryActionText: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 12.5,
+    color: homeTheme.colors.PRIMARY_PURPLE,
+  },
+  stickyFooter: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "rgba(255,255,255,0.97)",
+    borderTopWidth: 1,
+    borderTopColor: homeTheme.colors.BORDER,
+    paddingHorizontal: 18,
+    paddingTop: 11,
+    flexDirection: "row",
+    gap: 10,
+  },
+  saveDraftBtn: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 13,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    borderWidth: 1,
+    borderColor: "#D8C8F6",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  saveDraftText: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 13,
+    color: homeTheme.colors.PRIMARY_PURPLE,
+  },
+  publishBtn: {
+    flex: 1.2,
+    minHeight: 44,
+    borderRadius: 13,
+    backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  publishText: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 13.5,
+    color: homeTheme.colors.WHITE,
+  },
 });

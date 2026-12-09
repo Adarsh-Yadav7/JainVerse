@@ -1,21 +1,20 @@
 import { isoToDdmmyyyy } from "@jain-yatra/shared";
 import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
+import { ChevronRight, MessagesSquare, Search, Users, X } from "lucide-react-native";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ChatIcon, SearchIcon } from "@/src/components/Icons";
-import { OrganiserNotificationBell } from "@/src/components/OrganiserNotificationBell";
-import { Button, Card, ErrorText, Muted, Pill, Title } from "@/src/components/ui";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSession } from "@/src/features/auth/SessionProvider";
 import {
   computeUnreadCount,
@@ -23,10 +22,16 @@ import {
   getLastReadMap,
   initialsForName,
 } from "@/src/features/chat/chatHelpers";
+import {
+  getTravellerNavbarHeight,
+  useTravellerHomeNavbarScroll,
+} from "@/src/features/home/TravellerHomeNavbar";
+import { getOrganiserBottomClearance } from "@/src/features/organiser/OrganiserBottomNavigation";
+import { OrganiserNavbar } from "@/src/features/organiser/OrganiserNavbar";
 import { mediaUrl } from "@/src/lib/env";
 import { supabase } from "@/src/lib/supabase";
 import { rpc } from "@/src/services/api";
-import { colors } from "@/src/theme";
+import { homeTheme } from "@/src/theme";
 
 type OrganiserGroupRow = {
   thread_id: string;
@@ -74,60 +79,71 @@ function GroupChatCard({ item, myUserId }: { item: GroupCardItem; myUserId: stri
   }
 
   const depLabel = isoToDdmmyyyy(item.departure_date) || item.departure_date;
-  const participantLabel =
-    item.confirmed_count === 1 ? "1 confirmed participant" : `${item.confirmed_count} confirmed participants`;
+  const hasUnread = item.unreadCount > 0;
 
   return (
     <Pressable
-      onPress={() => router.push({ pathname: "/chat/[threadId]", params: { threadId: item.thread_id } })}
-      style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
+      onPress={() =>
+        router.push({ pathname: "/chat/[threadId]", params: { threadId: item.thread_id } })
+      }
+      style={({ pressed }) => [s.card, pressed && { opacity: 0.93 }]}
     >
       {showImage ? (
         <Image
           source={{ uri: coverUri! }}
-          style={styles.avatar}
+          style={s.avatar}
           contentFit="cover"
           onError={() => setImgFailed(true)}
         />
       ) : (
-        <View style={styles.avatarFallback}>
-          <Text style={styles.avatarInitials}>{initialsForName(item.yatra_name)}</Text>
+        <View style={s.avatarFallback}>
+          <Text style={s.avatarInitials}>{initialsForName(item.yatra_name)}</Text>
         </View>
       )}
 
-      <View style={styles.cardBody}>
-        <View style={styles.topLine}>
-          <Text style={styles.yatraTitle} numberOfLines={1}>
+      <View style={s.cardBody}>
+        <View style={s.topLine}>
+          <Text style={s.yatraTitle} numberOfLines={1}>
             {item.yatra_name}
           </Text>
-          <Text style={[styles.timeText, item.unreadCount > 0 && styles.timeTextUnread]}>
+          <Text style={[s.timeText, hasUnread && s.timeTextUnread]}>
             {formatChatTime(item.latest_message_at ?? item.thread_created_at)}
           </Text>
         </View>
 
-        <Text style={styles.metaLine} numberOfLines={1}>
-          {item.destination_name} · Departs {depLabel}
-        </Text>
-
-        <View style={styles.countRow}>
-          <Pill label={participantLabel} />
-          {item.yatra_status !== "published" ? <Pill label={item.yatra_status} /> : null}
+        <View style={s.metaRow}>
+          <Text style={s.metaLine} numberOfLines={1}>
+            {item.destination_name} · Departs {depLabel}
+          </Text>
         </View>
 
-        <View style={styles.bottomLine}>
-          <Text
-            style={[styles.previewText, item.unreadCount > 0 && styles.previewTextUnread]}
-            numberOfLines={1}
-          >
+        <View style={s.pillRow}>
+          <View style={s.participantPill}>
+            <Users size={11} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+            <Text style={s.participantText}>
+              {item.confirmed_count} {item.confirmed_count === 1 ? "confirmed" : "confirmed"}
+            </Text>
+          </View>
+          {item.yatra_status !== "published" ? (
+            <View style={s.statusPill}>
+              <Text style={s.statusPillText}>{item.yatra_status.replace(/_/g, " ")}</Text>
+            </View>
+          ) : null}
+        </View>
+
+        <View style={s.bottomLine}>
+          <Text style={[s.previewText, hasUnread && s.previewTextUnread]} numberOfLines={1}>
             {preview}
           </Text>
-          {item.unreadCount > 0 ? (
-            <View style={styles.unreadBadge}>
-              <Text style={styles.unreadBadgeText}>
+          {hasUnread ? (
+            <View style={s.unreadBadge}>
+              <Text style={s.unreadBadgeText}>
                 {item.unreadCount > 99 ? "99+" : item.unreadCount}
               </Text>
             </View>
-          ) : null}
+          ) : (
+            <ChevronRight size={15} strokeWidth={2} color={homeTheme.colors.SECONDARY_TEXT} />
+          )}
         </View>
       </View>
     </Pressable>
@@ -136,6 +152,9 @@ function GroupChatCard({ item, myUserId }: { item: GroupCardItem; myUserId: stri
 
 export default function OrganiserGroupChats() {
   const { profile } = useSession();
+  const insets = useSafeAreaInsets();
+  const { backdropOpacity, onScroll } = useTravellerHomeNavbarScroll();
+
   const channelId = useId();
   const [groups, setGroups] = useState<GroupCardItem[]>([]);
   const [query, setQuery] = useState("");
@@ -143,67 +162,70 @@ export default function OrganiserGroupChats() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async (isRefresh = false) => {
-    if (!profile?.userId) {
-      setLoading(false);
-      return;
-    }
-    if (isRefresh) setRefreshing(true);
-    else setLoading((prev) => (groups.length === 0 ? true : prev));
-    setError(null);
+  const load = useCallback(
+    async (isRefresh = false) => {
+      if (!profile?.userId) {
+        setLoading(false);
+        return;
+      }
+      if (isRefresh) setRefreshing(true);
+      else setLoading((prev) => (groups.length === 0 ? true : prev));
+      setError(null);
 
-    try {
-      const rows = (await rpc<OrganiserGroupRow[]>("list_organiser_group_chats")) ?? [];
-      const threadIds = rows.map((r) => r.thread_id);
+      try {
+        const rows = (await rpc<OrganiserGroupRow[]>("list_organiser_group_chats")) ?? [];
+        const threadIds = rows.map((r) => r.thread_id);
 
-      let unreadByThread = new Map<string, number>();
-      if (threadIds.length > 0) {
-        const [msgsRes, lastReadMap] = await Promise.all([
-          supabase
-            .from("chat_messages")
-            .select("thread_id, sender_id, created_at")
-            .in("thread_id", threadIds)
-            .order("created_at", { ascending: false })
-            .limit(400),
-          getLastReadMap(profile.userId),
-        ]);
+        let unreadByThread = new Map<string, number>();
+        if (threadIds.length > 0) {
+          const [msgsRes, lastReadMap] = await Promise.all([
+            supabase
+              .from("chat_messages")
+              .select("thread_id, sender_id, created_at")
+              .in("thread_id", threadIds)
+              .order("created_at", { ascending: false })
+              .limit(400),
+            getLastReadMap(profile.userId),
+          ]);
 
-        const msgsByThread = new Map<string, { sender_id: string; created_at: string }[]>();
-        for (const m of (msgsRes.data ?? []) as {
-          thread_id: string;
-          sender_id: string;
-          created_at: string;
-        }[]) {
-          const list = msgsByThread.get(m.thread_id) ?? [];
-          list.push(m);
-          msgsByThread.set(m.thread_id, list);
+          const msgsByThread = new Map<string, { sender_id: string; created_at: string }[]>();
+          for (const m of (msgsRes.data ?? []) as {
+            thread_id: string;
+            sender_id: string;
+            created_at: string;
+          }[]) {
+            const list = msgsByThread.get(m.thread_id) ?? [];
+            list.push(m);
+            msgsByThread.set(m.thread_id, list);
+          }
+
+          unreadByThread = new Map(
+            rows.map((r) => [
+              r.thread_id,
+              computeUnreadCount(
+                msgsByThread.get(r.thread_id) ?? [],
+                profile.userId,
+                lastReadMap[r.thread_id],
+              ),
+            ]),
+          );
         }
 
-        unreadByThread = new Map(
-          rows.map((r) => [
-            r.thread_id,
-            computeUnreadCount(
-              msgsByThread.get(r.thread_id) ?? [],
-              profile.userId,
-              lastReadMap[r.thread_id],
-            ),
-          ]),
+        setGroups(
+          rows.map((row) => ({
+            ...row,
+            unreadCount: unreadByThread.get(row.thread_id) ?? 0,
+          })),
         );
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Could not load group chats.");
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
       }
-
-      setGroups(
-        rows.map((row) => ({
-          ...row,
-          unreadCount: unreadByThread.get(row.thread_id) ?? 0,
-        })),
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load group chats.");
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [profile?.userId, groups.length]);
+    },
+    [profile?.userId, groups.length],
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -252,141 +274,380 @@ export default function OrganiserGroupChats() {
     });
   }, [groups, query]);
 
+  const navbarHeight = getTravellerNavbarHeight(insets.top);
+  const bottomPadding = getOrganiserBottomClearance(insets.bottom) + 22;
+
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView
-        contentContainerStyle={styles.content}
+    <View style={s.root}>
+      <Animated.ScrollView
+        style={s.scroll}
+        contentContainerStyle={[s.scrollContent, { paddingBottom: bottomPadding }]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={onScroll}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={() => void load(true)}
-            tintColor={colors.purple}
+            tintColor={homeTheme.colors.PRIMARY_PURPLE}
+            colors={[homeTheme.colors.PRIMARY_PURPLE]}
+            progressViewOffset={navbarHeight}
           />
         }
       >
-        <View style={styles.headerRow}>
-          <View style={{ flex: 1 }}>
-            <Title>Group chats</Title>
-            <Muted>Yatra groups are created automatically when a Yatra is published.</Muted>
-          </View>
-          <OrganiserNotificationBell />
-        </View>
+        <LinearGradient
+          colors={["#F6F2FC", "#EFE8FA", homeTheme.colors.SOFT_BACKGROUND]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={[s.headerWrap, { paddingTop: navbarHeight + 6 }]}
+        >
+          <Text style={s.title}>Group Chats</Text>
+          <Text style={s.subtitle}>
+            Yatra groups open automatically when a Yatra is published
+          </Text>
+        </LinearGradient>
 
-        <View style={styles.searchWrap}>
-          <SearchIcon color={colors.muted} size={16} />
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Search by Yatra or destination..."
-            placeholderTextColor={colors.muted}
-            style={styles.searchInput}
-          />
-          {query ? (
-            <Pressable onPress={() => setQuery("")} hitSlop={8}>
-              <Text style={styles.clearText}>Clear</Text>
-            </Pressable>
-          ) : null}
-        </View>
-
-        <ErrorText>{error}</ErrorText>
-
-        {loading && groups.length === 0 ? (
-          <Card>
-            <ActivityIndicator color={colors.purple} />
-            <Muted>Loading Yatra group chats…</Muted>
-          </Card>
-        ) : filtered.length === 0 ? (
-          <Card>
-            <View style={styles.emptyIcon}>
-              <ChatIcon color={colors.purple} size={24} />
-            </View>
-            <Text style={styles.emptyTitle}>
-              {groups.length === 0 ? "No Yatra group chats yet" : "No groups match your search"}
-            </Text>
-            <Muted>
-              {groups.length === 0
-                ? "Publish a Yatra to automatically create its group chat. Paid, confirmed travellers join automatically."
-                : "Try another Yatra name or destination."}
-            </Muted>
-            {groups.length === 0 ? (
-              <Button label="Create or manage Yatras" onPress={() => router.push("/organiser/yatras")} />
+        <View style={s.controlsWrap}>
+          <View style={s.searchWrap}>
+            <Search size={15} strokeWidth={2} color={homeTheme.colors.SECONDARY_TEXT} />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Search by Yatra or destination..."
+              placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
+              style={s.searchInput}
+            />
+            {query ? (
+              <Pressable onPress={() => setQuery("")} hitSlop={8}>
+                <X size={15} strokeWidth={2} color={homeTheme.colors.SECONDARY_TEXT} />
+              </Pressable>
             ) : null}
-          </Card>
-        ) : (
-          filtered.map((item) => (
-            <GroupChatCard key={item.thread_id} item={item} myUserId={profile?.userId ?? ""} />
-          ))
-        )}
-      </ScrollView>
-    </SafeAreaView>
+          </View>
+        </View>
+
+        <View style={s.bodyContainer}>
+          {error ? (
+            <View style={s.errorBanner}>
+              <Text style={s.errorText}>{error}</Text>
+            </View>
+          ) : null}
+
+          {loading && groups.length === 0 ? (
+            <View style={s.stateCard}>
+              <ActivityIndicator color={homeTheme.colors.PRIMARY_PURPLE} />
+              <Text style={s.stateSub}>Loading Yatra group chats…</Text>
+            </View>
+          ) : filtered.length === 0 ? (
+            <View style={s.stateCard}>
+              <View style={s.emptyIcon}>
+                <MessagesSquare
+                  size={22}
+                  strokeWidth={1.9}
+                  color={homeTheme.colors.PRIMARY_PURPLE}
+                />
+              </View>
+              <Text style={s.emptyTitle}>
+                {groups.length === 0 ? "No Yatra group chats yet" : "No groups match your search"}
+              </Text>
+              <Text style={s.stateSub}>
+                {groups.length === 0
+                  ? "Publish a Yatra to automatically create its group chat. Confirmed travellers appear here."
+                  : "Try another Yatra name or destination."}
+              </Text>
+              {groups.length === 0 ? (
+                <Pressable
+                  style={s.primaryBtn}
+                  onPress={() => router.push("/organiser/yatras")}
+                >
+                  <Text style={s.primaryBtnText}>Create or manage Yatras</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : (
+            filtered.map((item) => (
+              <GroupChatCard
+                key={item.thread_id}
+                item={item}
+                myUserId={profile?.userId ?? ""}
+              />
+            ))
+          )}
+        </View>
+      </Animated.ScrollView>
+
+      <OrganiserNavbar backdropOpacity={backdropOpacity} />
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 16, gap: 12, paddingBottom: 40 },
-  headerRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 },
+const s = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
+  },
+  scroll: {
+    flex: 1,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
+  },
+  scrollContent: {
+    flexGrow: 1,
+  },
+
+  headerWrap: {
+    paddingHorizontal: 18,
+    paddingBottom: 12,
+  },
+  title: {
+    fontSize: 20,
+    lineHeight: 25,
+    fontFamily: homeTheme.fonts.bold,
+    fontWeight: "700",
+    color: homeTheme.colors.DEEP_PURPLE,
+    letterSpacing: -0.3,
+  },
+  subtitle: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
+    marginTop: 2,
+  },
+
+  controlsWrap: {
+    paddingHorizontal: 18,
+    paddingTop: 2,
+    paddingBottom: 10,
+  },
   searchWrap: {
+    minHeight: 42,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: colors.card,
-    borderRadius: 12,
+    backgroundColor: homeTheme.colors.WHITE,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: homeTheme.colors.BORDER,
     paddingHorizontal: 12,
-    paddingVertical: 9,
+    shadowColor: homeTheme.colors.DEEP_PURPLE,
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
   },
-  searchInput: { flex: 1, color: colors.ink, fontSize: 14, paddingVertical: 0 },
-  clearText: { color: colors.purple, fontSize: 12, fontWeight: "700" },
+  searchInput: {
+    flex: 1,
+    color: homeTheme.colors.PRIMARY_TEXT,
+    fontSize: 12.5,
+    fontFamily: homeTheme.fonts.regular,
+    paddingVertical: 8,
+  },
+
+  bodyContainer: {
+    paddingHorizontal: 18,
+    gap: 10,
+  },
   card: {
     flexDirection: "row",
+    alignItems: "center",
     gap: 12,
-    backgroundColor: colors.card,
+    backgroundColor: homeTheme.colors.WHITE,
     borderRadius: 16,
-    padding: 14,
+    padding: 13,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: homeTheme.colors.BORDER,
+    shadowColor: homeTheme.colors.DEEP_PURPLE,
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
   },
-  cardPressed: { opacity: 0.88 },
-  avatar: { width: 54, height: 54, borderRadius: 14, backgroundColor: colors.purpleSoft },
+  avatar: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: homeTheme.colors.BORDER,
+  },
   avatarFallback: {
-    width: 54,
-    height: 54,
-    borderRadius: 14,
-    backgroundColor: colors.purpleSoft,
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    borderWidth: 1,
+    borderColor: "rgba(104, 69, 184, 0.2)",
     alignItems: "center",
     justifyContent: "center",
   },
-  avatarInitials: { fontSize: 17, fontWeight: "800", color: colors.purpleDark },
-  cardBody: { flex: 1, gap: 5 },
-  topLine: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  yatraTitle: { flex: 1, fontSize: 15.5, fontWeight: "700", color: colors.ink },
-  timeText: { fontSize: 11.5, color: colors.muted },
-  timeTextUnread: { color: colors.purple, fontWeight: "700" },
-  metaLine: { fontSize: 12.5, color: colors.muted, fontWeight: "500" },
-  countRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  bottomLine: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  previewText: { flex: 1, fontSize: 13, color: colors.muted },
-  previewTextUnread: { color: colors.ink, fontWeight: "600" },
+  avatarInitials: {
+    fontSize: 15,
+    fontFamily: homeTheme.fonts.bold,
+    fontWeight: "700",
+    color: homeTheme.colors.PRIMARY_PURPLE,
+  },
+  cardBody: {
+    flex: 1,
+    minWidth: 0,
+    gap: 4,
+  },
+  topLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  yatraTitle: {
+    flex: 1,
+    fontSize: 14,
+    lineHeight: 18,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
+  },
+  timeText: {
+    fontSize: 11,
+    fontFamily: homeTheme.fonts.medium,
+    fontWeight: "500",
+    color: homeTheme.colors.SECONDARY_TEXT,
+  },
+  timeTextUnread: {
+    color: homeTheme.colors.PRIMARY_PURPLE,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+  },
+  metaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  metaLine: {
+    fontSize: 11.5,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
+  },
+  pillRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  participantPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  participantText: {
+    fontSize: 10.5,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_PURPLE,
+  },
+  statusPill: {
+    backgroundColor: "#F3F2F5",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  statusPillText: {
+    fontSize: 10.5,
+    fontFamily: homeTheme.fonts.medium,
+    fontWeight: "500",
+    color: homeTheme.colors.SECONDARY_TEXT,
+    textTransform: "capitalize",
+  },
+  bottomLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  previewText: {
+    flex: 1,
+    fontSize: 12,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
+  },
+  previewTextUnread: {
+    color: homeTheme.colors.PRIMARY_TEXT,
+    fontFamily: homeTheme.fonts.medium,
+    fontWeight: "500",
+  },
   unreadBadge: {
     minWidth: 20,
     height: 20,
     borderRadius: 10,
-    backgroundColor: colors.purple,
+    backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
     paddingHorizontal: 6,
     alignItems: "center",
     justifyContent: "center",
   },
-  unreadBadgeText: { color: colors.white, fontSize: 11, fontWeight: "800" },
+  unreadBadgeText: {
+    color: homeTheme.colors.WHITE,
+    fontSize: 10.5,
+    fontFamily: homeTheme.fonts.bold,
+    fontWeight: "700",
+  },
+
+  errorBanner: {
+    backgroundColor: "#FEF3F2",
+    borderWidth: 1,
+    borderColor: "#FECDCA",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  errorText: {
+    fontSize: 12,
+    fontFamily: homeTheme.fonts.medium,
+    fontWeight: "500",
+    color: "#B42318",
+  },
+
+  stateCard: {
+    backgroundColor: homeTheme.colors.WHITE,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+    padding: 20,
+    alignItems: "center",
+    gap: 8,
+  },
   emptyIcon: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: colors.purpleSoft,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     alignItems: "center",
     justifyContent: "center",
   },
-  emptyTitle: { fontSize: 16, fontWeight: "700", color: colors.ink },
+  emptyTitle: {
+    fontSize: 14,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
+    textAlign: "center",
+  },
+  stateSub: {
+    fontSize: 12,
+    lineHeight: 17,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
+    textAlign: "center",
+  },
+  primaryBtn: {
+    marginTop: 4,
+    backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  primaryBtnText: {
+    fontSize: 12.5,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.WHITE,
+  },
 });
-

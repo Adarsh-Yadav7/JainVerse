@@ -1,20 +1,26 @@
+import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
+import { AlertCircle, Bell, CheckCheck, Inbox } from "lucide-react-native";
 import { useCallback, useEffect, useId, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { Button, Card, ErrorText, Muted, Pill, Title } from "@/src/components/ui";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSession } from "@/src/features/auth/SessionProvider";
+import {
+  getTravellerNavbarHeight,
+  useTravellerHomeNavbarScroll,
+} from "@/src/features/home/TravellerHomeNavbar";
+import { OrganiserNavbar } from "@/src/features/organiser/OrganiserNavbar";
 import { supabase } from "@/src/lib/supabase";
 import { rpc } from "@/src/services/api";
-import { colors } from "@/src/theme";
+import { homeTheme } from "@/src/theme";
 
 type Note = {
   id: string;
@@ -26,8 +32,12 @@ type Note = {
 };
 
 export default function OrganiserAlerts() {
+  const insets = useSafeAreaInsets();
+  const navbarHeight = getTravellerNavbarHeight(insets.top);
+  const { backdropOpacity, onScroll } = useTravellerHomeNavbarScroll();
   const { profile } = useSession();
   const channelId = useId();
+
   const [rows, setRows] = useState<Note[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -97,7 +107,9 @@ export default function OrganiserAlerts() {
         .update({ read_at: nowIso })
         .eq("id", note.id);
       if (updErr) throw updErr;
-      setRows((prev) => prev.map((item) => (item.id === note.id ? { ...item, read_at: nowIso } : item)));
+      setRows((prev) =>
+        prev.map((item) => (item.id === note.id ? { ...item, read_at: nowIso } : item)),
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not mark notification read.");
     } finally {
@@ -121,114 +133,353 @@ export default function OrganiserAlerts() {
   const unreadCount = rows.filter((r) => !r.read_at).length;
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView
-        contentContainerStyle={styles.content}
+    <View style={styles.root}>
+      <Animated.ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: Math.max(insets.bottom, 16) + 24 },
+        ]}
+        showsVerticalScrollIndicator={false}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={() => void load(true)}
-            tintColor={colors.purple}
+            tintColor={homeTheme.colors.PRIMARY_PURPLE}
+            progressViewOffset={navbarHeight}
           />
         }
       >
-        <View style={styles.navBar}>
-          <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={8}>
-            <Text style={styles.backText}>← Back</Text>
-          </Pressable>
+        <LinearGradient
+          colors={["#F6F2FC", "#EFE8FA", homeTheme.colors.SOFT_BACKGROUND]}
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 1 }}
+          style={[styles.hero, { paddingTop: navbarHeight + 12 }]}
+        >
+          <View style={styles.heroHeaderRow}>
+            <View style={styles.heroIconWrap}>
+              <Bell size={20} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.pageTitle}>Alerts & Updates</Text>
+              <Text style={styles.pageSubtitle}>
+                New interest requests, payment proofs, cancellations, and admin notices.
+              </Text>
+            </View>
+          </View>
+
           {unreadCount > 0 ? (
-            <Button
-              label={`Mark all read (${unreadCount})`}
-              tone="ghost"
-              busy={markingAll}
-              onPress={() => void markAllRead()}
-            />
+            <View style={styles.heroActionRow}>
+              <View style={styles.unreadCountPill}>
+                <Text style={styles.unreadCountText}>{unreadCount} unread</Text>
+              </View>
+              <Pressable
+                onPress={() => void markAllRead()}
+                disabled={markingAll}
+                style={({ pressed }) => [
+                  styles.markAllBtn,
+                  pressed && { opacity: 0.85 },
+                  markingAll && { opacity: 0.6 },
+                ]}
+              >
+                <CheckCheck size={14} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2.2} />
+                <Text style={styles.markAllText}>
+                  {markingAll ? "Marking..." : "Mark all read"}
+                </Text>
+              </Pressable>
+            </View>
           ) : null}
-        </View>
+        </LinearGradient>
 
-        <Title>Alerts</Title>
-        <Muted>New interest requests, payments, cancellations, and admin notices appear here.</Muted>
-        <ErrorText>{error}</ErrorText>
+        <View style={styles.body}>
+          {error ? (
+            <View style={styles.errorCard}>
+              <AlertCircle size={16} color="#B4233C" strokeWidth={2} />
+              <Text style={styles.errorText}>{error}</Text>
+            </View>
+          ) : null}
 
-        {loading && rows.length === 0 ? (
-          <Card>
-            <ActivityIndicator color={colors.purple} />
-            <Muted>Loading alerts…</Muted>
-          </Card>
-        ) : rows.length === 0 ? (
-          <Card>
-            <Text style={styles.emptyTitle}>No alerts yet</Text>
-            <Muted>You will be notified here when travellers request seats or complete payments.</Muted>
-          </Card>
-        ) : (
-          rows.map((row) => {
-            const unread = !row.read_at;
-            return (
-              <Pressable key={row.id} onPress={() => void markOneRead(row)}>
-                <View style={[styles.noteCard, unread && styles.noteCardUnread]}>
+          {loading && rows.length === 0 ? (
+            <View style={styles.stateCard}>
+              <ActivityIndicator color={homeTheme.colors.PRIMARY_PURPLE} />
+              <Text style={styles.stateSub}>Loading alerts...</Text>
+            </View>
+          ) : rows.length === 0 ? (
+            <View style={styles.stateCard}>
+              <View style={styles.emptyIconCircle}>
+                <Inbox size={24} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={1.8} />
+              </View>
+              <Text style={styles.stateTitle}>No alerts yet</Text>
+              <Text style={styles.stateSub}>
+                You will be notified here when travellers request seats or upload payment proofs.
+              </Text>
+            </View>
+          ) : (
+            rows.map((row) => {
+              const unread = !row.read_at;
+              return (
+                <Pressable
+                  key={row.id}
+                  onPress={() => void markOneRead(row)}
+                  style={({ pressed }) => [
+                    styles.noteCard,
+                    unread && styles.noteCardUnread,
+                    pressed && { opacity: 0.92 },
+                  ]}
+                >
                   <View style={styles.cardTop}>
                     <View style={styles.pillRow}>
-                      <Pill label={row.category} />
+                      <View style={styles.categoryPill}>
+                        <Text style={styles.categoryText}>{row.category.replace(/_/g, " ")}</Text>
+                      </View>
                       {unread ? (
                         <View style={styles.unreadPill}>
-                          <Text style={styles.unreadPillText}>Unread</Text>
+                          <View style={styles.unreadDot} />
+                          <Text style={styles.unreadPillText}>New</Text>
                         </View>
                       ) : null}
                     </View>
                     <Text style={styles.dateText}>{row.created_at.slice(0, 10)}</Text>
                   </View>
-                  <Text style={styles.titleText}>{row.title}</Text>
-                  <Muted>{row.body}</Muted>
+
+                  <Text style={styles.noteTitle}>{row.title}</Text>
+                  <Text style={styles.noteBody}>{row.body}</Text>
+
                   {unread ? (
                     <Text style={styles.markReadHint}>
-                      {busyId === row.id ? "Marking read…" : "Tap to mark as read"}
+                      {busyId === row.id ? "Marking read..." : "Tap to mark as read"}
                     </Text>
                   ) : null}
-                </View>
-              </Pressable>
-            );
-          })
-        )}
-      </ScrollView>
-    </SafeAreaView>
+                </Pressable>
+              );
+            })
+          )}
+        </View>
+      </Animated.ScrollView>
+
+      <OrganiserNavbar
+        backdropOpacity={backdropOpacity}
+        showBack
+        onPressBack={() => {
+          if (router.canGoBack()) router.back();
+          else router.replace("/organiser/home");
+        }}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 16, gap: 12, paddingBottom: 36 },
-  navBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
-  backBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: colors.purpleSoft,
+  root: {
+    flex: 1,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
   },
-  backText: { fontSize: 13, fontWeight: "700", color: colors.purpleDark },
-  noteCard: {
-    backgroundColor: colors.card,
+  scroll: {
+    flex: 1,
+  },
+  content: {
+    flexGrow: 1,
+  },
+  hero: {
+    paddingHorizontal: 18,
+    paddingBottom: 14,
+    gap: 12,
+  },
+  heroHeaderRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 11,
+  },
+  heroIconWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: homeTheme.colors.WHITE,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 2,
+  },
+  pageTitle: {
+    fontFamily: homeTheme.fonts.bold,
+    fontSize: 20,
+    lineHeight: 25,
+    color: homeTheme.colors.DEEP_PURPLE,
+    letterSpacing: -0.3,
+  },
+  pageSubtitle: {
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 12,
+    lineHeight: 16,
+    color: homeTheme.colors.SECONDARY_TEXT,
+    marginTop: 2,
+  },
+  heroActionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  unreadCountPill: {
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderWidth: 1,
+    borderColor: "#E0D4F7",
+  },
+  unreadCountText: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 11,
+    color: homeTheme.colors.PRIMARY_PURPLE,
+  },
+  markAllBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: homeTheme.colors.WHITE,
+    borderRadius: 10,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderWidth: 1,
+    borderColor: "#D9CCF5",
+  },
+  markAllText: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 11.5,
+    color: homeTheme.colors.PRIMARY_PURPLE,
+  },
+  body: {
+    paddingHorizontal: 18,
+    gap: 10,
+  },
+  errorCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#FFF1F3",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: "#F9CCD6",
+  },
+  errorText: {
+    flex: 1,
+    fontFamily: homeTheme.fonts.medium,
+    fontSize: 12,
+    color: "#B4233C",
+  },
+  stateCard: {
+    backgroundColor: homeTheme.colors.WHITE,
     borderRadius: 16,
-    padding: 16,
+    padding: 20,
+    alignItems: "center",
     gap: 8,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: homeTheme.colors.BORDER,
+  },
+  emptyIconCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 2,
+  },
+  stateTitle: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 14,
+    color: homeTheme.colors.PRIMARY_TEXT,
+  },
+  stateSub: {
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 12,
+    lineHeight: 17.5,
+    color: homeTheme.colors.SECONDARY_TEXT,
+    textAlign: "center",
+  },
+  noteCard: {
+    backgroundColor: homeTheme.colors.WHITE,
+    borderRadius: 16,
+    padding: 13,
+    gap: 6,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
   },
   noteCardUnread: {
-    borderColor: colors.purple,
-    backgroundColor: colors.bgSoft,
+    borderColor: "#CAB7F3",
+    backgroundColor: "#F8F5FE",
   },
-  cardTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  pillRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  unreadPill: {
-    backgroundColor: colors.purpleSoft,
+  cardTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  pillRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    flexShrink: 1,
+  },
+  categoryPill: {
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 999,
   },
-  unreadPillText: { fontSize: 11, fontWeight: "700", color: colors.purpleDark },
-  dateText: { fontSize: 12, color: colors.muted },
-  titleText: { fontSize: 15, fontWeight: "700", color: colors.ink },
-  emptyTitle: { fontSize: 16, fontWeight: "700", color: colors.ink },
-  markReadHint: { fontSize: 11.5, fontWeight: "700", color: colors.purple },
+  categoryText: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 10.5,
+    color: homeTheme.colors.PRIMARY_PURPLE,
+    textTransform: "capitalize",
+  },
+  unreadPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  unreadDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: homeTheme.colors.WHITE,
+  },
+  unreadPillText: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 10,
+    color: homeTheme.colors.WHITE,
+  },
+  dateText: {
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 11,
+    color: homeTheme.colors.SECONDARY_TEXT,
+  },
+  noteTitle: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 13.5,
+    lineHeight: 18,
+    color: homeTheme.colors.PRIMARY_TEXT,
+  },
+  noteBody: {
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 12,
+    lineHeight: 17.5,
+    color: homeTheme.colors.SECONDARY_TEXT,
+  },
+  markReadHint: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 11,
+    color: homeTheme.colors.PRIMARY_PURPLE,
+    marginTop: 2,
+  },
 });
-

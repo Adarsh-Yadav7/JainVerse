@@ -1,9 +1,20 @@
+import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { colors } from "@/src/theme";
+import { ArrowRight, Check, Clock, Settings2 } from "lucide-react-native";
+import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  getTravellerNavbarHeight,
+  useTravellerHomeNavbarScroll,
+} from "@/src/features/home/TravellerHomeNavbar";
+import { OrganiserNavbar } from "@/src/features/organiser/OrganiserNavbar";
+import { homeTheme } from "@/src/theme";
 
 export default function YatraPublishedScreen() {
+  const insets = useSafeAreaInsets();
+  const navbarHeight = getTravellerNavbarHeight(insets.top);
+  const { backdropOpacity, onScroll } = useTravellerHomeNavbarScroll();
+
   const params = useLocalSearchParams<{
     id?: string;
     name?: string;
@@ -20,7 +31,7 @@ export default function YatraPublishedScreen() {
   const yatraName = params.name?.trim() || "Your Yatra";
   const routeText =
     params.startingCity && params.destination
-      ? `${params.startingCity} → ${params.destination}`
+      ? `${params.startingCity} -> ${params.destination}`
       : params.destination || "";
   const datesText =
     params.departureDate && params.returnDate
@@ -28,175 +39,211 @@ export default function YatraPublishedScreen() {
       : params.departureDate || "";
 
   return (
-    <SafeAreaView style={s.safe} edges={["top", "bottom"]}>
-      <ScrollView
-        style={s.flex}
-        contentContainerStyle={s.content}
+    <View style={styles.root}>
+      <Animated.ScrollView
+        style={styles.flex}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: Math.max(insets.bottom, 16) + 28 },
+        ]}
         showsVerticalScrollIndicator={false}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
       >
-        <View style={s.heroWrap}>
-          <View style={s.outerRing}>
-            <View style={s.innerBadge}>
-              <Text style={s.checkMark}>✓</Text>
+        <LinearGradient
+          colors={["#F6F2FC", "#EFE8FA", homeTheme.colors.SOFT_BACKGROUND]}
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 1 }}
+          style={[styles.heroWrap, { paddingTop: navbarHeight + 24 }]}
+        >
+          <View style={[styles.outerRing, isPendingReview && styles.outerRingPending]}>
+            <View style={[styles.innerBadge, isPendingReview && styles.innerBadgePending]}>
+              {isPendingReview ? (
+                <Clock size={30} color={homeTheme.colors.WHITE} strokeWidth={2.3} />
+              ) : (
+                <Check size={32} color={homeTheme.colors.WHITE} strokeWidth={2.6} />
+              )}
             </View>
           </View>
 
-          <Text style={s.eyebrow}>
-            {isPendingReview ? "SUBMITTED FOR REVIEW" : "YATRA PUBLISHED"}
-          </Text>
-          <Text style={s.title}>
+          <View style={styles.eyebrowPill}>
+            <Text style={styles.eyebrow}>
+              {isPendingReview ? "SUBMITTED FOR REVIEW" : "YATRA PUBLISHED"}
+            </Text>
+          </View>
+
+          <Text style={styles.title}>
             {isPendingReview ? "Submitted Successfully!" : "Congratulations!"}
           </Text>
-          <Text style={s.subtitle}>
+          <Text style={styles.subtitle}>
             {isPendingReview
               ? `${yatraName} has been submitted for admin approval. It will appear to travellers once approved.`
               : `${yatraName} is now live! Travellers can discover it, view details, and send interest requests.`}
           </Text>
-        </View>
+        </LinearGradient>
 
-        <View style={s.summaryCard}>
-          <Text style={s.summaryHeading}>Yatra Summary</Text>
-          <View style={s.row}>
-            <Text style={s.rowLabel}>Yatra Name</Text>
-            <Text style={s.rowValue} numberOfLines={2}>
-              {yatraName}
-            </Text>
-          </View>
-          {routeText ? (
-            <View style={s.row}>
-              <Text style={s.rowLabel}>Route</Text>
-              <Text style={s.rowValue}>{routeText}</Text>
-            </View>
-          ) : null}
-          {datesText ? (
-            <View style={s.row}>
-              <Text style={s.rowLabel}>Travel Dates</Text>
-              <Text style={s.rowValue}>{datesText}</Text>
-            </View>
-          ) : null}
-          {params.seats ? (
-            <View style={s.row}>
-              <Text style={s.rowLabel}>Total Seats</Text>
-              <Text style={s.rowValue}>{params.seats}</Text>
-            </View>
-          ) : null}
-          {params.price ? (
-            <View style={[s.row, s.rowLast]}>
-              <Text style={s.rowLabel}>Package Price</Text>
-              <Text style={s.priceValue}>
-                ₹{Number(params.price).toLocaleString("en-IN")} / person
+        <View style={styles.body}>
+          <View style={styles.summaryCard}>
+            <Text style={styles.summaryHeading}>Yatra Summary</Text>
+            <View style={styles.row}>
+              <Text style={styles.rowLabel}>Yatra Name</Text>
+              <Text style={styles.rowValue} numberOfLines={2}>
+                {yatraName}
               </Text>
             </View>
-          ) : null}
-        </View>
+            {routeText ? (
+              <View style={styles.row}>
+                <Text style={styles.rowLabel}>Route</Text>
+                <Text style={styles.rowValue}>{routeText}</Text>
+              </View>
+            ) : null}
+            {datesText ? (
+              <View style={styles.row}>
+                <Text style={styles.rowLabel}>Travel Dates</Text>
+                <Text style={styles.rowValue}>{datesText}</Text>
+              </View>
+            ) : null}
+            {params.seats ? (
+              <View style={styles.row}>
+                <Text style={styles.rowLabel}>Total Seats</Text>
+                <Text style={styles.rowValue}>{params.seats}</Text>
+              </View>
+            ) : null}
+            {params.price ? (
+              <View style={[styles.row, styles.rowLast]}>
+                <Text style={styles.rowLabel}>Package Price</Text>
+                <Text style={styles.priceValue}>
+                  ₹{Number(params.price).toLocaleString("en-IN")} / person
+                </Text>
+              </View>
+            ) : null}
+          </View>
 
-        <View style={s.actions}>
-          <Pressable
-            onPress={() => router.replace("/organiser/home")}
-            style={({ pressed }) => [s.doneBtn, pressed && s.doneBtnPressed]}
-            accessibilityRole="button"
-            accessibilityLabel="Done, go back to Home"
-          >
-            <Text style={s.doneBtnText}>Done</Text>
-          </Pressable>
-
-          {params.id ? (
+          <View style={styles.actions}>
             <Pressable
-              onPress={() =>
-                router.replace({
-                  pathname: "/organiser/yatra/[id]",
-                  params: { id: params.id! },
-                })
-              }
-              style={({ pressed }) => [s.secondaryBtn, pressed && s.secondaryBtnPressed]}
+              onPress={() => router.replace("/organiser/home")}
+              style={({ pressed }) => [styles.doneBtn, pressed && styles.doneBtnPressed]}
               accessibilityRole="button"
-              accessibilityLabel="Manage Yatra"
+              accessibilityLabel="Done, go back to Home"
             >
-              <Text style={s.secondaryBtnText}>Manage Yatra</Text>
+              <Text style={styles.doneBtnText}>Done</Text>
+              <ArrowRight size={18} color={homeTheme.colors.WHITE} strokeWidth={2.2} />
             </Pressable>
-          ) : null}
+
+            {params.id ? (
+              <Pressable
+                onPress={() =>
+                  router.replace({
+                    pathname: "/organiser/yatra/[id]",
+                    params: { id: params.id! },
+                  })
+                }
+                style={({ pressed }) => [styles.secondaryBtn, pressed && styles.secondaryBtnPressed]}
+                accessibilityRole="button"
+                accessibilityLabel="Manage Yatra"
+              >
+                <Settings2 size={16} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2.2} />
+                <Text style={styles.secondaryBtnText}>Manage Yatra</Text>
+              </Pressable>
+            ) : null}
+          </View>
         </View>
-      </ScrollView>
-    </SafeAreaView>
+      </Animated.ScrollView>
+
+      <OrganiserNavbar backdropOpacity={backdropOpacity} />
+    </View>
   );
 }
 
-const s = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bgSoft },
-  flex: { flex: 1 },
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
+  },
+  flex: {
+    flex: 1,
+  },
   content: {
     flexGrow: 1,
-    paddingHorizontal: 20,
-    paddingVertical: 28,
-    justifyContent: "center",
-    gap: 24,
   },
   heroWrap: {
+    paddingHorizontal: 18,
+    paddingBottom: 18,
     alignItems: "center",
-    gap: 10,
+    gap: 8,
   },
   outerRing: {
-    width: 92,
-    height: 92,
-    borderRadius: 46,
-    backgroundColor: colors.successSoft,
+    width: 82,
+    height: 82,
+    borderRadius: 41,
+    backgroundColor: "#E8F7EF",
     borderWidth: 1,
-    borderColor: "#BBE5CA",
+    borderColor: "#BFEAD2",
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 4,
   },
+  outerRingPending: {
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    borderColor: "#DACDF7",
+  },
   innerBadge: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: colors.success,
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: homeTheme.colors.SUCCESS,
     alignItems: "center",
     justifyContent: "center",
   },
-  checkMark: {
-    fontSize: 32,
-    fontWeight: "800",
-    color: colors.white,
-    lineHeight: 36,
+  innerBadgePending: {
+    backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
+  },
+  eyebrowPill: {
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "#E2D6FA",
   },
   eyebrow: {
-    fontSize: 11.5,
-    fontWeight: "800",
-    letterSpacing: 1.1,
-    color: colors.purple,
+    fontFamily: homeTheme.fonts.bold,
+    fontSize: 10.5,
+    letterSpacing: 0.8,
+    color: homeTheme.colors.PRIMARY_PURPLE,
   },
   title: {
-    fontSize: 28,
-    fontWeight: "800",
-    color: colors.ink,
-    letterSpacing: -0.5,
+    fontFamily: homeTheme.fonts.bold,
+    fontSize: 21,
+    lineHeight: 27,
+    color: homeTheme.colors.DEEP_PURPLE,
+    letterSpacing: -0.3,
     textAlign: "center",
   },
   subtitle: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors.muted,
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 12,
+    lineHeight: 17.5,
+    color: homeTheme.colors.SECONDARY_TEXT,
     textAlign: "center",
     paddingHorizontal: 8,
   },
+  body: {
+    paddingHorizontal: 18,
+    gap: 16,
+  },
   summaryCard: {
-    backgroundColor: colors.white,
-    borderRadius: 20,
-    padding: 18,
+    backgroundColor: homeTheme.colors.WHITE,
+    borderRadius: 16,
+    padding: 14,
     borderWidth: 1,
-    borderColor: colors.line,
-    gap: 4,
-    shadowColor: "#21182B",
-    shadowOpacity: 0.04,
-    shadowOffset: { width: 0, height: 2 },
-    shadowRadius: 8,
-    elevation: 1,
+    borderColor: homeTheme.colors.BORDER,
+    gap: 2,
   },
   summaryHeading: {
-    fontSize: 15,
-    fontWeight: "800",
-    color: colors.purpleDark,
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 14,
+    color: homeTheme.colors.DEEP_PURPLE,
     marginBottom: 6,
   },
   row: {
@@ -204,66 +251,70 @@ const s = StyleSheet.create({
     alignItems: "flex-start",
     justifyContent: "space-between",
     gap: 12,
-    paddingVertical: 9,
+    paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: colors.line,
+    borderBottomColor: "#F2EFF6",
   },
   rowLast: {
     borderBottomWidth: 0,
     paddingBottom: 2,
   },
   rowLabel: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: colors.muted,
+    fontFamily: homeTheme.fonts.medium,
+    fontSize: 12,
+    color: homeTheme.colors.SECONDARY_TEXT,
   },
   rowValue: {
     flex: 1,
     textAlign: "right",
-    fontSize: 13.5,
-    fontWeight: "700",
-    color: colors.ink,
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 12.5,
+    color: homeTheme.colors.PRIMARY_TEXT,
   },
   priceValue: {
     flex: 1,
     textAlign: "right",
-    fontSize: 14,
-    fontWeight: "800",
-    color: colors.purpleDark,
+    fontFamily: homeTheme.fonts.bold,
+    fontSize: 13,
+    color: homeTheme.colors.PRIMARY_PURPLE,
   },
   actions: {
     gap: 10,
   },
   doneBtn: {
-    minHeight: 52,
+    minHeight: 46,
     borderRadius: 14,
-    backgroundColor: colors.purple,
+    backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 8,
   },
   doneBtnPressed: {
-    backgroundColor: colors.purpleDark,
+    backgroundColor: homeTheme.colors.DEEP_PURPLE,
   },
   doneBtnText: {
-    fontSize: 15.5,
-    fontWeight: "800",
-    color: colors.white,
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 13.5,
+    color: homeTheme.colors.WHITE,
   },
   secondaryBtn: {
-    minHeight: 48,
+    minHeight: 44,
     borderRadius: 14,
-    backgroundColor: colors.purpleSoft,
+    backgroundColor: homeTheme.colors.WHITE,
     borderWidth: 1,
-    borderColor: "#E0CEF6",
+    borderColor: "#D8C8F6",
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 8,
   },
   secondaryBtnPressed: {
     opacity: 0.85,
   },
   secondaryBtnText: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: colors.purpleDark,
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 13,
+    color: homeTheme.colors.PRIMARY_PURPLE,
   },
 });

@@ -1,9 +1,26 @@
 import { formatPlaceDisplay } from "@jain-yatra/shared";
 import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
+import {
+  AlertCircle,
+  AtSign,
+  Calendar,
+  ChevronRight,
+  ExternalLink,
+  Eye,
+  Globe,
+  Image as ImageIcon,
+  MapPin,
+  ShieldCheck,
+  Star,
+  Users,
+  X,
+} from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
   Linking,
   Modal,
   Pressable,
@@ -12,13 +29,18 @@ import {
   Text,
   View,
 } from "react-native";
-import { Card, ErrorText, Muted, Pill, Screen, Title } from "@/src/components/ui";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StorageImage } from "@/src/components/StorageImage";
-import { YatraCard, type YatraCardData } from "@/src/components/YatraCard";
+import { formatYatraDateRange, type YatraCardData } from "@/src/components/YatraCard";
+import {
+  getTravellerNavbarHeight,
+  useTravellerHomeNavbarScroll,
+} from "@/src/features/home/TravellerHomeNavbar";
+import { OrganiserNavbar } from "@/src/features/organiser/OrganiserNavbar";
 import { mediaUrl, resolveVariantUrl } from "@/src/lib/env";
 import { supabase } from "@/src/lib/supabase";
 import { rpc } from "@/src/services/api";
-import { colors } from "@/src/theme";
+import { homeTheme } from "@/src/theme";
 
 type Organiser = {
   id: string;
@@ -59,6 +81,10 @@ type Props = {
 };
 
 export function OrganiserPublicProfileView({ organiserId, previewMode = false, onBack }: Props) {
+  const insets = useSafeAreaInsets();
+  const navbarHeight = getTravellerNavbarHeight(insets.top);
+  const { backdropOpacity, onScroll } = useTravellerHomeNavbarScroll();
+
   const [org, setOrg] = useState<Organiser | null>(null);
   const [cityLabel, setCityLabel] = useState<string | null>(null);
   const [rating, setRating] = useState<number>(0);
@@ -154,7 +180,9 @@ export function OrganiserPublicProfileView({ organiserId, previewMode = false, o
             .order("sort_order"),
           supabase.from("yatras").select("id, name").in("id", yatraIds),
         ]);
-        const nameByYatra = new Map((yatrasRes.data ?? []).map((y) => [y.id as string, y.name as string]));
+        const nameByYatra = new Map(
+          (yatrasRes.data ?? []).map((y) => [y.id as string, y.name as string]),
+        );
         const photosByGal = new Map<string, GalleryPhoto[]>();
         const firstPhotoByGal = new Map<string, string | null>();
         for (const row of photosRes.data ?? []) {
@@ -212,137 +240,289 @@ export function OrganiserPublicProfileView({ organiserId, previewMode = false, o
   }
 
   return (
-    <Screen>
-      {(previewMode || onBack) ? (
-        <View style={styles.navBar}>
-          <Pressable onPress={handleBack} style={styles.backBtn} hitSlop={8}>
-            <Text style={styles.backText}>← Back to profile editor</Text>
-          </Pressable>
-          {previewMode ? <Pill label="Read-only preview" /> : null}
-        </View>
-      ) : null}
-
-      {previewMode ? (
-        <View style={styles.previewBanner}>
-          <Text style={styles.previewBannerText}>
-            This is how travellers see your public organiser profile. Editing is disabled in preview mode.
-          </Text>
-        </View>
-      ) : null}
-
-      <ErrorText>{error}</ErrorText>
-
-      {loading ? (
-        <Card>
-          <ActivityIndicator color={colors.purple} />
-          <Muted>Loading organiser profile…</Muted>
-        </Card>
-      ) : !org ? (
-        <Card>
-          <Title>Organiser not found</Title>
-          <Muted>This organiser profile is unavailable.</Muted>
-        </Card>
-      ) : (
-        <>
-          <View style={styles.topRow}>
-            <StorageImage
-              path={org.logo_path}
-              style={styles.logo}
-              contentFit="cover"
-              fallback={
-                <View style={[styles.logo, styles.logoFallback]}>
-                  <Text style={styles.logoInitials}>{org.organiser_name.slice(0, 2).toUpperCase()}</Text>
-                </View>
-              }
-            />
-            <View style={{ flex: 1, gap: 4 }}>
-              <Title>{org.organiser_name}</Title>
-              <View style={styles.badgesRow}>
-                {org.verification_status === "verified" ? <Pill label="Verified Organiser" /> : null}
-                {cityLabel ? <Muted>{cityLabel}</Muted> : null}
+    <View style={styles.root}>
+      <Animated.ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: Math.max(insets.bottom, 16) + 28 },
+        ]}
+        showsVerticalScrollIndicator={false}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+      >
+        <LinearGradient
+          colors={["#F6F2FC", "#EFE8FA", homeTheme.colors.SOFT_BACKGROUND]}
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 1 }}
+          style={[styles.hero, { paddingTop: navbarHeight + 12 }]}
+        >
+          {previewMode ? (
+            <View style={styles.previewBanner}>
+              <Eye size={16} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2.2} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.previewBannerTitle}>Read-only Public Preview</Text>
+                <Text style={styles.previewBannerText}>
+                  This is how travellers see your public organiser profile. Editing is disabled.
+                </Text>
               </View>
-              {reviewCount > 0 ? (
-                <Muted>
-                  ★ {rating.toFixed(1)} ({reviewCount} {reviewCount === 1 ? "review" : "reviews"})
-                </Muted>
-              ) : (
-                <Muted>No published reviews yet</Muted>
-              )}
             </View>
-          </View>
-
-          {org.description ? <Text style={styles.desc}>{org.description}</Text> : null}
-
-          {org.instagram_url || org.website_url ? (
-            <Card>
-              {org.instagram_url ? (
-                <Pressable onPress={() => void Linking.openURL(org.instagram_url!)}>
-                  <Text style={styles.link}>Instagram: {org.instagram_url}</Text>
-                </Pressable>
-              ) : null}
-              {org.website_url ? (
-                <Pressable onPress={() => void Linking.openURL(org.website_url!)}>
-                  <Text style={styles.link}>Website: {org.website_url}</Text>
-                </Pressable>
-              ) : null}
-            </Card>
           ) : null}
 
-          <Title>Upcoming Yatras</Title>
-          {upcoming.length === 0 ? (
-            <Muted>No upcoming Yatras listed right now.</Muted>
+          {loading ? (
+            <View style={styles.stateCard}>
+              <ActivityIndicator color={homeTheme.colors.PRIMARY_PURPLE} />
+              <Text style={styles.stateSub}>Loading organiser profile...</Text>
+            </View>
+          ) : !org ? (
+            <View style={styles.stateCard}>
+              <Text style={styles.stateTitle}>Organiser not found</Text>
+              <Text style={styles.stateSub}>This organiser profile is unavailable.</Text>
+            </View>
           ) : (
-            upcoming.map((item) => (
-              <YatraCard
-                key={item.id}
-                item={item}
-                onPress={() => router.push({ pathname: "/yatra/[id]", params: { id: item.id } })}
-              />
-            ))
-          )}
-
-          <Title>Yatra Photo Galleries</Title>
-          {galleries.length === 0 ? (
-            <Muted>No completed Yatra photo galleries published yet.</Muted>
-          ) : (
-            galleries.map((gal) => (
-              <Pressable
-                key={gal.id}
-                onPress={() => {
-                  if (previewMode) {
-                    setActiveGallery(gal);
-                  } else {
-                    router.push({ pathname: "/user/gallery/[galleryId]", params: { galleryId: gal.id } });
+            <View style={styles.profileCard}>
+              <View style={styles.topRow}>
+                <StorageImage
+                  path={org.logo_path}
+                  style={styles.logo}
+                  contentFit="cover"
+                  fallback={
+                    <View style={[styles.logo, styles.logoFallback]}>
+                      <Text style={styles.logoInitials}>
+                        {org.organiser_name.slice(0, 2).toUpperCase()}
+                      </Text>
+                    </View>
                   }
-                }}
-              >
-                <Card>
-                  {gal.cover_thumb ? (
-                    <Image source={{ uri: gal.cover_thumb }} style={styles.galThumb} contentFit="cover" />
-                  ) : null}
-                  <Text style={styles.galTitle}>{gal.yatra_name}</Text>
-                  {gal.caption ? <Muted>{gal.caption}</Muted> : null}
-                  <Text style={styles.galMeta}>
-                    {gal.photos.length} {gal.photos.length === 1 ? "photo" : "photos"} · Tap to view
-                  </Text>
-                </Card>
-              </Pressable>
-            ))
-          )}
+                />
+                <View style={{ flex: 1, gap: 6 }}>
+                  <Text style={styles.orgName}>{org.organiser_name}</Text>
 
-          <Title>Reviews</Title>
-          {reviews.length === 0 ? (
-            <Muted>Reviews appear after travellers complete a Yatra with this organiser.</Muted>
-          ) : (
-            reviews.map((rev) => (
-              <Card key={rev.id}>
-                <Text style={styles.revRating}>★ {rev.rating}</Text>
-                {rev.body ? <Muted>{rev.body}</Muted> : null}
-              </Card>
-            ))
+                  <View style={styles.badgesRow}>
+                    {org.verification_status === "verified" ? (
+                      <View style={styles.verifiedPill}>
+                        <ShieldCheck size={13} color={homeTheme.colors.SUCCESS} strokeWidth={2.2} />
+                        <Text style={styles.verifiedText}>Verified Organiser</Text>
+                      </View>
+                    ) : null}
+                    {reviewCount > 0 ? (
+                      <View style={styles.ratingPill}>
+                        <Star size={12} color="#D97706" fill="#F59E0B" strokeWidth={2} />
+                        <Text style={styles.ratingText}>
+                          {rating.toFixed(1)} ({reviewCount})
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+
+                  {cityLabel ? (
+                    <View style={styles.cityRow}>
+                      <MapPin size={13} color={homeTheme.colors.SECONDARY_TEXT} strokeWidth={2} />
+                      <Text style={styles.cityText}>{cityLabel}</Text>
+                    </View>
+                  ) : null}
+                </View>
+              </View>
+
+              {org.description ? <Text style={styles.desc}>{org.description}</Text> : null}
+
+              {org.instagram_url || org.website_url ? (
+                <View style={styles.linksBox}>
+                  {org.instagram_url ? (
+                    <Pressable
+                      onPress={() => void Linking.openURL(org.instagram_url!)}
+                      style={({ pressed }) => [styles.linkRow, pressed && { opacity: 0.75 }]}
+                    >
+                      <AtSign size={15} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2} />
+                      <Text style={styles.linkText} numberOfLines={1}>
+                        {org.instagram_url}
+                      </Text>
+                      <ExternalLink size={14} color={homeTheme.colors.SECONDARY_TEXT} />
+                    </Pressable>
+                  ) : null}
+                  {org.website_url ? (
+                    <Pressable
+                      onPress={() => void Linking.openURL(org.website_url!)}
+                      style={({ pressed }) => [styles.linkRow, pressed && { opacity: 0.75 }]}
+                    >
+                      <Globe size={15} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2} />
+                      <Text style={styles.linkText} numberOfLines={1}>
+                        {org.website_url}
+                      </Text>
+                      <ExternalLink size={14} color={homeTheme.colors.SECONDARY_TEXT} />
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : null}
+            </View>
           )}
-        </>
-      )}
+        </LinearGradient>
+
+        <View style={styles.body}>
+          {error ? (
+            <View style={styles.errorCard}>
+              <AlertCircle size={16} color="#B4233C" strokeWidth={2} />
+              <Text style={styles.errorText}>{error}</Text>
+            </View>
+          ) : null}
+
+          {!loading && org ? (
+            <>
+              <View style={styles.sectionBlock}>
+                <Text style={styles.sectionTitle}>Upcoming Yatras</Text>
+                {upcoming.length === 0 ? (
+                  <View style={styles.emptyCard}>
+                    <Text style={styles.emptyText}>No upcoming Yatras listed right now.</Text>
+                  </View>
+                ) : (
+                  upcoming.map((item) => {
+                    const coverUrl = mediaUrl(item.cover_path);
+                    return (
+                      <Pressable
+                        key={item.id}
+                        onPress={() =>
+                          router.push({ pathname: "/yatra/[id]", params: { id: item.id } })
+                        }
+                        style={({ pressed }) => [styles.yatraCard, pressed && { opacity: 0.92 }]}
+                      >
+                        {coverUrl ? (
+                          <Image
+                            source={{ uri: coverUrl }}
+                            style={styles.yatraCover}
+                            contentFit="cover"
+                          />
+                        ) : (
+                          <View style={[styles.yatraCover, styles.yatraCoverFallback]}>
+                            <ImageIcon
+                              size={26}
+                              color={homeTheme.colors.PRIMARY_PURPLE}
+                              strokeWidth={1.6}
+                            />
+                          </View>
+                        )}
+                        <View style={styles.yatraBody}>
+                          <Text style={styles.yatraTitle} numberOfLines={2}>
+                            {item.name}
+                          </Text>
+                          <View style={styles.yatraMetaRow}>
+                            <MapPin size={13} color={homeTheme.colors.SECONDARY_TEXT} />
+                            <Text style={styles.yatraMetaText} numberOfLines={1}>
+                              {item.starting_city_name} → {item.destination_name}
+                            </Text>
+                          </View>
+                          <View style={styles.yatraMetaRow}>
+                            <Calendar size={13} color={homeTheme.colors.SECONDARY_TEXT} />
+                            <Text style={styles.yatraMetaText}>
+                              {formatYatraDateRange(item.departure_date, item.return_date)}
+                            </Text>
+                          </View>
+                          <View style={styles.yatraFooter}>
+                            <View style={styles.seatsChip}>
+                              <Users size={12} color={homeTheme.colors.PRIMARY_PURPLE} />
+                              <Text style={styles.seatsChipText}>
+                                {item.seats_remaining} seats left
+                              </Text>
+                            </View>
+                            <Text style={styles.priceText}>
+                              ₹{Number(item.package_price).toLocaleString("en-IN")}
+                            </Text>
+                          </View>
+                        </View>
+                      </Pressable>
+                    );
+                  })
+                )}
+              </View>
+
+              <View style={styles.sectionBlock}>
+                <Text style={styles.sectionTitle}>Yatra Photo Galleries</Text>
+                {galleries.length === 0 ? (
+                  <View style={styles.emptyCard}>
+                    <Text style={styles.emptyText}>
+                      No completed Yatra photo galleries published yet.
+                    </Text>
+                  </View>
+                ) : (
+                  galleries.map((gal) => (
+                    <Pressable
+                      key={gal.id}
+                      onPress={() => {
+                        if (previewMode) {
+                          setActiveGallery(gal);
+                        } else {
+                          router.push({
+                            pathname: "/user/gallery/[galleryId]",
+                            params: { galleryId: gal.id },
+                          });
+                        }
+                      }}
+                      style={({ pressed }) => [styles.galCard, pressed && { opacity: 0.92 }]}
+                    >
+                      {gal.cover_thumb ? (
+                        <Image
+                          source={{ uri: gal.cover_thumb }}
+                          style={styles.galThumb}
+                          contentFit="cover"
+                        />
+                      ) : null}
+                      <View style={styles.galFooter}>
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <Text style={styles.galTitle}>{gal.yatra_name}</Text>
+                          {gal.caption ? (
+                            <Text style={styles.galCaption} numberOfLines={2}>
+                              {gal.caption}
+                            </Text>
+                          ) : null}
+                          <Text style={styles.galMeta}>
+                            {gal.photos.length} {gal.photos.length === 1 ? "photo" : "photos"}
+                          </Text>
+                        </View>
+                        <ChevronRight size={18} color={homeTheme.colors.PRIMARY_PURPLE} />
+                      </View>
+                    </Pressable>
+                  ))
+                )}
+              </View>
+
+              <View style={styles.sectionBlock}>
+                <Text style={styles.sectionTitle}>Reviews</Text>
+                {reviews.length === 0 ? (
+                  <View style={styles.emptyCard}>
+                    <Text style={styles.emptyText}>
+                      Reviews appear after travellers complete a Yatra with this organiser.
+                    </Text>
+                  </View>
+                ) : (
+                  reviews.map((rev) => (
+                    <View key={rev.id} style={styles.reviewCard}>
+                      <View style={styles.reviewHeader}>
+                        <View style={styles.starsRow}>
+                          {[1, 2, 3, 4, 5].map((idx) => (
+                            <Star
+                              key={idx}
+                              size={14}
+                              color={idx <= rev.rating ? "#D97706" : "#D5CEDF"}
+                              fill={idx <= rev.rating ? "#F59E0B" : "transparent"}
+                              strokeWidth={1.8}
+                            />
+                          ))}
+                        </View>
+                        <Text style={styles.reviewDate}>{rev.created_at.slice(0, 10)}</Text>
+                      </View>
+                      {rev.body ? <Text style={styles.reviewBody}>{rev.body}</Text> : null}
+                    </View>
+                  ))
+                )}
+              </View>
+            </>
+          ) : null}
+        </View>
+      </Animated.ScrollView>
+
+      <OrganiserNavbar
+        backdropOpacity={backdropOpacity}
+        showBack={Boolean(previewMode || onBack)}
+        onPressBack={handleBack}
+      />
 
       <Modal
         visible={Boolean(activeGallery)}
@@ -351,24 +531,37 @@ export function OrganiserPublicProfileView({ organiserId, previewMode = false, o
         onRequestClose={() => setActiveGallery(null)}
       >
         <View style={styles.modalBackdrop}>
-          <View style={styles.modalSheet}>
+          <View
+            style={[
+              styles.modalSheet,
+              { paddingBottom: Math.max(insets.bottom, 16) + 12 },
+            ]}
+          >
             <View style={styles.modalHeader}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.modalTitle}>{activeGallery?.yatra_name ?? "Yatra Photos"}</Text>
-                {activeGallery?.caption ? <Muted>{activeGallery.caption}</Muted> : null}
+                <Text style={styles.modalTitle}>
+                  {activeGallery?.yatra_name ?? "Yatra Photos"}
+                </Text>
+                {activeGallery?.caption ? (
+                  <Text style={styles.modalSub}>{activeGallery.caption}</Text>
+                ) : null}
               </View>
-              <Pressable onPress={() => setActiveGallery(null)} hitSlop={8}>
-                <Text style={styles.modalClose}>Close</Text>
+              <Pressable
+                onPress={() => setActiveGallery(null)}
+                hitSlop={10}
+                style={styles.modalCloseBtn}
+              >
+                <X size={18} color={homeTheme.colors.DEEP_PURPLE} />
               </Pressable>
             </View>
-            <ScrollView contentContainerStyle={{ gap: 12 }}>
+            <ScrollView contentContainerStyle={{ gap: 12 }} showsVerticalScrollIndicator={false}>
               {(activeGallery?.photos ?? []).map((photo) => {
                 const uri = resolveVariantUrl(photo, "medium");
                 if (!uri) return null;
                 return (
                   <View key={photo.id} style={styles.modalPhotoWrap}>
                     <Image source={{ uri }} style={styles.modalPhoto} contentFit="cover" />
-                    {photo.caption ? <Muted>{photo.caption}</Muted> : null}
+                    {photo.caption ? <Text style={styles.photoCaption}>{photo.caption}</Text> : null}
                   </View>
                 );
               })}
@@ -376,62 +569,393 @@ export function OrganiserPublicProfileView({ organiserId, previewMode = false, o
           </View>
         </View>
       </Modal>
-    </Screen>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  navBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
-  backBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: colors.purpleSoft,
+  root: {
+    flex: 1,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
   },
-  backText: { fontSize: 13, fontWeight: "700", color: colors.purpleDark },
+  scroll: {
+    flex: 1,
+  },
+  content: {
+    flexGrow: 1,
+  },
+  hero: {
+    paddingHorizontal: 18,
+    paddingBottom: 14,
+    gap: 10,
+  },
   previewBanner: {
-    backgroundColor: colors.purpleSoft,
-    borderRadius: 12,
-    padding: 10,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 9,
+    backgroundColor: homeTheme.colors.WHITE,
+    borderRadius: 14,
+    padding: 11,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: "#D8C8F6",
   },
-  previewBannerText: { color: colors.purpleDark, fontSize: 12.5, fontWeight: "600", lineHeight: 18 },
-  topRow: { flexDirection: "row", alignItems: "center", gap: 14 },
+  previewBannerTitle: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 12,
+    color: homeTheme.colors.PRIMARY_PURPLE,
+  },
+  previewBannerText: {
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: homeTheme.colors.SECONDARY_TEXT,
+    marginTop: 1,
+  },
+  profileCard: {
+    backgroundColor: homeTheme.colors.WHITE,
+    borderRadius: 16,
+    padding: 14,
+    gap: 10,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+  },
+  topRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
   logo: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    backgroundColor: colors.purpleSoft,
+    width: 62,
+    height: 62,
+    borderRadius: 31,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: "#E0D4F7",
   },
-  logoFallback: { alignItems: "center", justifyContent: "center" },
-  logoInitials: { fontSize: 20, fontWeight: "700", color: colors.purpleDark },
-  badgesRow: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
-  desc: { fontSize: 14, lineHeight: 20, color: colors.ink },
-  link: { color: colors.purple, fontWeight: "600", fontSize: 13 },
-  galThumb: { height: 150, width: "100%", borderRadius: 12, marginBottom: 6 },
-  galTitle: { fontSize: 15, fontWeight: "700", color: colors.ink },
-  galMeta: { fontSize: 12, fontWeight: "600", color: colors.purple },
-  revRating: { fontSize: 14, fontWeight: "700", color: colors.gold },
+  logoFallback: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  logoInitials: {
+    fontFamily: homeTheme.fonts.bold,
+    fontSize: 19,
+    color: homeTheme.colors.DEEP_PURPLE,
+  },
+  orgName: {
+    fontFamily: homeTheme.fonts.bold,
+    fontSize: 17,
+    lineHeight: 22,
+    color: homeTheme.colors.DEEP_PURPLE,
+  },
+  badgesRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    flexWrap: "wrap",
+  },
+  verifiedPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#E8F7EF",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  verifiedText: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 10.5,
+    color: homeTheme.colors.SUCCESS,
+  },
+  ratingPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#FEF7E6",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  ratingText: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 10.5,
+    color: "#B45309",
+  },
+  cityRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  cityText: {
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 12,
+    color: homeTheme.colors.SECONDARY_TEXT,
+  },
+  desc: {
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 12.5,
+    lineHeight: 18.5,
+    color: homeTheme.colors.PRIMARY_TEXT,
+  },
+  linksBox: {
+    gap: 6,
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: "#F2EFF6",
+  },
+  linkRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    paddingVertical: 3,
+  },
+  linkText: {
+    flex: 1,
+    fontFamily: homeTheme.fonts.medium,
+    fontSize: 12,
+    color: homeTheme.colors.PRIMARY_PURPLE,
+  },
+  body: {
+    paddingHorizontal: 18,
+    gap: 16,
+  },
+  errorCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#FFF1F3",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: "#F9CCD6",
+  },
+  errorText: {
+    flex: 1,
+    fontFamily: homeTheme.fonts.medium,
+    fontSize: 12,
+    color: "#B4233C",
+  },
+  stateCard: {
+    backgroundColor: homeTheme.colors.WHITE,
+    borderRadius: 16,
+    padding: 20,
+    alignItems: "center",
+    gap: 8,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+  },
+  stateTitle: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 14,
+    color: homeTheme.colors.PRIMARY_TEXT,
+  },
+  stateSub: {
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 12,
+    lineHeight: 17.5,
+    color: homeTheme.colors.SECONDARY_TEXT,
+    textAlign: "center",
+  },
+  sectionBlock: {
+    gap: 9,
+  },
+  sectionTitle: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 14,
+    lineHeight: 19,
+    color: homeTheme.colors.DEEP_PURPLE,
+  },
+  emptyCard: {
+    backgroundColor: homeTheme.colors.WHITE,
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+  },
+  emptyText: {
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 12,
+    color: homeTheme.colors.SECONDARY_TEXT,
+  },
+  yatraCard: {
+    backgroundColor: homeTheme.colors.WHITE,
+    borderRadius: 16,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+  },
+  yatraCover: {
+    width: "100%",
+    height: 140,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+  },
+  yatraCoverFallback: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  yatraBody: {
+    padding: 13,
+    gap: 5,
+  },
+  yatraTitle: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 14.5,
+    lineHeight: 19,
+    color: homeTheme.colors.PRIMARY_TEXT,
+  },
+  yatraMetaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+  yatraMetaText: {
+    flex: 1,
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 12,
+    color: homeTheme.colors.SECONDARY_TEXT,
+  },
+  yatraFooter: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 4,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: "#F2EFF6",
+  },
+  seatsChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  seatsChipText: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 11,
+    color: homeTheme.colors.PRIMARY_PURPLE,
+  },
+  priceText: {
+    fontFamily: homeTheme.fonts.bold,
+    fontSize: 13.5,
+    color: homeTheme.colors.DEEP_PURPLE,
+  },
+  galCard: {
+    backgroundColor: homeTheme.colors.WHITE,
+    borderRadius: 16,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+  },
+  galThumb: {
+    height: 140,
+    width: "100%",
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+  },
+  galFooter: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    padding: 13,
+  },
+  galTitle: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 13.5,
+    color: homeTheme.colors.PRIMARY_TEXT,
+  },
+  galCaption: {
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 12,
+    color: homeTheme.colors.SECONDARY_TEXT,
+  },
+  galMeta: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 11,
+    color: homeTheme.colors.PRIMARY_PURPLE,
+    marginTop: 2,
+  },
+  reviewCard: {
+    backgroundColor: homeTheme.colors.WHITE,
+    borderRadius: 16,
+    padding: 13,
+    gap: 5,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+  },
+  reviewHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  starsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+  },
+  reviewDate: {
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 11,
+    color: homeTheme.colors.SECONDARY_TEXT,
+  },
+  reviewBody: {
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 12,
+    lineHeight: 17.5,
+    color: homeTheme.colors.PRIMARY_TEXT,
+  },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.5)",
+    backgroundColor: "rgba(37, 33, 45, 0.45)",
     justifyContent: "flex-end",
   },
   modalSheet: {
-    backgroundColor: colors.card,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 16,
+    backgroundColor: homeTheme.colors.WHITE,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    padding: 18,
     maxHeight: "85%",
     gap: 12,
   },
-  modalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
-  modalTitle: { fontSize: 16, fontWeight: "800", color: colors.ink },
-  modalClose: { fontSize: 14, fontWeight: "700", color: colors.purple },
-  modalPhotoWrap: { gap: 4 },
-  modalPhoto: { width: "100%", height: 220, borderRadius: 12, backgroundColor: colors.bgSoft },
+  modalHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  modalTitle: {
+    fontFamily: homeTheme.fonts.bold,
+    fontSize: 15,
+    color: homeTheme.colors.DEEP_PURPLE,
+  },
+  modalSub: {
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 12,
+    color: homeTheme.colors.SECONDARY_TEXT,
+    marginTop: 2,
+  },
+  modalCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalPhotoWrap: {
+    gap: 5,
+  },
+  modalPhoto: {
+    width: "100%",
+    height: 210,
+    borderRadius: 12,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+  },
+  photoCaption: {
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 12,
+    color: homeTheme.colors.SECONDARY_TEXT,
+  },
 });
-
