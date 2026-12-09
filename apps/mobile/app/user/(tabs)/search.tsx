@@ -234,14 +234,23 @@ function PickerModal({
 }
 
 export default function TravellerSearch() {
-  const params = useLocalSearchParams<{ destinationId?: string; cityId?: string }>();
+  const params = useLocalSearchParams<{
+    destinationId?: string;
+    cityId?: string;
+    organiserQuery?: string;
+  }>();
   const { profile, unreadNotificationsCount, refreshUnreadNotifications } = useSession();
   const insets = useSafeAreaInsets();
 
   const paramCityId = typeof params.cityId === "string" && params.cityId ? params.cityId : null;
   const paramDestinationId =
     typeof params.destinationId === "string" && params.destinationId ? params.destinationId : null;
-  const defaultCityId = paramCityId ?? (paramDestinationId ? null : profile?.homeCityId ?? null);
+  const paramOrganiserQuery =
+    typeof params.organiserQuery === "string" && params.organiserQuery.trim()
+      ? params.organiserQuery.trim()
+      : null;
+  const defaultCityId =
+    paramCityId ?? (paramDestinationId || paramOrganiserQuery ? null : profile?.homeCityId ?? null);
 
   const [cities, setCities] = useState<Option[]>([]);
   const [destinations, setDestinations] = useState<Option[]>([]);
@@ -467,14 +476,17 @@ export default function TravellerSearch() {
     }, [refreshUnreadNotifications]),
   );
 
-  // Initial query and route param changes from Home screen
+  // Initial query and route param changes from Home / Organiser screens
   useEffect(() => {
-    if (paramCityId !== null || paramDestinationId !== null) {
-      userEditedCityRef.current = paramCityId !== null;
+    if (paramCityId !== null || paramDestinationId !== null || paramOrganiserQuery !== null) {
+      userEditedCityRef.current = paramCityId !== null || paramOrganiserQuery !== null;
       const synced = {
         ...latestFiltersRef.current,
-        cityId: paramCityId ?? (paramDestinationId ? null : profile?.homeCityId ?? null),
+        cityId:
+          paramCityId ??
+          (paramDestinationId || paramOrganiserQuery ? null : profile?.homeCityId ?? null),
         destinationId: paramDestinationId,
+        organiserQuery: paramOrganiserQuery ?? "",
       };
       setFilters(synced);
       void executeQuery(synced);
@@ -482,7 +494,7 @@ export default function TravellerSearch() {
     }
 
     void executeQuery(latestFiltersRef.current);
-  }, [paramCityId, paramDestinationId, executeQuery, profile?.homeCityId]);
+  }, [paramCityId, paramDestinationId, paramOrganiserQuery, executeQuery, profile?.homeCityId]);
 
   // Sync traveller's homeCityId once profile resolves, unless user already picked a city or route params set one
   useEffect(() => {

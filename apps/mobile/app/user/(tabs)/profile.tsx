@@ -1,20 +1,56 @@
 import { ageYears, occupationLabel } from "@jain-yatra/shared";
 import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useMemo, useState } from "react";
+import {
+  Bell,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Compass,
+  FileText,
+  Headphones,
+  LogOut,
+  MapPin,
+  Pencil,
+  Receipt,
+  ShieldCheck,
+  Star,
+  UserRound,
+  X,
+} from "lucide-react-native";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
+  Easing,
   Modal,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSession } from "@/src/features/auth/SessionProvider";
 import { initialsForName } from "@/src/features/chat/chatHelpers";
+import { getTravellerBottomClearance } from "@/src/features/home/TravellerBottomNavigation";
+import {
+  getTravellerNavbarHeight,
+  TravellerHomeNavbar,
+  useTravellerHomeNavbarScroll,
+} from "@/src/features/home/TravellerHomeNavbar";
+import {
+  ProfileReceiptCard,
+  type ReceiptViewItem,
+} from "@/src/features/profile/components/ProfileReceiptCard";
+import {
+  ProfileReviewCard,
+  type ReviewViewItem,
+} from "@/src/features/profile/components/ProfileReviewCard";
+import { ProfileYatraCard } from "@/src/features/profile/components/ProfileYatraCard";
 import {
   buildMyYatraItems,
   computeProfileCompletion,
@@ -29,7 +65,7 @@ import {
 import { mediaUrl } from "@/src/lib/env";
 import { supabase } from "@/src/lib/supabase";
 import { rpc } from "@/src/services/api";
-import { colors } from "@/src/theme";
+import { homeTheme } from "@/src/theme";
 
 const YATRA_FILTER_CHIPS: { key: MyYatraStatusFilter; label: string }[] = [
   { key: "all", label: "All" },
@@ -50,36 +86,6 @@ type PublicSettings = {
   cancellation_policy?: string;
 };
 
-type ReceiptViewItem = RawPaymentRow & {
-  yatraName: string;
-  routeLabel: string;
-  bookingStatus: string;
-};
-
-type ReviewViewItem = RawReviewRow & {
-  yatraName: string;
-  organiserName: string;
-};
-
-function statusTone(category: Exclude<MyYatraStatusFilter, "all">): {
-  bg: string;
-  fg: string;
-} {
-  switch (category) {
-    case "confirmed":
-    case "completed":
-      return { bg: colors.successSoft, fg: colors.success };
-    case "approved":
-      return { bg: "#FEF3C7", fg: "#92400E" };
-    case "waitlisted":
-      return { bg: colors.purpleSoft, fg: colors.purpleDark };
-    case "cancelled":
-      return { bg: "#FDECEC", fg: colors.danger };
-    default:
-      return { bg: colors.purpleSoft, fg: colors.purple };
-  }
-}
-
 function ProfileSkeleton() {
   return (
     <View style={s.skeletonWrap}>
@@ -89,8 +95,33 @@ function ProfileSkeleton() {
   );
 }
 
+function InfoRow({
+  label,
+  value,
+  isLast = false,
+}: {
+  label: string;
+  value: string;
+  isLast?: boolean;
+}) {
+  return (
+    <View style={[s.infoRow, isLast && s.infoRowLast]}>
+      <Text style={s.infoLabel}>{label}</Text>
+      <Text style={s.infoValue}>{value}</Text>
+    </View>
+  );
+}
+
 export default function ProfileScreen() {
-  const { profile, signOut, refresh } = useSession();
+  const {
+    profile,
+    signOut,
+    refresh,
+    unreadNotificationsCount,
+    refreshUnreadNotifications,
+  } = useSession();
+  const insets = useSafeAreaInsets();
+  const { backdropOpacity, onScroll } = useTravellerHomeNavbarScroll();
 
   const [activeTab, setActiveTab] = useState<ProfileSectionTab>("yatras");
   const [yatraFilter, setYatraFilter] = useState<MyYatraStatusFilter>("all");
@@ -113,6 +144,48 @@ export default function ProfileScreen() {
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [selectedReceipt, setSelectedReceipt] = useState<ReceiptViewItem | null>(null);
   const [policyModal, setPolicyModal] = useState<{ title: string; body: string } | null>(null);
+
+  const [personalInfoOpen, setPersonalInfoOpen] = useState(false);
+  const [personalInfoHeight, setPersonalInfoHeight] = useState(0);
+  const infoChevronAnim = useRef(new Animated.Value(0)).current;
+  const infoExpandAnim = useRef(new Animated.Value(0)).current;
+
+  const togglePersonalInfo = useCallback(() => {
+    setPersonalInfoOpen((prev) => {
+      const next = !prev;
+      const toValue = next ? 1 : 0;
+      Animated.parallel([
+        Animated.timing(infoChevronAnim, {
+          toValue,
+          duration: 240,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(infoExpandAnim, {
+          toValue,
+          duration: 260,
+          easing: Easing.bezier(0.25, 0.1, 0.25, 1),
+          useNativeDriver: false,
+        }),
+      ]).start();
+      return next;
+    });
+  }, [infoChevronAnim, infoExpandAnim]);
+
+  const infoChevronRotate = infoChevronAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ["0deg", "180deg"],
+  });
+
+  const infoAnimatedHeight = infoExpandAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, Math.max(personalInfoHeight, 1)],
+  });
+
+  const infoBodyOpacity = infoExpandAnim.interpolate({
+    inputRange: [0, 0.25, 1],
+    outputRange: [0, 0.4, 1],
+  });
 
   const load = useCallback(
     async (isRefresh = false) => {
@@ -217,8 +290,8 @@ export default function ProfileScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      void load();
-    }, [load]),
+      void Promise.all([load(), refreshUnreadNotifications()]);
+    }, [load, refreshUnreadNotifications]),
   );
 
   async function toggleNotificationPref(kind: "discovery" | "booking" | "travel") {
@@ -319,480 +392,586 @@ export default function ProfileScreen() {
     .filter(Boolean)
     .join(" · ");
 
+  const navbarHeight = getTravellerNavbarHeight(insets.top);
+  const bottomPadding = getTravellerBottomClearance(insets.bottom) + 22;
+
+  const sectionTabs: { key: ProfileSectionTab; label: string }[] = [
+    { key: "yatras", label: "Yatras" },
+    { key: "receipts", label: "Receipts" },
+    { key: "reviews", label: "Reviews" },
+    { key: "settings", label: "Settings" },
+  ];
+
   return (
-    <SafeAreaView style={s.safe} edges={["top"]}>
-      <ScrollView
+    <View style={s.root}>
+      <Animated.ScrollView
         style={s.scroll}
-        contentContainerStyle={s.scrollContent}
+        contentContainerStyle={[s.scrollContent, { paddingBottom: bottomPadding }]}
         showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={onScroll}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={() => {
-              void refresh();
-              void load(true);
+              void Promise.all([refresh(), load(true), refreshUnreadNotifications()]);
             }}
-            tintColor={colors.purple}
-            colors={[colors.purple]}
+            tintColor={homeTheme.colors.PRIMARY_PURPLE}
+            colors={[homeTheme.colors.PRIMARY_PURPLE]}
+            progressViewOffset={navbarHeight}
           />
         }
       >
-        {/* Profile Header Card */}
-        <View style={s.heroCard}>
-          <View style={s.heroTopRow}>
-            {avatarUri && !avatarFailed ? (
-              <Image
-                source={{ uri: avatarUri }}
-                style={s.avatar}
-                contentFit="cover"
-                onError={() => setAvatarFailed(true)}
-              />
-            ) : (
-              <View style={s.avatarFallback}>
-                <Text style={s.avatarInitials}>
-                  {initialsForName(profile?.fullName || "Traveller")}
-                </Text>
-              </View>
-            )}
-
-            <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-              <Text style={s.heroName} numberOfLines={1}>
-                {profile?.fullName?.trim() || "Complete your name"}
-              </Text>
-              <View style={s.badgeRow}>
-                <View style={s.rolePill}>
-                  <Text style={s.rolePillText}>Traveller</Text>
-                </View>
-                <Text style={s.homeCityText} numberOfLines={1}>
-                  {cityName || "No home city"}
-                </Text>
-              </View>
-            </View>
-
-            <Pressable style={s.editBtn} onPress={() => router.push("/user/edit-profile")}>
-              <Text style={s.editBtnText}>Edit Profile</Text>
-            </Pressable>
-          </View>
-
-          {/* Profile Completion Indicator */}
-          <View style={[s.completionBox, completion.isComplete && s.completionBoxDone]}>
-            <View style={s.completionTop}>
-              <Text style={[s.completionTitle, completion.isComplete && s.completionTitleDone]}>
-                {completion.isComplete
-                  ? "Profile Complete (100%)"
-                  : `Profile ${completion.percent}% Complete (${completion.completedCount}/${completion.totalCount})`}
-              </Text>
-              {!completion.isComplete ? (
-                <Pressable onPress={() => router.push("/user/edit-profile")}>
-                  <Text style={s.completeLink}>Complete Now →</Text>
-                </Pressable>
-              ) : null}
-            </View>
-            <View style={s.progressTrack}>
-              <View
-                style={[
-                  s.progressFill,
-                  completion.isComplete && s.progressFillDone,
-                  { width: `${completion.percent}%` },
-                ]}
-              />
-            </View>
-            {!completion.isComplete ? (
-              <Text style={s.completionHint}>
-                Add {completion.missingFields.join(", ")} before submitting interest in a Yatra. You
-                can still browse Home, Search and Chats freely.
-              </Text>
-            ) : null}
-          </View>
-        </View>
-
-        {/* Personal Information */}
-        <View style={s.card}>
-          <View style={s.cardHeaderRow}>
-            <Text style={s.cardTitle}>Personal Information</Text>
-            <Pressable onPress={() => router.push("/user/edit-profile")} hitSlop={8}>
-              <Text style={s.cardEditLink}>Edit</Text>
-            </Pressable>
-          </View>
-
-          <View style={s.infoGrid}>
-            <InfoRow label="Full Name" value={profile?.fullName?.trim() || "Not set"} />
-            <InfoRow label="Phone Number" value={profile?.phone?.trim() || "Not set"} />
-            <InfoRow label="Email" value={profile?.email?.trim() || "Not added"} />
-            <InfoRow
-              label="Date of Birth"
-              value={
-                profile?.dateOfBirth
-                  ? `${profile.dateOfBirth}${age !== null ? ` (${age} yrs)` : ""}`
-                  : "Not set"
-              }
-            />
-            <InfoRow label="Home City" value={cityName || "Not set"} />
-            <InfoRow label="Occupation Category" value={occupationCatText} />
-            <InfoRow label="Occupation Details" value={occupationDetailText} isLast />
-          </View>
-        </View>
-
-        {/* Section Switcher */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={s.sectionTabRow}
+        {/* Top Soft Lavender Header + Hero Profile Card */}
+        <LinearGradient
+          colors={["#F6F2FC", "#EFE8FA", homeTheme.colors.SOFT_BACKGROUND]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={[s.heroTopWrap, { paddingTop: navbarHeight + 6 }]}
         >
-          {(
-            [
-              { key: "yatras", label: `My Yatras (${myYatras.length})` },
-              { key: "receipts", label: `Receipts (${receiptItems.length})` },
-              { key: "reviews", label: `My Reviews (${reviewItems.length})` },
-              { key: "settings", label: "Settings" },
-            ] as { key: ProfileSectionTab; label: string }[]
-          ).map((tab) => {
-            const active = activeTab === tab.key;
-            return (
-              <Pressable
-                key={tab.key}
-                style={[s.sectionTab, active && s.sectionTabActive]}
-                onPress={() => setActiveTab(tab.key)}
-              >
-                <Text style={[s.sectionTabText, active && s.sectionTabTextActive]}>
-                  {tab.label}
+          <View style={s.heroCard}>
+            <View style={s.heroTopRow}>
+              {avatarUri && !avatarFailed ? (
+                <Image
+                  source={{ uri: avatarUri }}
+                  style={s.avatar}
+                  contentFit="cover"
+                  onError={() => setAvatarFailed(true)}
+                />
+              ) : (
+                <View style={s.avatarFallback}>
+                  <Text style={s.avatarInitials}>
+                    {initialsForName(profile?.fullName || "Traveller")}
+                  </Text>
+                </View>
+              )}
+
+              <View style={s.identityCol}>
+                <Text style={s.heroName} numberOfLines={1}>
+                  {profile?.fullName?.trim() || "Complete your name"}
                 </Text>
+                <View style={s.cityInline}>
+                  <MapPin size={12} strokeWidth={2} color={homeTheme.colors.SECONDARY_TEXT} />
+                  <Text style={s.homeCityText} numberOfLines={1}>
+                    {cityName || "Add your home city"}
+                  </Text>
+                </View>
+              </View>
+            </View>
+
+            {/* Quick 3-column Summary */}
+            <View style={s.statsRow}>
+              <Pressable style={s.statBox} onPress={() => setActiveTab("yatras")}>
+                <Text style={s.statValue}>{myYatras.length}</Text>
+                <Text style={s.statLabel}>Yatras</Text>
               </Pressable>
-            );
-          })}
-        </ScrollView>
+              <View style={s.statDivider} />
+              <Pressable style={s.statBox} onPress={() => setActiveTab("receipts")}>
+                <Text style={s.statValue}>{receiptItems.length}</Text>
+                <Text style={s.statLabel}>Receipts</Text>
+              </Pressable>
+              <View style={s.statDivider} />
+              <Pressable style={s.statBox} onPress={() => setActiveTab("reviews")}>
+                <Text style={s.statValue}>{reviewItems.length}</Text>
+                <Text style={s.statLabel}>Reviews</Text>
+              </Pressable>
+            </View>
 
-        {error ? (
-          <View style={s.errorBanner}>
-            <Text style={s.errorText}>{error}</Text>
-            <Pressable onPress={() => void load()}>
-              <Text style={s.retryText}>Retry</Text>
-            </Pressable>
-          </View>
-        ) : null}
-
-        {loading ? (
-          <ProfileSkeleton />
-        ) : activeTab === "yatras" ? (
-          <View style={s.sectionBody}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={s.subChipRow}
+            {/* Sleek Profile Completion Strip */}
+            <Pressable
+              disabled={completion.isComplete}
+              onPress={() => router.push("/user/edit-profile")}
+              style={({ pressed }) => [
+                s.completionStrip,
+                !completion.isComplete && pressed && { opacity: 0.85 },
+              ]}
             >
-              {YATRA_FILTER_CHIPS.map((chip) => {
-                const active = yatraFilter === chip.key;
-                return (
-                  <Pressable
-                    key={chip.key}
-                    style={[s.subChip, active && s.subChipActive]}
-                    onPress={() => setYatraFilter(chip.key)}
+              <View style={s.completionHeaderRow}>
+                <View style={s.completionLeftRow}>
+                  <View
+                    style={[
+                      s.percentBadge,
+                      completion.isComplete && s.percentBadgeDone,
+                    ]}
                   >
-                    <Text style={[s.subChipText, active && s.subChipTextActive]}>
-                      {chip.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-
-            {visibleYatras.length === 0 ? (
-              <View style={s.emptyCard}>
-                <Text style={s.emptyTitle}>No Yatras in this category</Text>
-                <Text style={s.emptySub}>
-                  {yatraFilter === "all"
-                    ? "Explore upcoming Yatras and express interest to start planning your pilgrimage."
-                    : `You don't have any Yatras under "${YATRA_FILTER_CHIPS.find((c) => c.key === yatraFilter)?.label}".`}
-                </Text>
-                <Pressable style={s.primaryBtn} onPress={() => router.push("/user/search")}>
-                  <Text style={s.primaryBtnText}>Discover Yatras</Text>
-                </Pressable>
-              </View>
-            ) : (
-              visibleYatras.map((item) => {
-                const tone = statusTone(item.category);
-                return (
-                  <View key={item.key} style={s.itemCard}>
-                    <View style={s.itemTop}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={s.itemTitle}>{item.yatraName}</Text>
-                        <Text style={s.itemMeta}>
-                          {item.organiserName}
-                          {item.routeLabel ? ` · ${item.routeLabel}` : ""}
-                        </Text>
-                        {item.dateLabel ? <Text style={s.itemDate}>{item.dateLabel}</Text> : null}
-                      </View>
-                      <View style={[s.statusPill, { backgroundColor: tone.bg }]}>
-                        <Text style={[s.statusPillText, { color: tone.fg }]}>
-                          {item.statusLabel}
-                        </Text>
-                      </View>
-                    </View>
-
-                    {item.rejectionReason ? (
-                      <Text style={s.reasonText}>Note: {item.rejectionReason}</Text>
+                    {completion.isComplete ? (
+                      <CheckCircle2
+                        size={12}
+                        strokeWidth={2.4}
+                        color={homeTheme.colors.SUCCESS}
+                      />
                     ) : null}
-
-                    <View style={s.itemActions}>
-                      {item.canPay && item.interestId ? (
-                        <Pressable
-                          style={s.primaryBtnSmall}
-                          onPress={() =>
-                            router.push({
-                              pathname: "/user/pay/[interestId]",
-                              params: { interestId: item.interestId! },
-                            })
-                          }
-                        >
-                          <Text style={s.primaryBtnText}>Pay Now</Text>
-                        </Pressable>
-                      ) : null}
-
-                      {item.canReview ? (
-                        <Pressable
-                          style={s.primaryBtnSmall}
-                          onPress={() =>
-                            router.push({
-                              pathname: "/user/review/[yatraId]",
-                              params: { yatraId: item.yatraId },
-                            })
-                          }
-                        >
-                          <Text style={s.primaryBtnText}>Write Review</Text>
-                        </Pressable>
-                      ) : null}
-
-                      <Pressable
-                        style={s.ghostBtnSmall}
-                        onPress={() => router.push(`/user/yatra/${item.yatraId}`)}
-                      >
-                        <Text style={s.ghostBtnText}>View Yatra</Text>
-                      </Pressable>
-                    </View>
-                  </View>
-                );
-              })
-            )}
-          </View>
-        ) : activeTab === "receipts" ? (
-          <View style={s.sectionBody}>
-            {receiptItems.length === 0 ? (
-              <View style={s.emptyCard}>
-                <Text style={s.emptyTitle}>No payment receipts yet</Text>
-                <Text style={s.emptySub}>
-                  Completed Yatra payments and receipts appear here once your interest request is
-                  approved and paid.
-                </Text>
-              </View>
-            ) : (
-              receiptItems.map((item) => (
-                <View key={item.id} style={s.itemCard}>
-                  <View style={s.itemTop}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={s.itemTitle}>{item.yatraName}</Text>
-                      <Text style={s.amountText}>
-                        ₹{Number(item.amount).toLocaleString("en-IN")}
-                      </Text>
-                      <Text style={s.itemMeta}>
-                        {item.created_at.slice(0, 10)} · Booking: {item.bookingStatus}
-                      </Text>
-                      <Text style={s.itemDate}>
-                        Receipt: {item.receipt_number || "Pending receipt"}
-                      </Text>
-                    </View>
-                    <View
+                    <Text
                       style={[
-                        s.statusPill,
-                        {
-                          backgroundColor:
-                            item.status === "succeeded" ? colors.successSoft : colors.purpleSoft,
-                        },
+                        s.percentBadgeText,
+                        completion.isComplete && s.percentBadgeTextDone,
                       ]}
                     >
-                      <Text
-                        style={[
-                          s.statusPillText,
-                          { color: item.status === "succeeded" ? colors.success : colors.purpleDark },
-                        ]}
-                      >
-                        {item.status}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View style={s.itemActions}>
-                    <Pressable style={s.ghostBtnSmall} onPress={() => setSelectedReceipt(item)}>
-                      <Text style={s.ghostBtnText}>Receipt Details</Text>
-                    </Pressable>
-                  </View>
-                </View>
-              ))
-            )}
-          </View>
-        ) : activeTab === "reviews" ? (
-          <View style={s.sectionBody}>
-            {reviewItems.length === 0 ? (
-              <View style={s.emptyCard}>
-                <Text style={s.emptyTitle}>No reviews submitted yet</Text>
-                <Text style={s.emptySub}>
-                  After completing a confirmed Yatra, you can share a rating and review from My
-                  Yatras or the Yatra detail page.
-                </Text>
-              </View>
-            ) : (
-              reviewItems.map((rev) => (
-                <View key={rev.id} style={s.itemCard}>
-                  <View style={s.itemTop}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={s.itemTitle}>{rev.yatraName}</Text>
-                      <Text style={s.itemMeta}>{rev.organiserName}</Text>
-                    </View>
-                    <View style={s.ratingBadge}>
-                      <Text style={s.ratingText}>★ {rev.rating}/5</Text>
-                    </View>
-                  </View>
-                  {rev.body ? <Text style={s.reviewBody}>{rev.body}</Text> : null}
-                  <View style={s.reviewFooter}>
-                    <Text style={s.itemDate}>
-                      {rev.created_at.slice(0, 10)} · Status: {rev.status}
+                      {completion.percent}%
                     </Text>
-                    <Pressable
-                      onPress={() =>
-                        router.push({
-                          pathname: "/user/review/[yatraId]",
-                          params: { yatraId: rev.yatra_id },
-                        })
-                      }
-                    >
-                      <Text style={s.cardEditLink}>Edit Review</Text>
-                    </Pressable>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.completionTitle}>
+                      {completion.isComplete ? "Profile Ready" : "Profile Completion"}
+                    </Text>
+                    <Text style={s.completionSub} numberOfLines={1}>
+                      {completion.isComplete
+                        ? "All details completed for Yatra requests"
+                        : `Missing: ${completion.missingFields.join(", ")}`}
+                    </Text>
                   </View>
                 </View>
-              ))
-            )}
-          </View>
-        ) : (
-          <View style={s.sectionBody}>
-            {/* Settings: Account Information & Notifications */}
-            <View style={s.card}>
-              <Text style={s.cardTitle}>Account Information</Text>
-              <View style={s.infoGrid}>
-                <InfoRow label="Role" value="Traveller" />
-                <InfoRow label="Phone" value={profile?.phone || "—"} />
-                <InfoRow
-                  label="Status"
-                  value={profile?.isActive ? "Active" : "Inactive"}
-                  isLast
+
+                {!completion.isComplete ? (
+                  <ChevronRight
+                    size={16}
+                    strokeWidth={2}
+                    color={homeTheme.colors.PRIMARY_PURPLE}
+                  />
+                ) : null}
+              </View>
+
+              <View style={s.progressTrack}>
+                <View
+                  style={[
+                    s.progressFill,
+                    completion.isComplete && s.progressFillDone,
+                    { width: `${completion.percent}%` },
+                  ]}
                 />
               </View>
+            </Pressable>
+          </View>
+        </LinearGradient>
 
-              <Text style={[s.cardTitle, { marginTop: 10 }]}>Notification Preferences</Text>
-              <View style={s.prefWrap}>
-                <Pressable
-                  style={[s.prefRow, profile?.notifyDiscovery && s.prefRowActive]}
-                  onPress={() => void toggleNotificationPref("discovery")}
-                  disabled={prefsBusy}
-                >
-                  <Text style={s.prefLabel}>Discovery Updates</Text>
-                  <Text style={s.prefVal}>{profile?.notifyDiscovery ? "On" : "Off"}</Text>
-                </Pressable>
-                <Pressable
-                  style={[s.prefRow, profile?.notifyBooking && s.prefRowActive]}
-                  onPress={() => void toggleNotificationPref("booking")}
-                  disabled={prefsBusy}
-                >
-                  <Text style={s.prefLabel}>Booking & Seat Alerts</Text>
-                  <Text style={s.prefVal}>{profile?.notifyBooking ? "On" : "Off"}</Text>
-                </Pressable>
-                <Pressable
-                  style={[s.prefRow, profile?.notifyTravel && s.prefRowActive]}
-                  onPress={() => void toggleNotificationPref("travel")}
-                  disabled={prefsBusy}
-                >
-                  <Text style={s.prefLabel}>Group & Travel Updates</Text>
-                  <Text style={s.prefVal}>{profile?.notifyTravel ? "On" : "Off"}</Text>
-                </Pressable>
-              </View>
-            </View>
-
-            {/* Settings: Privacy */}
-            <View style={s.card}>
-              <Text style={s.cardTitle}>Privacy & Safety</Text>
-              <Text style={s.privacyText}>
-                Public Yatra profiles only display your profile photo, full name, home city, and
-                occupation category/details. Your phone number, email, date of birth, and emergency
-                contact details are kept private and are never returned by public profile queries.
-              </Text>
-
-              <View style={s.itemActions}>
-                <Pressable
-                  style={s.ghostBtnSmall}
-                  onPress={() =>
-                    setPolicyModal({
-                      title: "Privacy Policy",
-                      body:
-                        settings?.privacy ||
-                        "Your personal contact information is protected and visible only to you and verified organisers for bookings you submit.",
-                    })
-                  }
-                >
-                  <Text style={s.ghostBtnText}>Privacy Policy</Text>
-                </Pressable>
-                <Pressable
-                  style={s.ghostBtnSmall}
-                  onPress={() =>
-                    setPolicyModal({
-                      title: "Terms & Cancellation",
-                      body:
-                        [settings?.terms, settings?.cancellation_policy].filter(Boolean).join("\n\n") ||
-                        "Standard Yatra booking terms and cancellation guidelines apply.",
-                    })
-                  }
-                >
-                  <Text style={s.ghostBtnText}>Terms & Cancellation</Text>
-                </Pressable>
+        <View style={s.bodyContainer}>
+          {/* Collapsible Personal Information Card */}
+          <View style={[s.card, s.personalInfoCard]}>
+            <Pressable
+              onPress={togglePersonalInfo}
+              style={s.cardHeaderRow}
+              accessibilityRole="button"
+              accessibilityLabel="Toggle personal information"
+            >
+              <View style={s.cardHeaderLeft}>
+                <View style={s.cardIconBadge}>
+                  <UserRound size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.cardTitle}>Personal Information</Text>
+                  <Text style={s.cardSub} numberOfLines={1}>
+                    {profile?.phone?.trim() || profile?.email?.trim() || "View personal details"}
+                  </Text>
+                </View>
               </View>
 
-              {supportSummary ? <Text style={s.itemDate}>Support: {supportSummary}</Text> : null}
-              <Pressable
-                style={[s.ghostBtnSmall, { alignSelf: "flex-start" }]}
-                onPress={() => router.push("/user/support")}
+              <View style={s.cardHeaderActions}>
+                <Pressable
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    router.push("/user/edit-profile");
+                  }}
+                  hitSlop={8}
+                  style={({ pressed }) => [s.headerMiniIconBtn, pressed && { opacity: 0.75 }]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit personal information"
+                >
+                  <Pencil size={14} strokeWidth={2.1} color={homeTheme.colors.PRIMARY_PURPLE} />
+                </Pressable>
+
+                <View style={s.headerMiniIconBtn}>
+                  <Animated.View style={{ transform: [{ rotate: infoChevronRotate }] }}>
+                    <ChevronDown
+                      size={16}
+                      strokeWidth={2.2}
+                      color={homeTheme.colors.PRIMARY_PURPLE}
+                    />
+                  </Animated.View>
+                </View>
+              </View>
+            </Pressable>
+
+            <Animated.View
+              pointerEvents={personalInfoOpen ? "auto" : "none"}
+              style={[
+                s.accordionClip,
+                { height: infoAnimatedHeight, opacity: infoBodyOpacity },
+              ]}
+            >
+              <View
+                style={s.infoMeasuredWrap}
+                onLayout={(e) => {
+                  const h = Math.ceil(e.nativeEvent.layout.height);
+                  if (h > 0 && Math.abs(h - personalInfoHeight) > 1) {
+                    setPersonalInfoHeight(h);
+                  }
+                }}
               >
-                <Text style={s.ghostBtnText}>Contact Support</Text>
+                <View style={s.infoDivider} />
+                <View style={s.infoGrid}>
+                  <InfoRow label="Full Name" value={profile?.fullName?.trim() || "Not set"} />
+                  <InfoRow label="Phone Number" value={profile?.phone?.trim() || "Not set"} />
+                  <InfoRow label="Email" value={profile?.email?.trim() || "Not added"} />
+                  <InfoRow
+                    label="Date of Birth"
+                    value={
+                      profile?.dateOfBirth
+                        ? `${profile.dateOfBirth}${age !== null ? ` (${age} yrs)` : ""}`
+                        : "Not set"
+                    }
+                  />
+                  <InfoRow label="Home City" value={cityName || "Not set"} />
+                  <InfoRow label="Occupation" value={occupationCatText} />
+                  <InfoRow label="Occupation Details" value={occupationDetailText} isLast />
+                </View>
+              </View>
+            </Animated.View>
+          </View>
+
+          {/* Fixed-Row Segmented Section Switcher */}
+          <View style={s.segmentedBar}>
+            {sectionTabs.map((tab) => {
+              const active = activeTab === tab.key;
+              return (
+                <Pressable
+                  key={tab.key}
+                  style={({ pressed }) => [
+                    s.segmentItem,
+                    active && s.segmentItemActive,
+                    pressed && !active && { opacity: 0.78 },
+                  ]}
+                  onPress={() => setActiveTab(tab.key)}
+                >
+                  <Text
+                    style={[s.segmentText, active && s.segmentTextActive]}
+                    numberOfLines={1}
+                  >
+                    {tab.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          {error ? (
+            <View style={s.errorBanner}>
+              <Text style={s.errorText}>{error}</Text>
+              <Pressable onPress={() => void load()}>
+                <Text style={s.retryText}>Retry</Text>
               </Pressable>
             </View>
-          </View>
-        )}
+          ) : null}
 
-        {/* Always-accessible Logout */}
-        <Pressable
-          style={[s.logoutBtn, logoutBusy && { opacity: 0.65 }]}
-          onPress={() => void handleLogout()}
-          disabled={logoutBusy}
-        >
-          {logoutBusy ? (
-            <ActivityIndicator color={colors.white} />
+          {loading ? (
+            <ProfileSkeleton />
+          ) : activeTab === "yatras" ? (
+            <View style={s.sectionBody}>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={s.subChipScroll}
+                contentContainerStyle={s.subChipRow}
+              >
+                {YATRA_FILTER_CHIPS.map((chip) => {
+                  const active = yatraFilter === chip.key;
+                  return (
+                    <Pressable
+                      key={chip.key}
+                      style={[s.subChip, active && s.subChipActive]}
+                      onPress={() => setYatraFilter(chip.key)}
+                    >
+                      <Text style={[s.subChipText, active && s.subChipTextActive]}>
+                        {chip.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+
+              {visibleYatras.length === 0 ? (
+                <View style={s.emptyCard}>
+                  <View style={s.emptyIconBox}>
+                    <Compass size={20} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+                  </View>
+                  <Text style={s.emptyTitle}>No Yatras in this category</Text>
+                  <Text style={s.emptySub}>
+                    {yatraFilter === "all"
+                      ? "Explore upcoming Yatras and express interest to start planning your pilgrimage."
+                      : `You don't have any Yatras under "${YATRA_FILTER_CHIPS.find((c) => c.key === yatraFilter)?.label}".`}
+                  </Text>
+                  <Pressable style={s.primaryBtn} onPress={() => router.push("/user/search")}>
+                    <Text style={s.primaryBtnText}>Discover Yatras</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                visibleYatras.map((item) => (
+                  <ProfileYatraCard
+                    key={item.key}
+                    item={item}
+                    onPressYatra={() => router.push(`/user/yatra/${item.yatraId}`)}
+                    onPressPay={() =>
+                      item.interestId &&
+                      router.push({
+                        pathname: "/user/pay/[interestId]",
+                        params: { interestId: item.interestId },
+                      })
+                    }
+                    onPressReview={() =>
+                      router.push({
+                        pathname: "/user/review/[yatraId]",
+                        params: { yatraId: item.yatraId },
+                      })
+                    }
+                  />
+                ))
+              )}
+            </View>
+          ) : activeTab === "receipts" ? (
+            <View style={s.sectionBody}>
+              {receiptItems.length === 0 ? (
+                <View style={s.emptyCard}>
+                  <View style={s.emptyIconBox}>
+                    <Receipt size={20} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+                  </View>
+                  <Text style={s.emptyTitle}>No payment receipts yet</Text>
+                  <Text style={s.emptySub}>
+                    Completed Yatra payments and receipts appear here once your interest request is
+                    approved and paid.
+                  </Text>
+                </View>
+              ) : (
+                receiptItems.map((item) => (
+                  <ProfileReceiptCard
+                    key={item.id}
+                    item={item}
+                    onPressDetails={() => setSelectedReceipt(item)}
+                  />
+                ))
+              )}
+            </View>
+          ) : activeTab === "reviews" ? (
+            <View style={s.sectionBody}>
+              {reviewItems.length === 0 ? (
+                <View style={s.emptyCard}>
+                  <View style={s.emptyIconBox}>
+                    <Star size={20} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+                  </View>
+                  <Text style={s.emptyTitle}>No reviews submitted yet</Text>
+                  <Text style={s.emptySub}>
+                    After completing a confirmed Yatra, you can share a rating and review from My
+                    Yatras or the Yatra detail page.
+                  </Text>
+                </View>
+              ) : (
+                reviewItems.map((rev) => (
+                  <ProfileReviewCard
+                    key={rev.id}
+                    item={rev}
+                    onEdit={() =>
+                      router.push({
+                        pathname: "/user/review/[yatraId]",
+                        params: { yatraId: rev.yatra_id },
+                      })
+                    }
+                  />
+                ))
+              )}
+            </View>
           ) : (
-            <Text style={s.logoutBtnText}>Log Out</Text>
-          )}
-        </Pressable>
-      </ScrollView>
+            <View style={s.sectionBody}>
+              {/* Notification Preferences */}
+              <View style={s.card}>
+                <View style={s.cardTitleRow}>
+                  <Bell size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+                  <Text style={s.cardTitle}>Notification Preferences</Text>
+                </View>
 
-      {/* Receipt Details Modal */}
+                <View style={s.prefWrap}>
+                  <View style={s.prefRow}>
+                    <View style={s.prefTextCol}>
+                      <Text style={s.prefLabel}>Discovery Updates</Text>
+                      <Text style={s.prefSub}>New Yatras from your city & destinations</Text>
+                    </View>
+                    <Switch
+                      value={Boolean(profile?.notifyDiscovery)}
+                      onValueChange={() => void toggleNotificationPref("discovery")}
+                      disabled={prefsBusy}
+                      trackColor={{
+                        false: homeTheme.colors.BORDER,
+                        true: homeTheme.colors.PRIMARY_PURPLE,
+                      }}
+                      thumbColor={homeTheme.colors.WHITE}
+                    />
+                  </View>
+
+                  <View style={s.prefRow}>
+                    <View style={s.prefTextCol}>
+                      <Text style={s.prefLabel}>Booking & Seat Alerts</Text>
+                      <Text style={s.prefSub}>Approvals, payment & confirmation updates</Text>
+                    </View>
+                    <Switch
+                      value={Boolean(profile?.notifyBooking)}
+                      onValueChange={() => void toggleNotificationPref("booking")}
+                      disabled={prefsBusy}
+                      trackColor={{
+                        false: homeTheme.colors.BORDER,
+                        true: homeTheme.colors.PRIMARY_PURPLE,
+                      }}
+                      thumbColor={homeTheme.colors.WHITE}
+                    />
+                  </View>
+
+                  <View style={s.prefRow}>
+                    <View style={s.prefTextCol}>
+                      <Text style={s.prefLabel}>Group & Travel Updates</Text>
+                      <Text style={s.prefSub}>Messages & announcements from group chats</Text>
+                    </View>
+                    <Switch
+                      value={Boolean(profile?.notifyTravel)}
+                      onValueChange={() => void toggleNotificationPref("travel")}
+                      disabled={prefsBusy}
+                      trackColor={{
+                        false: homeTheme.colors.BORDER,
+                        true: homeTheme.colors.PRIMARY_PURPLE,
+                      }}
+                      thumbColor={homeTheme.colors.WHITE}
+                    />
+                  </View>
+                </View>
+              </View>
+
+              {/* Privacy, Policies & Support */}
+              <View style={s.card}>
+                <View style={s.cardTitleRow}>
+                  <ShieldCheck size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+                  <Text style={s.cardTitle}>Privacy, Policies & Support</Text>
+                </View>
+
+                <Text style={s.privacyText}>
+                  Public Yatra profiles only display your photo, full name, home city, and
+                  occupation. Phone number, email, date of birth, and emergency contact details
+                  stay private.
+                </Text>
+
+                <View style={s.policyActionsCol}>
+                  <Pressable
+                    style={({ pressed }) => [s.policyLinkRow, pressed && { opacity: 0.8 }]}
+                    onPress={() =>
+                      setPolicyModal({
+                        title: "Privacy Policy",
+                        body:
+                          settings?.privacy ||
+                          "Your personal contact information is protected and visible only to you and verified organisers for bookings you submit.",
+                      })
+                    }
+                  >
+                    <FileText size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+                    <Text style={s.policyLinkText}>Privacy Policy</Text>
+                    <ChevronRight
+                      size={15}
+                      strokeWidth={2}
+                      color={homeTheme.colors.SECONDARY_TEXT}
+                    />
+                  </Pressable>
+
+                  <Pressable
+                    style={({ pressed }) => [s.policyLinkRow, pressed && { opacity: 0.8 }]}
+                    onPress={() =>
+                      setPolicyModal({
+                        title: "Terms & Cancellation",
+                        body:
+                          [settings?.terms, settings?.cancellation_policy]
+                            .filter(Boolean)
+                            .join("\n\n") ||
+                          "Standard Yatra booking terms and cancellation guidelines apply.",
+                      })
+                    }
+                  >
+                    <FileText size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+                    <Text style={s.policyLinkText}>Terms & Cancellation</Text>
+                    <ChevronRight
+                      size={15}
+                      strokeWidth={2}
+                      color={homeTheme.colors.SECONDARY_TEXT}
+                    />
+                  </Pressable>
+
+                  <Pressable
+                    style={({ pressed }) => [s.policyLinkRow, pressed && { opacity: 0.8 }]}
+                    onPress={() => router.push("/user/support")}
+                  >
+                    <Headphones
+                      size={15}
+                      strokeWidth={2}
+                      color={homeTheme.colors.PRIMARY_PURPLE}
+                    />
+                    <Text style={s.policyLinkText}>Contact Support</Text>
+                    <ChevronRight
+                      size={15}
+                      strokeWidth={2}
+                      color={homeTheme.colors.SECONDARY_TEXT}
+                    />
+                  </Pressable>
+                </View>
+
+                {supportSummary ? (
+                  <Text style={s.supportMeta}>Support: {supportSummary}</Text>
+                ) : null}
+              </View>
+            </View>
+          )}
+
+          {/* Log Out CTA */}
+          <Pressable
+            style={({ pressed }) => [
+              s.logoutBtn,
+              logoutBusy && { opacity: 0.65 },
+              pressed && !logoutBusy && { opacity: 0.88 },
+            ]}
+            onPress={() => void handleLogout()}
+            disabled={logoutBusy}
+          >
+            {logoutBusy ? (
+              <ActivityIndicator color="#B42318" size="small" />
+            ) : (
+              <>
+                <LogOut size={16} strokeWidth={2} color="#B42318" />
+                <Text style={s.logoutBtnText}>Log Out</Text>
+              </>
+            )}
+          </Pressable>
+        </View>
+      </Animated.ScrollView>
+
+      <TravellerHomeNavbar
+        backdropOpacity={backdropOpacity}
+        unreadCount={unreadNotificationsCount}
+      />
+
+      {/* Receipt Details Bottom Sheet Modal */}
       <Modal
         visible={Boolean(selectedReceipt)}
         transparent
-        animationType="fade"
+        animationType="slide"
         onRequestClose={() => setSelectedReceipt(null)}
       >
         <Pressable style={s.modalBackdrop} onPress={() => setSelectedReceipt(null)}>
-          <Pressable style={s.modalCard} onPress={() => {}}>
-            <View style={s.cardHeaderRow}>
+          <Pressable
+            style={[s.modalSheet, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}
+            onPress={() => undefined}
+          >
+            <View style={s.modalHandle} />
+            <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Payment Receipt</Text>
-              <Pressable onPress={() => setSelectedReceipt(null)}>
-                <Text style={s.cardEditLink}>Close</Text>
+              <Pressable
+                onPress={() => setSelectedReceipt(null)}
+                hitSlop={8}
+                style={s.modalCloseBtn}
+              >
+                <X size={17} strokeWidth={2} color={homeTheme.colors.SECONDARY_TEXT} />
               </Pressable>
             </View>
+
             {selectedReceipt ? (
               <View style={s.infoGrid}>
                 <InfoRow
@@ -836,56 +1015,60 @@ export default function ProfileScreen() {
       <Modal
         visible={Boolean(policyModal)}
         transparent
-        animationType="fade"
+        animationType="slide"
         onRequestClose={() => setPolicyModal(null)}
       >
         <Pressable style={s.modalBackdrop} onPress={() => setPolicyModal(null)}>
-          <Pressable style={s.modalCard} onPress={() => {}}>
-            <View style={s.cardHeaderRow}>
+          <Pressable
+            style={[s.modalSheet, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}
+            onPress={() => undefined}
+          >
+            <View style={s.modalHandle} />
+            <View style={s.modalHeader}>
               <Text style={s.modalTitle}>{policyModal?.title}</Text>
-              <Pressable onPress={() => setPolicyModal(null)}>
-                <Text style={s.cardEditLink}>Close</Text>
+              <Pressable onPress={() => setPolicyModal(null)} hitSlop={8} style={s.modalCloseBtn}>
+                <X size={17} strokeWidth={2} color={homeTheme.colors.SECONDARY_TEXT} />
               </Pressable>
             </View>
-            <ScrollView style={{ maxHeight: 320 }}>
+            <ScrollView style={{ maxHeight: 340 }} showsVerticalScrollIndicator={false}>
               <Text style={s.privacyText}>{policyModal?.body}</Text>
             </ScrollView>
           </Pressable>
         </Pressable>
       </Modal>
-    </SafeAreaView>
-  );
-}
-
-function InfoRow({
-  label,
-  value,
-  isLast = false,
-}: {
-  label: string;
-  value: string;
-  isLast?: boolean;
-}) {
-  return (
-    <View style={[s.infoRow, isLast && s.infoRowLast]}>
-      <Text style={s.infoLabel}>{label}</Text>
-      <Text style={s.infoValue}>{value}</Text>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bgSoft },
-  scroll: { flex: 1 },
-  scrollContent: { padding: 16, paddingBottom: 36, gap: 14 },
+  root: {
+    flex: 1,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
+  },
+  scroll: {
+    flex: 1,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
+  },
+  scrollContent: {
+    flexGrow: 1,
+  },
 
+  heroTopWrap: {
+    paddingHorizontal: 18,
+    paddingBottom: 12,
+  },
   heroCard: {
-    backgroundColor: colors.white,
+    backgroundColor: homeTheme.colors.WHITE,
     borderRadius: 18,
-    padding: 16,
+    padding: 15,
     borderWidth: 1,
-    borderColor: colors.line,
-    gap: 14,
+    borderColor: homeTheme.colors.BORDER,
+    gap: 13,
+    shadowColor: homeTheme.colors.DEEP_PURPLE,
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 2,
   },
   heroTopRow: {
     flexDirection: "row",
@@ -893,139 +1076,276 @@ const s = StyleSheet.create({
     gap: 12,
   },
   avatar: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: colors.purpleSoft,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
   },
   avatarFallback: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: colors.purpleSoft,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "#DFCAF6",
+    borderColor: "rgba(104, 69, 184, 0.22)",
   },
   avatarInitials: {
-    fontSize: 20,
-    fontWeight: "800",
-    color: colors.purpleDark,
+    fontSize: 19,
+    fontFamily: homeTheme.fonts.bold,
+    fontWeight: "700",
+    color: homeTheme.colors.PRIMARY_PURPLE,
+  },
+  identityCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 4,
   },
   heroName: {
-    fontSize: 19,
-    fontWeight: "800",
-    color: colors.ink,
+    fontSize: 17,
+    lineHeight: 22,
+    fontFamily: homeTheme.fonts.bold,
+    fontWeight: "700",
+    color: homeTheme.colors.DEEP_PURPLE,
   },
   badgeRow: {
     flexDirection: "row",
     alignItems: "center",
     flexWrap: "wrap",
-    gap: 8,
+    gap: 7,
   },
   rolePill: {
-    backgroundColor: colors.purpleSoft,
-    paddingHorizontal: 9,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 999,
   },
   rolePillText: {
-    fontSize: 11.5,
-    fontWeight: "700",
-    color: colors.purple,
+    fontSize: 11,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_PURPLE,
+  },
+  cityInline: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    flexShrink: 1,
   },
   homeCityText: {
-    fontSize: 12.5,
-    fontWeight: "600",
-    color: colors.muted,
+    fontSize: 12,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
     flexShrink: 1,
   },
   editBtn: {
-    backgroundColor: colors.purple,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
     borderRadius: 10,
   },
   editBtnText: {
-    color: colors.white,
-    fontSize: 12.5,
-    fontWeight: "700",
+    color: homeTheme.colors.PRIMARY_PURPLE,
+    fontSize: 12,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
   },
 
-  completionBox: {
-    backgroundColor: "#FAF5FF",
+  statsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
     borderRadius: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: "#E4D3F9",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: homeTheme.colors.BORDER,
+    paddingVertical: 9,
+  },
+  statBox: {
+    flex: 1,
+    alignItems: "center",
+    gap: 1,
+  },
+  statValue: {
+    fontSize: 15,
+    lineHeight: 19,
+    fontFamily: homeTheme.fonts.bold,
+    fontWeight: "700",
+    color: homeTheme.colors.DEEP_PURPLE,
+  },
+  statLabel: {
+    fontSize: 11,
+    lineHeight: 14,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
+  },
+  statDivider: {
+    width: StyleSheet.hairlineWidth,
+    height: 24,
+    backgroundColor: homeTheme.colors.BORDER,
+  },
+
+  completionStrip: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: homeTheme.colors.BORDER,
+    paddingTop: 11,
     gap: 8,
   },
-  completionBoxDone: {
-    backgroundColor: colors.successSoft,
-    borderColor: "#C5E8D1",
-  },
-  completionTop: {
+  completionHeaderRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
   },
+  completionLeftRow: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  percentBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+  },
+  percentBadgeDone: {
+    backgroundColor: "#ECFDF3",
+  },
+  percentBadgeText: {
+    fontSize: 12,
+    lineHeight: 15,
+    fontFamily: homeTheme.fonts.bold,
+    fontWeight: "700",
+    color: homeTheme.colors.PRIMARY_PURPLE,
+  },
+  percentBadgeTextDone: {
+    color: homeTheme.colors.SUCCESS,
+  },
   completionTitle: {
     fontSize: 12.5,
-    fontWeight: "800",
-    color: colors.purpleDark,
+    lineHeight: 16,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
   },
-  completionTitleDone: {
-    color: colors.success,
-  },
-  completeLink: {
-    fontSize: 12.5,
-    fontWeight: "800",
-    color: colors.purple,
+  completionSub: {
+    fontSize: 11,
+    lineHeight: 15,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
   },
   progressTrack: {
-    height: 7,
+    height: 4,
     borderRadius: 999,
-    backgroundColor: "#E8DCF6",
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     overflow: "hidden",
   },
   progressFill: {
     height: "100%",
-    backgroundColor: colors.purple,
+    backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
     borderRadius: 999,
   },
   progressFillDone: {
-    backgroundColor: colors.success,
+    backgroundColor: homeTheme.colors.SUCCESS,
   },
-  completionHint: {
-    fontSize: 12,
-    color: colors.muted,
-    lineHeight: 17,
+
+  bodyContainer: {
+    paddingHorizontal: 18,
+    gap: 14,
   },
 
   card: {
-    backgroundColor: colors.white,
+    backgroundColor: homeTheme.colors.WHITE,
     borderRadius: 16,
-    padding: 15,
+    padding: 14,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: homeTheme.colors.BORDER,
     gap: 10,
+    shadowColor: homeTheme.colors.DEEP_PURPLE,
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
+  },
+  personalInfoCard: {
+    gap: 0,
   },
   cardHeaderRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 10,
+  },
+  cardHeaderLeft: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    minWidth: 0,
+  },
+  cardIconBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cardSub: {
+    fontSize: 11.5,
+    lineHeight: 15,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
+    marginTop: 1,
+  },
+  cardHeaderActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  headerMiniIconBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  accordionClip: {
+    overflow: "hidden",
+  },
+  infoMeasuredWrap: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+  },
+  infoDivider: {
+    marginTop: 10,
+    marginBottom: 4,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: homeTheme.colors.BORDER,
+  },
+  cardTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
   },
   cardTitle: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: colors.ink,
-  },
-  cardEditLink: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: colors.purple,
+    fontSize: 14,
+    lineHeight: 19,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
   },
   infoGrid: {
     gap: 2,
@@ -1036,188 +1356,109 @@ const s = StyleSheet.create({
     alignItems: "flex-start",
     gap: 12,
     paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.line,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: homeTheme.colors.BORDER,
   },
   infoRowLast: {
     borderBottomWidth: 0,
     paddingBottom: 2,
   },
   infoLabel: {
-    fontSize: 13,
-    color: colors.muted,
-    fontWeight: "600",
+    fontSize: 12,
+    fontFamily: homeTheme.fonts.medium,
+    fontWeight: "500",
+    color: homeTheme.colors.SECONDARY_TEXT,
   },
   infoValue: {
     flex: 1,
     textAlign: "right",
-    fontSize: 13.5,
-    color: colors.ink,
+    fontSize: 12.5,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
+  },
+
+  segmentedBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: homeTheme.colors.WHITE,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+    padding: 4,
+    gap: 4,
+  },
+  segmentItem: {
+    flex: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  segmentItemActive: {
+    backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
+  },
+  segmentText: {
+    fontSize: 11.5,
+    lineHeight: 15,
+    fontFamily: homeTheme.fonts.medium,
+    fontWeight: "500",
+    color: homeTheme.colors.SECONDARY_TEXT,
+  },
+  segmentTextActive: {
+    color: homeTheme.colors.WHITE,
+    fontFamily: homeTheme.fonts.semibold,
     fontWeight: "600",
   },
 
-  sectionTabRow: {
-    gap: 8,
-    paddingVertical: 2,
+  subChipScroll: {
+    flexGrow: 0,
   },
-  sectionTab: {
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 999,
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  sectionTabActive: {
-    backgroundColor: colors.purple,
-    borderColor: colors.purple,
-  },
-  sectionTabText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: colors.ink,
-  },
-  sectionTabTextActive: {
-    color: colors.white,
-  },
-
   subChipRow: {
-    gap: 8,
-    paddingBottom: 4,
+    gap: 7,
+    paddingBottom: 2,
   },
   subChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
     borderRadius: 999,
-    backgroundColor: colors.white,
+    backgroundColor: homeTheme.colors.WHITE,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: homeTheme.colors.BORDER,
   },
   subChipActive: {
-    backgroundColor: colors.purpleSoft,
-    borderColor: colors.purple,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    borderColor: "rgba(104, 69, 184, 0.4)",
   },
   subChipText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: colors.muted,
+    fontSize: 11.5,
+    lineHeight: 15,
+    fontFamily: homeTheme.fonts.medium,
+    fontWeight: "500",
+    color: homeTheme.colors.SECONDARY_TEXT,
   },
   subChipTextActive: {
-    color: colors.purpleDark,
-    fontWeight: "800",
+    color: homeTheme.colors.PRIMARY_PURPLE,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
   },
 
   sectionBody: {
-    gap: 12,
-  },
-  itemCard: {
-    backgroundColor: colors.white,
-    borderRadius: 16,
-    padding: 15,
-    borderWidth: 1,
-    borderColor: colors.line,
     gap: 10,
   },
-  itemTop: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    gap: 10,
-  },
-  itemTitle: {
-    fontSize: 15.5,
-    fontWeight: "800",
-    color: colors.ink,
-  },
-  itemMeta: {
-    fontSize: 13,
-    color: colors.muted,
-    marginTop: 2,
-  },
-  itemDate: {
-    fontSize: 12,
-    color: colors.muted,
-    marginTop: 2,
-  },
-  amountText: {
-    fontSize: 17,
-    fontWeight: "800",
-    color: colors.purpleDark,
-    marginTop: 3,
-  },
-  statusPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-    alignSelf: "flex-start",
-  },
-  statusPillText: {
-    fontSize: 11.5,
-    fontWeight: "800",
-    textTransform: "capitalize",
-  },
-  reasonText: {
-    fontSize: 12.5,
-    color: colors.danger,
-  },
-  itemActions: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  primaryBtn: {
-    backgroundColor: colors.purple,
-    paddingHorizontal: 18,
-    paddingVertical: 11,
-    borderRadius: 10,
-  },
-  primaryBtnSmall: {
-    backgroundColor: colors.purple,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 10,
-  },
-  primaryBtnText: {
-    color: colors.white,
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  ghostBtnSmall: {
-    backgroundColor: colors.purpleSoft,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 10,
-  },
-  ghostBtnText: {
-    color: colors.purpleDark,
-    fontSize: 13,
-    fontWeight: "700",
-  },
 
-  ratingBadge: {
-    backgroundColor: "#FEF8E6",
-    borderWidth: 1,
-    borderColor: "#F2D785",
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
+  sectionHairline: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: homeTheme.colors.BORDER,
+    marginVertical: 2,
   },
-  ratingText: {
+  subHeading: {
     fontSize: 12.5,
-    fontWeight: "800",
-    color: "#8E6307",
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.DEEP_PURPLE,
   },
-  reviewBody: {
-    fontSize: 13.5,
-    color: colors.ink,
-    lineHeight: 20,
-  },
-  reviewFooter: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-
   prefWrap: {
     gap: 8,
   },
@@ -1225,116 +1466,202 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: colors.bgSoft,
+    gap: 12,
+    paddingVertical: 4,
+  },
+  prefTextCol: {
+    flex: 1,
+    gap: 1,
+  },
+  prefLabel: {
+    fontSize: 12.5,
+    fontFamily: homeTheme.fonts.medium,
+    fontWeight: "500",
+    color: homeTheme.colors.PRIMARY_TEXT,
+  },
+  prefSub: {
+    fontSize: 11,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
+  },
+
+  privacyText: {
+    fontSize: 12,
+    lineHeight: 18,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
+  },
+  policyActionsCol: {
+    gap: 6,
+  },
+  policyLinkRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: homeTheme.colors.BORDER,
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 11,
   },
-  prefRowActive: {
-    backgroundColor: colors.purpleSoft,
-    borderColor: "#DEC8F7",
+  policyLinkText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
   },
-  prefLabel: {
-    fontSize: 13.5,
-    fontWeight: "700",
-    color: colors.ink,
-  },
-  prefVal: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: colors.purple,
-  },
-
-  privacyText: {
-    fontSize: 13,
-    color: colors.muted,
-    lineHeight: 19,
-  },
-  logoutBtn: {
-    minHeight: 48,
-    backgroundColor: colors.danger,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  logoutBtnText: {
-    color: colors.white,
-    fontSize: 15,
-    fontWeight: "800",
+  supportMeta: {
+    fontSize: 11.5,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
   },
 
   emptyCard: {
-    backgroundColor: colors.white,
+    backgroundColor: homeTheme.colors.WHITE,
     borderRadius: 16,
-    padding: 22,
+    padding: 20,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: homeTheme.colors.BORDER,
     alignItems: "center",
     gap: 8,
   },
+  emptyIconBox: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 2,
+  },
   emptyTitle: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: colors.ink,
+    fontSize: 13.5,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
     textAlign: "center",
   },
   emptySub: {
-    fontSize: 13,
-    color: colors.muted,
+    fontSize: 12,
+    lineHeight: 17,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
     textAlign: "center",
-    lineHeight: 19,
+  },
+  primaryBtn: {
+    marginTop: 4,
+    backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  primaryBtnText: {
+    fontSize: 12.5,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.WHITE,
   },
 
   errorBanner: {
-    backgroundColor: "#FDECEC",
-    borderRadius: 12,
-    padding: 12,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 10,
+    backgroundColor: "#FEF3F2",
+    borderWidth: 1,
+    borderColor: "#FECDCA",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
   errorText: {
     flex: 1,
-    fontSize: 13,
-    color: colors.danger,
-    fontWeight: "600",
+    fontSize: 12,
+    fontFamily: homeTheme.fonts.medium,
+    fontWeight: "500",
+    color: "#B42318",
   },
   retryText: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: colors.purple,
+    fontSize: 12,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_PURPLE,
   },
 
-  skeletonWrap: { gap: 12 },
+  skeletonWrap: {
+    gap: 10,
+  },
   skeletonCard: {
-    height: 110,
-    backgroundColor: "#EFEAF5",
+    height: 112,
     borderRadius: 16,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
   },
   skeletonCardSmall: {
-    height: 84,
-    backgroundColor: "#F4EFFA",
+    height: 86,
     borderRadius: 16,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+  },
+
+  logoutBtn: {
+    marginTop: 4,
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: homeTheme.colors.WHITE,
+    borderWidth: 1,
+    borderColor: "#FECDCA",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  logoutBtnText: {
+    fontSize: 13.5,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: "#B42318",
   },
 
   modalBackdrop: {
     flex: 1,
-    backgroundColor: "rgba(33, 24, 43, 0.45)",
-    justifyContent: "center",
-    padding: 18,
+    backgroundColor: "rgba(37, 33, 45, 0.38)",
+    justifyContent: "flex-end",
   },
-  modalCard: {
-    backgroundColor: colors.white,
-    borderRadius: 18,
-    padding: 18,
-    gap: 12,
+  modalSheet: {
+    backgroundColor: homeTheme.colors.WHITE,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: 18,
+    paddingTop: 10,
+    maxHeight: "78%",
+    gap: 10,
+  },
+  modalHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: homeTheme.colors.BORDER,
+    alignSelf: "center",
+    marginBottom: 4,
+  },
+  modalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
   },
   modalTitle: {
-    fontSize: 17,
-    fontWeight: "800",
-    color: colors.ink,
+    fontSize: 15.5,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
+  },
+  modalCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
+    alignItems: "center",
+    justifyContent: "center",
   },
 });
