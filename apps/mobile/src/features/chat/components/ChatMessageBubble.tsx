@@ -1,7 +1,8 @@
 import { Image } from "expo-image";
-import { Megaphone, Pin } from "lucide-react-native";
+import { BadgeCheck, Megaphone, Pin } from "lucide-react-native";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
-import { formatChatTime } from "@/src/features/chat/chatHelpers";
+import { formatChatTime, initialsForName } from "@/src/features/chat/chatHelpers";
+import { mediaUrl } from "@/src/lib/env";
 import { homeTheme } from "@/src/theme";
 
 export type ChatMessageItem = {
@@ -18,7 +19,10 @@ type Props = {
   item: ChatMessageItem;
   isMine: boolean;
   senderName: string;
+  senderPhotoPath?: string | null;
   senderIsAdmin: boolean;
+  showSenderHeader: boolean;
+  isGroupedWithPrev: boolean;
   signedUri: string | null;
   canPin: boolean;
   onPressImage: (uri: string) => void;
@@ -27,19 +31,49 @@ type Props = {
 
 /**
  * Individual message bubble for Yatra group chats styled in JainVerse's homeTheme.
+ * Groups consecutive messages from the same sender and omits redundant "You" labels.
  */
 export function ChatMessageBubble({
   item,
   isMine,
   senderName,
+  senderPhotoPath,
   senderIsAdmin,
+  showSenderHeader,
+  isGroupedWithPrev,
   signedUri,
   canPin,
   onPressImage,
   onTogglePin,
 }: Props) {
+  const avatarUri = !isMine && showSenderHeader ? mediaUrl(senderPhotoPath) : null;
+  const hasBadges = item.is_announcement || item.is_pinned;
+  const shouldRenderMetaRow =
+    (!isMine && showSenderHeader) || hasBadges;
+
   return (
-    <View style={[styles.wrap, isMine ? styles.wrapMine : styles.wrapOther]}>
+    <View
+      style={[
+        styles.row,
+        isMine ? styles.rowMine : styles.rowOther,
+        isGroupedWithPrev ? styles.spacingGrouped : styles.spacingDefault,
+      ]}
+    >
+      {/* Left avatar slot on incoming messages so consecutive bubbles align cleanly */}
+      {!isMine ? (
+        <View style={styles.avatarSlot}>
+          {showSenderHeader ? (
+            avatarUri ? (
+              <Image source={{ uri: avatarUri }} style={styles.avatar} contentFit="cover" />
+            ) : (
+              <View style={[styles.avatarFallback, senderIsAdmin && styles.avatarFallbackOrg]}>
+                <Text style={styles.avatarInitials}>{initialsForName(senderName)}</Text>
+              </View>
+            )
+          ) : null}
+        </View>
+      ) : null}
+
       <View
         style={[
           styles.bubble,
@@ -47,40 +81,49 @@ export function ChatMessageBubble({
           item.is_announcement && !isMine && styles.bubbleAnnouncement,
         ]}
       >
-        <View style={styles.senderMetaRow}>
-          <Text
-            style={[
-              styles.senderName,
-              isMine && styles.senderNameMine,
-              senderIsAdmin && !isMine && styles.senderNameOrg,
-            ]}
-          >
-            {senderName}
-            {senderIsAdmin && !isMine ? " · Organiser" : ""}
-          </Text>
+        {shouldRenderMetaRow ? (
+          <View style={styles.senderMetaRow}>
+            {!isMine && showSenderHeader ? (
+              <View style={styles.senderIdentity}>
+                <Text
+                  style={[styles.senderName, senderIsAdmin && styles.senderNameOrg]}
+                  numberOfLines={1}
+                >
+                  {senderName}
+                </Text>
+                {senderIsAdmin ? (
+                  <BadgeCheck
+                    size={12}
+                    strokeWidth={2.2}
+                    color={homeTheme.colors.PRIMARY_PURPLE}
+                  />
+                ) : null}
+              </View>
+            ) : null}
 
-          {item.is_announcement ? (
-            <View style={[styles.badgePill, isMine && styles.badgePillMine]}>
-              <Megaphone
-                size={10}
-                strokeWidth={2.2}
-                color={isMine ? homeTheme.colors.WHITE : homeTheme.colors.PRIMARY_PURPLE}
-              />
-              <Text style={[styles.badgeText, isMine && styles.badgeTextMine]}>Announcement</Text>
-            </View>
-          ) : null}
+            {item.is_announcement ? (
+              <View style={[styles.badgePill, isMine && styles.badgePillMine]}>
+                <Megaphone
+                  size={10}
+                  strokeWidth={2.2}
+                  color={isMine ? homeTheme.colors.WHITE : homeTheme.colors.PRIMARY_PURPLE}
+                />
+                <Text style={[styles.badgeText, isMine && styles.badgeTextMine]}>Announcement</Text>
+              </View>
+            ) : null}
 
-          {item.is_pinned ? (
-            <View style={[styles.badgePill, isMine && styles.badgePillMine]}>
-              <Pin
-                size={10}
-                strokeWidth={2.2}
-                color={isMine ? homeTheme.colors.WHITE : homeTheme.colors.PRIMARY_PURPLE}
-              />
-              <Text style={[styles.badgeText, isMine && styles.badgeTextMine]}>Pinned</Text>
-            </View>
-          ) : null}
-        </View>
+            {item.is_pinned ? (
+              <View style={[styles.badgePill, isMine && styles.badgePillMine]}>
+                <Pin
+                  size={10}
+                  strokeWidth={2.2}
+                  color={isMine ? homeTheme.colors.WHITE : homeTheme.colors.PRIMARY_PURPLE}
+                />
+                <Text style={[styles.badgeText, isMine && styles.badgeTextMine]}>Pinned</Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
 
         {signedUri ? (
           <Pressable onPress={() => onPressImage(signedUri)}>
@@ -108,17 +151,19 @@ export function ChatMessageBubble({
         ) : null}
 
         <View style={styles.footerRow}>
-          <Text style={[styles.msgTime, isMine && styles.msgTimeMine]}>
-            {formatChatTime(item.created_at)}
-          </Text>
-
           {canPin ? (
             <Pressable onPress={() => onTogglePin(item)} hitSlop={8}>
               <Text style={[styles.actionLink, isMine && styles.actionLinkMine]}>
                 {item.is_pinned ? "Unpin" : "Pin"}
               </Text>
             </Pressable>
-          ) : null}
+          ) : (
+            <View />
+          )}
+
+          <Text style={[styles.msgTime, isMine && styles.msgTimeMine]}>
+            {formatChatTime(item.created_at)}
+          </Text>
         </View>
       </View>
     </View>
@@ -126,26 +171,62 @@ export function ChatMessageBubble({
 }
 
 const styles = StyleSheet.create({
-  wrap: {
+  row: {
     flexDirection: "row",
-    marginVertical: 2,
+    alignItems: "flex-end",
   },
-  wrapMine: {
+  rowMine: {
     justifyContent: "flex-end",
   },
-  wrapOther: {
+  rowOther: {
     justifyContent: "flex-start",
+    gap: 8,
+  },
+  spacingDefault: {
+    marginTop: 10,
+  },
+  spacingGrouped: {
+    marginTop: 3,
+  },
+  avatarSlot: {
+    width: 28,
+    alignItems: "center",
+    justifyContent: "flex-end",
+  },
+  avatar: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+  },
+  avatarFallback: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarFallbackOrg: {
+    borderWidth: 1,
+    borderColor: "rgba(104, 69, 184, 0.28)",
+  },
+  avatarInitials: {
+    fontSize: 10.5,
+    fontFamily: homeTheme.fonts.bold,
+    fontWeight: "700",
+    color: homeTheme.colors.PRIMARY_PURPLE,
   },
   bubble: {
-    maxWidth: "82%",
-    borderRadius: 16,
+    maxWidth: "78%",
+    borderRadius: 18,
     paddingHorizontal: 13,
-    paddingVertical: 10,
-    gap: 5,
+    paddingVertical: 9,
+    gap: 4,
   },
   bubbleMine: {
     backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
-    borderBottomRightRadius: 4,
+    borderBottomRightRadius: 5,
     shadowColor: homeTheme.colors.DEEP_PURPLE,
     shadowOpacity: 0.12,
     shadowRadius: 8,
@@ -156,7 +237,7 @@ const styles = StyleSheet.create({
     backgroundColor: homeTheme.colors.WHITE,
     borderWidth: 1,
     borderColor: homeTheme.colors.BORDER,
-    borderBottomLeftRadius: 4,
+    borderBottomLeftRadius: 5,
     shadowColor: homeTheme.colors.DEEP_PURPLE,
     shadowOpacity: 0.04,
     shadowRadius: 6,
@@ -165,23 +246,26 @@ const styles = StyleSheet.create({
   },
   bubbleAnnouncement: {
     backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
-    borderColor: "rgba(104, 69, 184, 0.3)",
+    borderColor: "rgba(104, 69, 184, 0.28)",
   },
   senderMetaRow: {
     flexDirection: "row",
     alignItems: "center",
     flexWrap: "wrap",
     gap: 6,
+    marginBottom: 1,
+  },
+  senderIdentity: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
   },
   senderName: {
     fontSize: 11.5,
     lineHeight: 15,
     fontFamily: homeTheme.fonts.semibold,
     fontWeight: "600",
-    color: homeTheme.colors.PRIMARY_TEXT,
-  },
-  senderNameMine: {
-    color: "rgba(255, 255, 255, 0.85)",
+    color: homeTheme.colors.DEEP_PURPLE,
   },
   senderNameOrg: {
     color: homeTheme.colors.PRIMARY_PURPLE,
@@ -208,13 +292,13 @@ const styles = StyleSheet.create({
     color: homeTheme.colors.WHITE,
   },
   msgImage: {
-    width: 218,
-    height: 168,
+    width: 214,
+    height: 164,
     borderRadius: 12,
     backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
   },
   msgImagePlaceholder: {
-    width: 218,
+    width: 214,
     height: 110,
     borderRadius: 12,
     backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
@@ -247,7 +331,8 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   msgTime: {
-    fontSize: 10.5,
+    fontSize: 10,
+    lineHeight: 13,
     fontFamily: homeTheme.fonts.regular,
     color: homeTheme.colors.SECONDARY_TEXT,
   },
@@ -255,7 +340,7 @@ const styles = StyleSheet.create({
     color: "rgba(255, 255, 255, 0.72)",
   },
   actionLink: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontFamily: homeTheme.fonts.semibold,
     fontWeight: "600",
     color: homeTheme.colors.PRIMARY_PURPLE,

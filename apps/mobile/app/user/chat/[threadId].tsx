@@ -6,12 +6,12 @@ import {
   ArrowLeft,
   BadgeCheck,
   Calendar,
-  ImagePlus,
   Info,
   MapPin,
   Megaphone,
   MessagesSquare,
   Pin,
+  Plus,
   Send,
   ShieldAlert,
   Users,
@@ -61,6 +61,22 @@ type ThreadYatraMeta = {
   organiserName: string;
   organiserVerified: boolean;
 };
+
+function formatChatDateDivider(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const now = new Date();
+  const todayStr = now.toDateString();
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (date.toDateString() === todayStr) return "Today";
+  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
+  return date.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: date.getFullYear() !== now.getFullYear() ? "numeric" : undefined,
+  });
+}
 
 function extractChatError(err: unknown, fallback: string): string {
   if (err instanceof Error && err.message) return err.message;
@@ -435,7 +451,7 @@ export default function ChatScreen() {
           <View style={s.loadingIconBox}>
             <ActivityIndicator color={homeTheme.colors.PRIMARY_PURPLE} size="small" />
           </View>
-          <Text style={s.stateTitle}>Checking group membership…</Text>
+          <Text style={s.stateTitle}>loading previous chats...</Text>
         </View>
       </SafeAreaView>
     );
@@ -508,7 +524,6 @@ export default function ChatScreen() {
             </Text>
             <Text style={s.headerSub} numberOfLines={1}>
               {members.length} {members.length === 1 ? "member" : "members"}
-              {yatraMeta?.routeLabel ? ` · ${yatraMeta.routeLabel}` : ""}
             </Text>
           </View>
         </Pressable>
@@ -526,15 +541,24 @@ export default function ChatScreen() {
 
       {/* Pinned Banner */}
       {pinnedMessages.length > 0 ? (
-        <View style={s.pinnedBanner}>
+        <Pressable
+          style={({ pressed }) => [s.pinnedBanner, pressed && { opacity: 0.85 }]}
+          onPress={() => {
+            const latestPinned = pinnedMessages[pinnedMessages.length - 1];
+            const idx = messages.findIndex((m) => m.id === latestPinned.id);
+            if (idx >= 0) {
+              listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.3 });
+            }
+          }}
+        >
           <Pin size={13} strokeWidth={2.2} color={homeTheme.colors.PRIMARY_PURPLE} />
           <View style={{ flex: 1 }}>
             <Text style={s.pinnedLabel}>Pinned announcement</Text>
-            <Text style={s.pinnedBody} numberOfLines={2}>
+            <Text style={s.pinnedBody} numberOfLines={1}>
               {pinnedMessages[pinnedMessages.length - 1].body || "Pinned attachment"}
             </Text>
           </View>
-        </View>
+        </Pressable>
       ) : null}
 
       {/* Error Strip */}
@@ -575,7 +599,7 @@ export default function ChatScreen() {
               </Text>
             </View>
           }
-          renderItem={({ item }) => {
+          renderItem={({ item, index }) => {
             const isMine = item.sender_id === profile?.userId;
             const sender = participantMap.get(item.sender_id);
             const senderName = isMine ? "You" : sender?.displayName ?? "Group Member";
@@ -583,17 +607,47 @@ export default function ChatScreen() {
             const signedUri = item.attachment_path ? signedImages[item.attachment_path] : null;
             const canPin = Boolean(isGroupAdmin && senderIsAdmin);
 
+            const prev = index > 0 ? messages[index - 1] : null;
+            const itemDayKey = new Date(item.created_at).toDateString();
+            const prevDayKey = prev ? new Date(prev.created_at).toDateString() : null;
+            const showDateDivider = !prev || itemDayKey !== prevDayKey;
+
+            const isWithinFiveMins =
+              prev &&
+              Math.abs(
+                new Date(item.created_at).getTime() - new Date(prev.created_at).getTime(),
+              ) <
+              5 * 60 * 1000;
+            const isGroupedWithPrev = Boolean(
+              !showDateDivider && prev && prev.sender_id === item.sender_id && isWithinFiveMins,
+            );
+            const showSenderHeader = !isGroupedWithPrev;
+
             return (
-              <ChatMessageBubble
-                item={item}
-                isMine={isMine}
-                senderName={senderName}
-                senderIsAdmin={senderIsAdmin}
-                signedUri={signedUri ?? null}
-                canPin={canPin}
-                onPressImage={(uri) => setPreviewImageUrl(uri)}
-                onTogglePin={(msg) => void togglePin(msg)}
-              />
+              <View>
+                {showDateDivider ? (
+                  <View style={s.dateDividerWrap}>
+                    <View style={s.dateDividerPill}>
+                      <Text style={s.dateDividerText}>
+                        {formatChatDateDivider(item.created_at)}
+                      </Text>
+                    </View>
+                  </View>
+                ) : null}
+                <ChatMessageBubble
+                  item={item}
+                  isMine={isMine}
+                  senderName={senderName}
+                  senderPhotoPath={sender?.photoPath ?? null}
+                  senderIsAdmin={senderIsAdmin}
+                  showSenderHeader={showSenderHeader}
+                  isGroupedWithPrev={isGroupedWithPrev}
+                  signedUri={signedUri ?? null}
+                  canPin={canPin}
+                  onPressImage={(uri) => setPreviewImageUrl(uri)}
+                  onTogglePin={(msg) => void togglePin(msg)}
+                />
+              </View>
             );
           }}
         />
@@ -636,12 +690,12 @@ export default function ChatScreen() {
               ]}
               onPress={() => void attach()}
               disabled={attaching}
-              accessibilityLabel="Share image"
+              accessibilityLabel="Add photo"
             >
               {attaching ? (
                 <ActivityIndicator size="small" color={homeTheme.colors.PRIMARY_PURPLE} />
               ) : (
-                <ImagePlus size={19} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+                <Plus size={20} strokeWidth={2.2} color={homeTheme.colors.PRIMARY_PURPLE} />
               )}
             </Pressable>
 
@@ -773,10 +827,6 @@ export default function ChatScreen() {
                 <Users size={15} strokeWidth={2} color={homeTheme.colors.DEEP_PURPLE} />
                 <Text style={s.membersHeading}>Participants ({members.length})</Text>
               </View>
-              <Text style={s.privacyHint}>
-                Only public profile details (name, photo, city, occupation) are visible. Private
-                phone numbers, email, DOB and emergency contacts are never shared.
-              </Text>
 
               {members.map((member) => {
                 const avatar = mediaUrl(member.photoPath);
@@ -1001,6 +1051,8 @@ const s = StyleSheet.create({
     backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     paddingHorizontal: 14,
     paddingVertical: 9,
+    borderLeftWidth: 3,
+    borderLeftColor: homeTheme.colors.PRIMARY_PURPLE,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: "rgba(104, 69, 184, 0.22)",
   },
@@ -1040,8 +1092,27 @@ const s = StyleSheet.create({
   },
   listContent: {
     paddingHorizontal: 14,
-    paddingVertical: 14,
-    gap: 8,
+    paddingTop: 10,
+    paddingBottom: 16,
+  },
+  dateDividerWrap: {
+    alignItems: "center",
+    marginTop: 12,
+    marginBottom: 4,
+  },
+  dateDividerPill: {
+    backgroundColor: homeTheme.colors.WHITE,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: homeTheme.colors.BORDER,
+    paddingHorizontal: 11,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  dateDividerText: {
+    fontSize: 10.5,
+    fontFamily: homeTheme.fonts.medium,
+    fontWeight: "500",
+    color: homeTheme.colors.SECONDARY_TEXT,
   },
 
   emptyChatBox: {
@@ -1115,7 +1186,7 @@ const s = StyleSheet.create({
   attachBtn: {
     width: 40,
     height: 40,
-    borderRadius: 12,
+    borderRadius: 20,
     backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     alignItems: "center",
     justifyContent: "center",
@@ -1127,8 +1198,8 @@ const s = StyleSheet.create({
     backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
     borderWidth: 1,
     borderColor: homeTheme.colors.BORDER,
-    borderRadius: 14,
-    paddingHorizontal: 12,
+    borderRadius: 20,
+    paddingHorizontal: 14,
     paddingVertical: 9,
     fontSize: 13.5,
     fontFamily: homeTheme.fonts.regular,
@@ -1137,7 +1208,7 @@ const s = StyleSheet.create({
   sendBtn: {
     width: 40,
     height: 40,
-    borderRadius: 12,
+    borderRadius: 20,
     backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
     alignItems: "center",
     justifyContent: "center",
