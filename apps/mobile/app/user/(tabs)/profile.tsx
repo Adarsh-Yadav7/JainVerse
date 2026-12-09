@@ -1,4 +1,4 @@
-import { ageYears, occupationLabel } from "@jain-yatra/shared";
+import { ageYears, isoToDdmmyyyy, occupationLabel } from "@jain-yatra/shared";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
@@ -457,6 +457,16 @@ export default function ProfileScreen() {
                   </Text>
                 </View>
               </View>
+
+              <Pressable
+                style={({ pressed }) => [s.heroEditBtn, pressed && { opacity: 0.8 }]}
+                onPress={() => router.push("/user/edit-profile")}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Edit profile"
+              >
+                <Pencil size={14} strokeWidth={2.1} color={homeTheme.colors.PRIMARY_PURPLE} />
+              </Pressable>
             </View>
 
             {/* Quick 3-column Summary */}
@@ -565,29 +575,14 @@ export default function ProfileScreen() {
                 </View>
               </View>
 
-              <View style={s.cardHeaderActions}>
-                <Pressable
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    router.push("/user/edit-profile");
-                  }}
-                  hitSlop={8}
-                  style={({ pressed }) => [s.headerMiniIconBtn, pressed && { opacity: 0.75 }]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Edit personal information"
-                >
-                  <Pencil size={14} strokeWidth={2.1} color={homeTheme.colors.PRIMARY_PURPLE} />
-                </Pressable>
-
-                <View style={s.headerMiniIconBtn}>
-                  <Animated.View style={{ transform: [{ rotate: infoChevronRotate }] }}>
-                    <ChevronDown
-                      size={16}
-                      strokeWidth={2.2}
-                      color={homeTheme.colors.PRIMARY_PURPLE}
-                    />
-                  </Animated.View>
-                </View>
+              <View style={s.headerMiniIconBtn}>
+                <Animated.View style={{ transform: [{ rotate: infoChevronRotate }] }}>
+                  <ChevronDown
+                    size={16}
+                    strokeWidth={2.2}
+                    color={homeTheme.colors.PRIMARY_PURPLE}
+                  />
+                </Animated.View>
               </View>
             </Pressable>
 
@@ -616,9 +611,13 @@ export default function ProfileScreen() {
                     label="Date of Birth"
                     value={
                       profile?.dateOfBirth
-                        ? `${profile.dateOfBirth}${age !== null ? ` (${age} yrs)` : ""}`
+                        ? isoToDdmmyyyy(profile.dateOfBirth)
                         : "Not set"
                     }
+                  />
+                  <InfoRow
+                    label="Age"
+                    value={age !== null ? `${age} years` : "Not set"}
                   />
                   <InfoRow label="Home City" value={cityName || "Not set"} />
                   <InfoRow label="Occupation" value={occupationCatText} />
@@ -1140,6 +1139,14 @@ const s = StyleSheet.create({
     fontFamily: homeTheme.fonts.regular,
     color: homeTheme.colors.SECONDARY_TEXT,
     flexShrink: 1,
+  },
+  heroEditBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    alignItems: "center",
+    justifyContent: "center",
   },
   editBtn: {
     flexDirection: "row",
