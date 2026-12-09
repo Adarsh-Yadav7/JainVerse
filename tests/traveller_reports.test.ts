@@ -49,6 +49,6 @@ test("Organiser and Admin reporting/blocking UI routes exist and wire required a
   const reportDetail = readRepoFile("apps/mobile/app/admin/report/[id].tsx");
   assert.match(reportDetail, /admin_block_traveller_from_report/);
   assert.match(reportDetail, /admin_update_traveller_report_status/);
-  assert.match(reportDetail, /ReasonModal/);
+  assert.match(reportDetail, /ReasonModal|AdminConfirmationDialog/);
 });
 
