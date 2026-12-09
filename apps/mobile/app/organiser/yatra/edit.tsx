@@ -5,7 +5,6 @@ import {
   validateYatraDateRange,
   type SelectedLocation,
 } from "@jain-yatra/shared";
-import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
@@ -19,11 +18,11 @@ import {
 } from "react-native";
 import { DateAutoInput } from "@/src/components/DateAutoInput";
 import { StatePlacePicker } from "@/src/components/StatePlacePicker";
+import { StorageImage } from "@/src/components/StorageImage";
 import { Button, Card, ErrorText, Field, Muted, Screen, Title } from "@/src/components/ui";
 import { useSession } from "@/src/features/auth/SessionProvider";
-import { mediaUrl } from "@/src/lib/env";
 import { supabase } from "@/src/lib/supabase";
-import { rpc, uploadImage } from "@/src/services/api";
+import { detectImageExtension, rpc, uploadImage } from "@/src/services/api";
 import { fetchSavedLocation, resolveLocationId } from "@/src/services/locations";
 import { colors } from "@/src/theme";
 
@@ -304,12 +303,18 @@ export default function YatraEditor() {
       targetId = await save();
       if (!targetId) return;
     }
-    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.75 });
+    const picked = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      quality: 0.75,
+      base64: true,
+    });
     if (picked.canceled || !picked.assets[0]) return;
     setBusy(true);
     try {
-      const path = `${targetId}/${kind}-${Date.now()}.jpg`;
-      await uploadImage("yatra-media", path, picked.assets[0].uri);
+      const asset = picked.assets[0];
+      const ext = detectImageExtension(asset);
+      const path = `${targetId}/${kind}-${Date.now()}.${ext}`;
+      await uploadImage("yatra-media", path, asset.uri, { base64: asset.base64 });
       const patch = kind === "cover" ? { cover_path: path } : { upi_qr_path: path };
       const { error: updErr } = await supabase.from("yatras").update(patch).eq("id", targetId);
       if (updErr) throw updErr;
@@ -326,9 +331,6 @@ export default function YatraEditor() {
   function updateDay(index: number, patch: Partial<ItineraryDay>) {
     setDays((prev) => prev.map((d, i) => (i === index ? { ...d, ...patch } : d)));
   }
-
-  const coverUri = mediaUrl(cover);
-  const qrUri = mediaUrl(qrPath);
 
   return (
     <Screen>
@@ -441,16 +443,26 @@ export default function YatraEditor() {
             autoCapitalize="none"
           />
 
-          {coverUri ? (
+          {cover ? (
             <Card>
               <Text style={styles.fieldLabel}>Cover preview</Text>
-              <Image source={{ uri: coverUri }} style={styles.coverPreview} contentFit="cover" />
+              <StorageImage
+                path={cover}
+                style={styles.coverPreview}
+                contentFit="cover"
+                fallback={<Muted>Stored cover image could not be loaded. Re-upload below.</Muted>}
+              />
             </Card>
           ) : null}
-          {qrUri ? (
+          {qrPath ? (
             <Card>
               <Text style={styles.fieldLabel}>Payment QR preview</Text>
-              <Image source={{ uri: qrUri }} style={styles.qrPreview} contentFit="contain" />
+              <StorageImage
+                path={qrPath}
+                style={styles.qrPreview}
+                contentFit="contain"
+                fallback={<Muted>Stored QR image could not be loaded. Re-upload below.</Muted>}
+              />
             </Card>
           ) : null}
 

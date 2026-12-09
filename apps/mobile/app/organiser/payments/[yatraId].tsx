@@ -127,7 +127,7 @@ export default function PaymentsScreen() {
     }
   }
 
-  async function toggleVerify(payment: Payment, nextStatus: "verified" | "unverified") {
+  async function toggleVerify(payment: Payment, nextStatus: "verified" | "unverified" | "rejected") {
     setBusyId(payment.id);
     setError(null);
     try {
@@ -221,6 +221,12 @@ export default function PaymentsScreen() {
         </ScrollView>
 
         <Button
+          label="Manage participants & group chat →"
+          tone="ghost"
+          onPress={() => router.push({ pathname: "/organiser/participants/[yatraId]", params: { yatraId } })}
+        />
+
+        <Button
           label="Download payment CSV"
           tone="ghost"
           onPress={() =>
@@ -292,14 +298,30 @@ export default function PaymentsScreen() {
                 ) : null}
                 <View style={{ flex: 1 }}>
                   <Button
-                    label={row.verification_status === "verified" ? "Mark unverified" : "Verify payment"}
-                    tone="ghost"
+                    label={
+                      row.status === "pending"
+                        ? "Confirm payment"
+                        : row.verification_status === "verified"
+                          ? "Mark unverified"
+                          : "Verify payment"
+                    }
+                    tone={row.status === "pending" ? "primary" : "ghost"}
                     busy={busyId === row.id}
                     onPress={() =>
                       void toggleVerify(row, row.verification_status === "verified" ? "unverified" : "verified")
                     }
                   />
                 </View>
+                {row.status === "pending" ? (
+                  <View style={{ flex: 1 }}>
+                    <Button
+                      label="Reject"
+                      tone="danger"
+                      busy={busyId === row.id}
+                      onPress={() => void toggleVerify(row, "rejected")}
+                    />
+                  </View>
+                ) : null}
               </View>
               {row.refund_requested ? (
                 <Button

@@ -1,9 +1,8 @@
-import { router, useFocusEffect } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
+  Modal,
   Pressable,
-  RefreshControl,
   ScrollView,
   Share,
   StyleSheet,
@@ -11,10 +10,31 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { ReasonModal } from "@/src/components/ReasonModal";
-import { Button, Card, ErrorText, Field, Muted, Pill, Title } from "@/src/components/ui";
+import { AdminTransactionCard } from "@/src/admin/components/AdminDomainCards";
+import {
+  AdminEmptyState,
+  AdminErrorState,
+  AdminSkeleton,
+} from "@/src/admin/components/AdminFeedback";
+import { CloseIcon } from "@/src/admin/components/AdminIcons";
+import {
+  AdminConfirmationDialog,
+  AdminFilterBar,
+  AdminFilterSheet,
+} from "@/src/admin/components/AdminOverlays";
+import {
+  AdminBanner,
+  AdminButton,
+  AdminCard,
+  AdminMetricCard,
+  AdminPageHeader,
+  AdminScreen,
+  AdminSearchBar,
+  AdminSectionHeader,
+  AdminStatusBadge,
+} from "@/src/admin/components/AdminPrimitives";
+import { adminColors, adminFonts, adminRadii, adminType } from "@/src/admin/theme";
 import { rpc } from "@/src/services/api";
-import { colors } from "@/src/theme";
 
 type PaymentRow = {
   id: string;
@@ -42,16 +62,19 @@ type PaymentRow = {
 
 type PayFilter = "all" | "successful" | "pending" | "failed" | "refunded" | "refund_initiated";
 
-export default function AdminPayments() {
+export default function AdminPaymentsScreen() {
   const [rows, setRows] = useState<PaymentRow[]>([]);
   const [query, setQuery] = useState("");
   const [selectedOrgId, setSelectedOrgId] = useState<string | null>(null);
   const [selectedYatraId, setSelectedYatraId] = useState<string | null>(null);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [filter, setFilter] = useState<PayFilter>("all");
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [selectedTx, setSelectedTx] = useState<PaymentRow | null>(null);
   const [refundModal, setRefundModal] = useState<{
     row: PaymentRow;
     mode: "initiate" | "confirm";
@@ -101,13 +124,13 @@ export default function AdminPayments() {
   const yatraOptions = useMemo(() => {
     const map = new Map<string, string>();
     for (const r of rows) map.set(r.yatra_id, r.yatra_name);
-    return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
+    return Array.from(map.entries()).map(([id, name]) => ({ key: id, label: name }));
   }, [rows]);
 
   const travellerOptions = useMemo(() => {
     const map = new Map<string, string>();
     for (const r of rows) map.set(r.user_id, r.traveller_name);
-    return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
+    return Array.from(map.entries()).map(([id, name]) => ({ key: id, label: name }));
   }, [rows]);
 
   const visible = useMemo(() => {
@@ -132,10 +155,20 @@ export default function AdminPayments() {
     });
   }, [rows, query, selectedOrgId, selectedYatraId, selectedUserId, filter]);
 
-  const collected = visible
-    .filter((row) => row.status === "successful")
-    .reduce((sum, row) => sum + Number(row.amount), 0);
-  const initiatedCount = rows.filter((r) => r.refund_status === "initiated" || r.refund_requested).length;
+  const summary = useMemo(() => {
+    const successfulTotal = visible
+      .filter((r) => r.status === "successful")
+      .reduce((sum, r) => sum + Number(r.amount), 0);
+    const initiatedCount = rows.filter(
+      (r) => r.refund_status === "initiated" || r.refund_requested,
+    ).length;
+    const pendingCount = visible.filter((r) => r.status === "pending").length;
+    const failedCount = visible.filter((r) => r.status === "failed").length;
+    return { successfulTotal, initiatedCount, pendingCount, failedCount };
+  }, [rows, visible]);
+
+  const activeFilterCount =
+    (selectedOrgId ? 1 : 0) + (selectedYatraId ? 1 : 0) + (selectedUserId ? 1 : 0);
 
   async function handleRefund(value: string) {
     if (!refundModal) return;
@@ -150,7 +183,9 @@ export default function AdminPayments() {
           p_reason: value,
           p_partial: false,
         });
-        setMessage(`Refund initiated for ${row.traveller_name}. Confirm only after provider confirmation.`);
+        setMessage(
+          `Refund initiated for ${row.traveller_name}. Confirm only after provider confirmation.`,
+        );
       } else {
         await rpc("admin_confirm_provider_refund", {
           p_payment_id: row.id,
@@ -168,250 +203,307 @@ export default function AdminPayments() {
     }
   }
 
+  function exportCsv() {
+    void Share.share({
+      message: [
+        "date,tx_id,provider_ref,receipt,organiser,yatra,traveller,amount,status,provider,refund_status,refund_ref",
+        ...visible.map((row) =>
+          [
+            row.created_at,
+            row.id,
+            row.provider_payment_id ?? "",
+            row.receipt_number ?? "",
+            row.organiser_name,
+            row.yatra_name,
+            row.traveller_name,
+            row.amount,
+            row.status,
+            row.provider,
+            row.refund_status,
+            row.refund_reference ?? "",
+          ].join(","),
+        ),
+      ].join("\n"),
+    });
+  }
+
+  const selectedOrganiserSummary = selectedOrgId
+    ? organiserTotals.find((o) => o.id === selectedOrgId)
+    : null;
+
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void load(true)}
-            tintColor={colors.purple}
+    <AdminScreen refreshing={refreshing} onRefresh={() => void load(true)}>
+      <AdminPageHeader
+        showBack
+        kicker="Finance"
+        title="Payments & refunds"
+        subtitle="Refunds stay in initiated status until a confirmed provider reference is recorded."
+        right={
+          <AdminButton
+            label="Export CSV"
+            variant="outline"
+            size="sm"
+            disabled={visible.length === 0}
+            onPress={exportCsv}
           />
         }
+      />
+
+      <View style={s.kpiGrid}>
+        <AdminMetricCard
+          label="Successful collections"
+          value={`₹${summary.successfulTotal.toLocaleString("en-IN")}`}
+          accent
+        />
+        <AdminMetricCard label="Refunds initiated" value={summary.initiatedCount} />
+        <AdminMetricCard label="Pending payments" value={summary.pendingCount} />
+        <AdminMetricCard label="Failed payments" value={summary.failedCount} />
+      </View>
+
+      {organiserTotals.length > 0 ? (
+        <AdminCard>
+          <AdminSectionHeader
+            title="Organiser collections"
+            subtitle={
+              selectedOrganiserSummary
+                ? `${selectedOrganiserSummary.name}: ₹${selectedOrganiserSummary.collected.toLocaleString("en-IN")} (${selectedOrganiserSummary.count} successful)`
+                : "Tap an organiser to filter transactions"
+            }
+            actionLabel={selectedOrgId ? "Clear" : undefined}
+            onAction={selectedOrgId ? () => setSelectedOrgId(null) : undefined}
+          />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.orgStrip}>
+            {organiserTotals.map((org) => {
+              const active = selectedOrgId === org.id;
+              return (
+                <Pressable
+                  key={org.id}
+                  onPress={() => setSelectedOrgId(active ? null : org.id)}
+                  style={[s.orgChip, active && s.orgChipActive]}
+                >
+                  <Text style={[s.orgChipName, active && { color: adminColors.deepPurple }]} numberOfLines={1}>
+                    {org.name}
+                  </Text>
+                  <Text style={s.orgChipAmt}>₹{org.collected.toLocaleString("en-IN")}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </AdminCard>
+      ) : null}
+
+      <AdminSearchBar
+        value={query}
+        onChangeText={setQuery}
+        placeholder="Search traveller, Yatra, organiser, receipt, or Tx ID…"
+      />
+
+      <AdminFilterBar
+        value={filter}
+        onChange={setFilter}
+        options={[
+          { key: "all", label: "All" },
+          { key: "successful", label: "Successful" },
+          { key: "pending", label: "Pending" },
+          { key: "failed", label: "Failed" },
+          { key: "refund_initiated", label: "Refund initiated" },
+          { key: "refunded", label: "Refunded" },
+        ]}
+        onOpenFilters={() => setFilterSheetOpen(true)}
+        activeFilterCount={activeFilterCount}
+      />
+
+      <AdminBanner tone="success" message={message} onDismiss={() => setMessage(null)} />
+      {error && rows.length > 0 ? (
+        <AdminBanner tone="destructive" message={error} onDismiss={() => setError(null)} />
+      ) : null}
+
+      <AdminSectionHeader title="Transactions" subtitle={`${visible.length} matching records`} />
+
+      {loading && rows.length === 0 ? (
+        <AdminSkeleton rows={4} />
+      ) : error && rows.length === 0 ? (
+        <AdminErrorState message={error} onRetry={() => void load()} />
+      ) : visible.length === 0 ? (
+        <AdminEmptyState
+          title="No matching transactions"
+          message="Clear active search terms or filters to view all payment records."
+          actionLabel="Reset filters"
+          onAction={() => {
+            setQuery("");
+            setFilter("all");
+            setSelectedOrgId(null);
+            setSelectedYatraId(null);
+            setSelectedUserId(null);
+          }}
+        />
+      ) : (
+        <View style={{ gap: 12 }}>
+          {visible.map((row) => (
+            <AdminTransactionCard
+              key={row.id}
+              amount={row.amount}
+              status={row.status}
+              travellerName={row.traveller_name}
+              yatraName={row.yatra_name}
+              organiserName={row.organiser_name}
+              provider={row.provider}
+              method={row.method}
+              txId={row.id}
+              providerPaymentId={row.provider_payment_id}
+              receiptNumber={row.receipt_number}
+              createdAt={row.created_at}
+              refundStatus={row.refund_status}
+              refundReference={row.refund_reference}
+              refundReason={row.refund_reason}
+              busy={busyId === row.id}
+              onInspect={() => setSelectedTx(row)}
+              onInitiateRefund={() => setRefundModal({ row, mode: "initiate" })}
+              onConfirmRefund={() => setRefundModal({ row, mode: "confirm" })}
+            />
+          ))}
+        </View>
+      )}
+
+      <AdminFilterSheet
+        visible={filterSheetOpen}
+        title="Filter transactions"
+        onReset={() => {
+          setSelectedOrgId(null);
+          setSelectedYatraId(null);
+          setSelectedUserId(null);
+        }}
+        onClose={() => setFilterSheetOpen(false)}
+        groups={[
+          ...(organiserTotals.length > 0
+            ? [
+                {
+                  title: "Organiser",
+                  selected: selectedOrgId,
+                  onSelect: setSelectedOrgId,
+                  options: organiserTotals.map((o) => ({ key: o.id, label: o.name })),
+                },
+              ]
+            : []),
+          ...(yatraOptions.length > 0
+            ? [
+                {
+                  title: "Yatra",
+                  selected: selectedYatraId,
+                  onSelect: setSelectedYatraId,
+                  options: yatraOptions,
+                },
+              ]
+            : []),
+          ...(travellerOptions.length > 0
+            ? [
+                {
+                  title: "Traveller",
+                  selected: selectedUserId,
+                  onSelect: setSelectedUserId,
+                  options: travellerOptions,
+                },
+              ]
+            : []),
+        ]}
+      />
+
+      {/* Transaction & Receipt Detail Sheet */}
+      <Modal
+        visible={Boolean(selectedTx)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setSelectedTx(null)}
       >
-        <View style={styles.topBar}>
-          <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={8}>
-            <Text style={styles.backText}>← Back</Text>
-          </Pressable>
-          <Text style={styles.countText}>{visible.length} transactions</Text>
-        </View>
-
-        <Title>Payments & refunds</Title>
-        <Muted>
-          Refunds stay in initiated state until a confirmed payment-provider reference is recorded.
-        </Muted>
-
-        <View style={styles.summaryRow}>
-          <View style={styles.summaryBox}>
-            <Text style={styles.summaryLabel}>Filtered successful</Text>
-            <Text style={styles.summaryVal}>₹{collected.toLocaleString("en-IN")}</Text>
-          </View>
-          <View style={styles.summaryBox}>
-            <Text style={styles.summaryLabel}>Refunds initiated</Text>
-            <Text style={styles.summaryVal}>{initiatedCount}</Text>
-          </View>
-        </View>
-
-        {organiserTotals.length > 0 ? (
-          <Card>
-            <Text style={styles.sectionTitle}>Organiser-wise collections (tap to filter)</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-              <Pressable
-                onPress={() => setSelectedOrgId(null)}
-                style={[styles.chip, selectedOrgId === null && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, selectedOrgId === null && styles.chipTextActive]}>
-                  All organisers
-                </Text>
+        <View style={s.backdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setSelectedTx(null)} />
+          <SafeAreaView edges={["bottom"]} style={s.sheet}>
+            <View style={s.sheetHandle} />
+            <View style={s.sheetHeader}>
+              <Text style={adminType.sectionHeading}>Transaction details</Text>
+              <Pressable onPress={() => setSelectedTx(null)} hitSlop={8}>
+                <CloseIcon color={adminColors.mutedForeground} size={18} />
               </Pressable>
-              {organiserTotals.map((org) => {
-                const active = selectedOrgId === org.id;
-                return (
-                  <Pressable
-                    key={org.id}
-                    onPress={() => setSelectedOrgId(active ? null : org.id)}
-                    style={[styles.chip, active && styles.chipActive]}
-                  >
-                    <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                      {org.name}: ₹{org.collected.toLocaleString("en-IN")}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          </Card>
-        ) : null}
-
-        <Field
-          label="Search traveller, Yatra, organiser, receipt, or transaction ID"
-          value={query}
-          onChangeText={setQuery}
-          autoCapitalize="none"
-        />
-
-        {yatraOptions.length > 0 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-            <Pressable
-              onPress={() => setSelectedYatraId(null)}
-              style={[styles.chip, selectedYatraId === null && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, selectedYatraId === null && styles.chipTextActive]}>
-                All Yatras
-              </Text>
-            </Pressable>
-            {yatraOptions.map((y) => {
-              const active = selectedYatraId === y.id;
-              return (
-                <Pressable
-                  key={y.id}
-                  onPress={() => setSelectedYatraId(active ? null : y.id)}
-                  style={[styles.chip, active && styles.chipActive]}
-                >
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>{y.name}</Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        ) : null}
-
-        {travellerOptions.length > 0 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-            <Pressable
-              onPress={() => setSelectedUserId(null)}
-              style={[styles.chip, selectedUserId === null && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, selectedUserId === null && styles.chipTextActive]}>
-                All travellers
-              </Text>
-            </Pressable>
-            {travellerOptions.map((u) => {
-              const active = selectedUserId === u.id;
-              return (
-                <Pressable
-                  key={u.id}
-                  onPress={() => setSelectedUserId(active ? null : u.id)}
-                  style={[styles.chip, active && styles.chipActive]}
-                >
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>{u.name}</Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        ) : null}
-
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-          {(
-            [
-              ["all", "All"],
-              ["successful", "Successful"],
-              ["pending", "Pending"],
-              ["failed", "Failed"],
-              ["refund_initiated", "Refund initiated"],
-              ["refunded", "Refunded"],
-            ] as [PayFilter, string][]
-          ).map(([key, label]) => {
-            const active = filter === key;
-            return (
-              <Pressable
-                key={key}
-                onPress={() => setFilter(key)}
-                style={[styles.chip, active && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-
-        <Button
-          label="Export filtered CSV"
-          tone="ghost"
-          onPress={() =>
-            void Share.share({
-              message: [
-                "date,tx_id,provider_ref,receipt,organiser,yatra,traveller,amount,status,provider,refund_status,refund_ref",
-                ...visible.map((row) =>
-                  [
-                    row.created_at,
-                    row.id,
-                    row.provider_payment_id ?? "",
-                    row.receipt_number ?? "",
-                    row.organiser_name,
-                    row.yatra_name,
-                    row.traveller_name,
-                    row.amount,
-                    row.status,
-                    row.provider,
-                    row.refund_status,
-                    row.refund_reference ?? "",
-                  ].join(","),
-                ),
-              ].join("\n"),
-            })
-          }
-        />
-
-        {message ? (
-          <View style={styles.successBox}>
-            <Text style={styles.successText}>{message}</Text>
-          </View>
-        ) : null}
-        <ErrorText>{error}</ErrorText>
-
-        {loading && rows.length === 0 ? (
-          <Card>
-            <ActivityIndicator color={colors.purple} />
-            <Muted>Loading transactions…</Muted>
-          </Card>
-        ) : visible.length === 0 ? (
-          <Card>
-            <Muted>No transactions match this filter.</Muted>
-          </Card>
-        ) : (
-          visible.map((row) => {
-            const isBusy = busyId === row.id;
-            return (
-              <Card key={row.id}>
-                <View style={styles.cardTop}>
-                  <Text style={styles.amountText}>₹{Number(row.amount).toLocaleString("en-IN")}</Text>
-                  <Pill label={row.status} />
+            </View>
+            {selectedTx ? (
+              <View style={{ gap: 10 }}>
+                <View style={s.sheetHeader}>
+                  <Text style={s.detailAmount}>
+                    ₹{Number(selectedTx.amount).toLocaleString("en-IN")}
+                  </Text>
+                  <AdminStatusBadge label={selectedTx.status} />
                 </View>
-                <Text style={styles.itemTitle}>
-                  {row.traveller_name} · {row.yatra_name}
-                </Text>
-                <Muted>
-                  Organiser: {row.organiser_name} · {row.provider.toUpperCase()} ({row.method})
-                </Muted>
-                <Muted>
-                  Tx ID: {row.id.slice(0, 8)} · Provider ref: {row.provider_payment_id || "—"} · Receipt:{" "}
-                  {row.receipt_number || "—"}
-                </Muted>
-                <Muted>
-                  Date: {row.created_at.slice(0, 10)} · Refund: {row.refund_status}
-                  {row.refund_reference ? ` (${row.refund_reference})` : ""}
-                </Muted>
-                {row.refund_reason ? <Muted>Refund reason: {row.refund_reason}</Muted> : null}
+                <AdminCard variant="muted">
+                  <Text style={adminType.cardHeading}>{selectedTx.traveller_name}</Text>
+                  <Text style={adminType.supporting}>
+                    Yatra: {selectedTx.yatra_name}
+                  </Text>
+                  <Text style={adminType.supporting}>
+                    Organiser: {selectedTx.organiser_name}
+                  </Text>
+                  <Text style={adminType.supporting}>
+                    Method: {selectedTx.provider.toUpperCase()} ({selectedTx.method})
+                  </Text>
+                  <Text style={adminType.supporting}>
+                    Date: {selectedTx.created_at.slice(0, 19).replace("T", " ")} UTC
+                  </Text>
+                  <Text style={s.mono}>Transaction ID: {selectedTx.id}</Text>
+                  <Text style={s.mono}>
+                    Provider ref: {selectedTx.provider_payment_id || "—"}
+                  </Text>
+                  <Text style={s.mono}>
+                    Receipt ref: {selectedTx.receipt_number || "—"}
+                  </Text>
+                  <Text style={s.mono}>Refund status: {selectedTx.refund_status}</Text>
+                  {selectedTx.refund_reference ? (
+                    <Text style={s.mono}>
+                      Refund provider ref: {selectedTx.refund_reference}
+                    </Text>
+                  ) : null}
+                  {selectedTx.refund_reason ? (
+                    <Text style={adminType.supporting}>
+                      Refund reason: {selectedTx.refund_reason}
+                    </Text>
+                  ) : null}
+                </AdminCard>
 
-                {row.status === "successful" ? (
-                  <View style={styles.actionRow}>
-                    {row.refund_status !== "initiated" ? (
+                {selectedTx.status === "successful" ? (
+                  <View style={s.detailActions}>
+                    {selectedTx.refund_status !== "initiated" &&
+                    selectedTx.refund_status !== "processed" ? (
                       <View style={{ flex: 1 }}>
-                        <Button
+                        <AdminButton
                           label="Initiate refund"
-                          tone="ghost"
-                          busy={isBusy}
-                          onPress={() => setRefundModal({ row, mode: "initiate" })}
+                          variant="outline"
+                          onPress={() => {
+                            const tx = selectedTx;
+                            setSelectedTx(null);
+                            setRefundModal({ row: tx, mode: "initiate" });
+                          }}
                         />
                       </View>
                     ) : null}
-                    <View style={{ flex: 1 }}>
-                      <Button
-                        label="Confirm provider refund"
-                        tone="ghost"
-                        busy={isBusy}
-                        onPress={() => setRefundModal({ row, mode: "confirm" })}
-                      />
-                    </View>
+                    {selectedTx.refund_status !== "processed" ? (
+                      <View style={{ flex: 1 }}>
+                        <AdminButton
+                          label="Confirm provider ref"
+                          onPress={() => {
+                            const tx = selectedTx;
+                            setSelectedTx(null);
+                            setRefundModal({ row: tx, mode: "confirm" });
+                          }}
+                        />
+                      </View>
+                    ) : null}
                   </View>
                 ) : null}
-              </Card>
-            );
-          })
-        )}
-      </ScrollView>
+              </View>
+            ) : null}
+          </SafeAreaView>
+        </View>
+      </Modal>
 
-      <ReasonModal
+      <AdminConfirmationDialog
         visible={Boolean(refundModal)}
         title={
           refundModal?.mode === "initiate"
@@ -423,69 +515,96 @@ export default function AdminPayments() {
             ? "Records refund initiation and notifies the traveller without marking the payment refunded until provider confirmation."
             : "Only confirm after the payment provider / bank confirms the refund. Enter the provider reference ID."
         }
-        label={refundModal?.mode === "initiate" ? "Refund reason *" : "Provider refund reference *"}
-        placeholder={
+        confirmLabel={refundModal?.mode === "initiate" ? "Initiate refund" : "Confirm refund"}
+        tone="primary"
+        withReason
+        reasonRequired
+        reasonLabel={
+          refundModal?.mode === "initiate" ? "Refund reason *" : "Provider refund reference *"
+        }
+        reasonPlaceholder={
           refundModal?.mode === "initiate"
             ? "e.g. Emergency Yatra cancellation"
             : "e.g. rfnd_... or bank UTR"
         }
-        confirmLabel={refundModal?.mode === "initiate" ? "Initiate refund" : "Confirm refund"}
-        tone="primary"
         busy={Boolean(refundModal && busyId === refundModal.row.id)}
         onCancel={() => setRefundModal(null)}
         onConfirm={(value) => void handleRefund(value)}
       />
-    </SafeAreaView>
+    </AdminScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 16, gap: 12, paddingBottom: 40 },
-  topBar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  backBtn: {
+const s = StyleSheet.create({
+  kpiGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  orgStrip: { gap: 8 },
+  orgChip: {
     paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: colors.purpleSoft,
-  },
-  backText: { fontSize: 13, fontWeight: "700", color: colors.purpleDark },
-  countText: { fontSize: 13, fontWeight: "700", color: colors.muted },
-  summaryRow: { flexDirection: "row", gap: 10 },
-  summaryBox: {
-    flex: 1,
-    backgroundColor: colors.bgSoft,
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: colors.line,
-    gap: 4,
-  },
-  summaryLabel: { fontSize: 12, color: colors.muted, fontWeight: "600" },
-  summaryVal: { fontSize: 20, fontWeight: "700", color: colors.purpleDark },
-  sectionTitle: { fontSize: 14, fontWeight: "700", color: colors.ink, marginBottom: 4 },
-  chipRow: { gap: 8 },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: colors.bgSoft,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  chipActive: { backgroundColor: colors.purple, borderColor: colors.purple },
-  chipText: { fontSize: 13, fontWeight: "600", color: colors.ink },
-  chipTextActive: { color: colors.white },
-  cardTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  amountText: { fontSize: 17, fontWeight: "700", color: colors.ink },
-  itemTitle: { fontSize: 14.5, fontWeight: "700", color: colors.ink },
-  actionRow: { flexDirection: "row", gap: 8, marginTop: 4 },
-  successBox: {
-    backgroundColor: colors.successSoft,
+    paddingVertical: 9,
     borderRadius: 12,
-    padding: 12,
+    backgroundColor: adminColors.muted,
     borderWidth: 1,
-    borderColor: colors.success,
+    borderColor: adminColors.border,
+    minWidth: 120,
+    maxWidth: 180,
+    gap: 2,
   },
-  successText: { color: colors.success, fontSize: 13, fontWeight: "600" },
+  orgChipActive: {
+    backgroundColor: adminColors.secondary,
+    borderColor: adminColors.primary,
+  },
+  orgChipName: {
+    fontFamily: adminFonts.body,
+    fontSize: 12.5,
+    fontWeight: "600",
+    color: adminColors.foreground,
+  },
+  orgChipAmt: {
+    fontFamily: adminFonts.heading,
+    fontSize: 14,
+    fontWeight: "700",
+    color: adminColors.foreground,
+    fontVariant: ["tabular-nums"],
+  },
+  backdrop: {
+    flex: 1,
+    backgroundColor: adminColors.overlay,
+    justifyContent: "flex-end",
+  },
+  sheet: {
+    backgroundColor: adminColors.background,
+    borderTopLeftRadius: adminRadii.sheet,
+    borderTopRightRadius: adminRadii.sheet,
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 18,
+    gap: 14,
+  },
+  sheetHandle: {
+    alignSelf: "center",
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: adminColors.borderStrong,
+  },
+  sheetHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  detailAmount: {
+    fontFamily: adminFonts.heading,
+    fontSize: 24,
+    fontWeight: "700",
+    color: adminColors.foreground,
+  },
+  mono: {
+    fontFamily: adminFonts.mono,
+    fontSize: 12,
+    color: adminColors.mutedForeground,
+  },
+  detailActions: {
+    flexDirection: "row",
+    gap: 10,
+  },
 });

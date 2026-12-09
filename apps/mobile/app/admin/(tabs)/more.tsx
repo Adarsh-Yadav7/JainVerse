@@ -1,39 +1,127 @@
 import { router } from "expo-router";
-import { Button, Card, Muted, Screen, Title } from "@/src/components/ui";
+import { StyleSheet, Text, View } from "react-native";
+import {
+  DocumentOutlineIcon,
+  FlagOutlineIcon,
+  OrganisersIcon,
+  ShieldOutlineIcon,
+  WalletOutlineIcon,
+  YatrasIcon,
+} from "@/src/admin/components/AdminIcons";
+import { AdminListRow } from "@/src/admin/components/AdminFeedback";
+import {
+  AdminAvatar,
+  AdminButton,
+  AdminCard,
+  AdminPageHeader,
+  AdminScreen,
+  AdminSectionHeader,
+  AdminStatusBadge,
+} from "@/src/admin/components/AdminPrimitives";
+import { adminColors, adminType } from "@/src/admin/theme";
 import { useSession } from "@/src/features/auth/SessionProvider";
 
-export default function AdminMore() {
-  const { signOut } = useSession();
+export default function AdminMoreScreen() {
+  const { profile, signOut } = useSession();
+
   return (
-    <Screen>
-      <Title>Admin sections</Title>
-      <Card>
-        <Muted>Directory & operations</Muted>
-        <Button label="Travellers" onPress={() => router.push("/admin/users")} />
-        <Button
-          label="Traveller reports"
-          tone="ghost"
+    <AdminScreen inTabs>
+      <AdminPageHeader
+        kicker="JainVerse Admin"
+        title="More"
+        subtitle="Directory, moderation, finance, and platform configuration."
+      />
+
+      <AdminCard variant="tinted">
+        <View style={s.accountRow}>
+          <AdminAvatar name={profile?.fullName || "Admin"} path={profile?.photoPath} size={44} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={adminType.cardHeading} numberOfLines={1}>
+              {profile?.fullName || "JainVerse Admin"}
+            </Text>
+            <Text style={adminType.supporting} numberOfLines={1}>
+              {profile?.email || profile?.phone || "Authorised administrator"}
+            </Text>
+          </View>
+          <AdminStatusBadge label="Admin" tone="primary" />
+        </View>
+      </AdminCard>
+
+      <AdminSectionHeader title="Directory & safety" />
+      <AdminCard style={{ paddingVertical: 6 }}>
+        <AdminListRow
+          leading={<OrganisersIcon color={adminColors.primary} size={18} />}
+          title="Travellers"
+          subtitle="Profiles, participation history & account blocks"
+          onPress={() => router.push("/admin/users")}
+          showDivider
+        />
+        <AdminListRow
+          leading={<FlagOutlineIcon color={adminColors.warning} size={18} />}
+          title="Traveller reports"
+          subtitle="Organiser reports against travellers & resolution"
           onPress={() => router.push("/admin/reports")}
+          showDivider
         />
-        <Button label="Payments & refunds" tone="ghost" onPress={() => router.push("/admin/payments")} />
-        <Button
-          label="Complaints & moderation"
-          tone="ghost"
+        <AdminListRow
+          leading={<ShieldOutlineIcon color={adminColors.primary} size={18} />}
+          title="Complaints & moderation"
+          subtitle="Complaints queue, review moderation & gallery links"
           onPress={() => router.push("/admin/complaints")}
+          showDivider
         />
-        <Button
-          label="Photo galleries moderation"
-          tone="ghost"
+        <AdminListRow
+          leading={<YatrasIcon color={adminColors.primary} size={18} />}
+          title="Photo galleries moderation"
+          subtitle="Inspect post-Yatra albums and hide/restore photos"
           onPress={() => router.push("/admin/galleries")}
         />
-        <Button label="Audit logs" tone="ghost" onPress={() => router.push("/admin/audit-logs")} />
-        <Button label="Platform settings" tone="ghost" onPress={() => router.push("/admin/settings")} />
-      </Card>
-      <Button
-        label="Log out"
-        tone="danger"
-        onPress={() => void signOut().then(() => router.replace("/login"))}
-      />
-    </Screen>
+      </AdminCard>
+
+      <AdminSectionHeader title="Finance & compliance" />
+      <AdminCard style={{ paddingVertical: 6 }}>
+        <AdminListRow
+          leading={<WalletOutlineIcon color={adminColors.primary} size={18} />}
+          title="Payments & refunds"
+          subtitle="Collections, organiser totals, refunds & CSV export"
+          onPress={() => router.push("/admin/payments")}
+          showDivider
+        />
+        <AdminListRow
+          leading={<DocumentOutlineIcon color={adminColors.primary} size={18} />}
+          title="Audit logs"
+          subtitle="Immutable chronological record of platform actions"
+          onPress={() => router.push("/admin/audit-logs")}
+        />
+      </AdminCard>
+
+      <AdminSectionHeader title="Configuration" />
+      <AdminCard style={{ paddingVertical: 6 }}>
+        <AdminListRow
+          title="Platform settings"
+          subtitle="Support details, fees, policies, master lists & dev OTP"
+          onPress={() => router.push("/admin/settings")}
+        />
+      </AdminCard>
+
+      <View style={s.logoutWrap}>
+        <AdminButton
+          label="Log out"
+          variant="destructive"
+          onPress={() => void signOut().then(() => router.replace("/login"))}
+        />
+      </View>
+    </AdminScreen>
   );
 }
+
+const s = StyleSheet.create({
+  accountRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  logoutWrap: {
+    marginTop: 4,
+  },
+});

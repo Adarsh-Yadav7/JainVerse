@@ -1,21 +1,36 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
-  Alert,
   Modal,
   Pressable,
-  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { ReasonModal } from "@/src/components/ReasonModal";
-import { Button, Card, ErrorText, Field, Muted, Pill, Title } from "@/src/components/ui";
+import {
+  AdminEmptyState,
+  AdminErrorState,
+  AdminSkeleton,
+} from "@/src/admin/components/AdminFeedback";
+import { CloseIcon } from "@/src/admin/components/AdminIcons";
+import {
+  AdminConfirmationDialog,
+  AdminFilterBar,
+  AdminFilterSheet,
+} from "@/src/admin/components/AdminOverlays";
+import {
+  AdminBanner,
+  AdminButton,
+  AdminCard,
+  AdminInput,
+  AdminPageHeader,
+  AdminScreen,
+  AdminStatusBadge,
+} from "@/src/admin/components/AdminPrimitives";
+import { adminColors, adminFonts, adminRadii, adminType } from "@/src/admin/theme";
 import { rpc } from "@/src/services/api";
-import { colors } from "@/src/theme";
 
 type ComplaintRow = {
   id: string;
@@ -26,7 +41,7 @@ type ComplaintRow = {
   target_id: string | null;
   target_label: string | null;
   body: string;
-  status: "open" | "resolved" | "dismissed";
+  status: string;
   resolution: string | null;
   admin_notes: string | null;
   resolved_at: string | null;
@@ -50,24 +65,34 @@ type ReviewRow = {
 };
 
 type SectionTab = "complaints" | "reviews" | "galleries";
-type ComplaintFilter = "all" | "open" | "organiser" | "traveller" | "resolved" | "dismissed";
+type ComplaintStatusFilter = "all" | "open" | "under_review" | "resolved" | "dismissed";
+type ComplaintTargetFilter = "all" | "organiser" | "traveller";
 
-export default function ComplaintsAndModerationScreen() {
+export default function AdminComplaintsAndModerationScreen() {
   const [section, setSection] = useState<SectionTab>("complaints");
   const [complaints, setComplaints] = useState<ComplaintRow[]>([]);
   const [reviews, setReviews] = useState<ReviewRow[]>([]);
-  const [complaintFilter, setComplaintFilter] = useState<ComplaintFilter>("all");
+  const [complaintFilter, setComplaintFilter] = useState<ComplaintStatusFilter>("all");
+  const [targetFilter, setTargetFilter] = useState<ComplaintTargetFilter>("all");
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+
   const [adminNotes, setAdminNotes] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [complaintModal, setComplaintModal] = useState<{
+
+  const [complaintDialog, setComplaintDialog] = useState<{
     row: ComplaintRow;
     action: "resolved" | "dismissed";
   } | null>(null);
   const [selectedComplaint, setSelectedComplaint] = useState<ComplaintRow | null>(null);
   const [detailNote, setDetailNote] = useState("");
-  const [removingReview, setRemovingReview] = useState<ReviewRow | null>(null);
+
+  const [reviewDialog, setReviewDialog] = useState<{
+    review: ReviewRow;
+    mode: "remove" | "restore";
+  } | null>(null);
+
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -98,16 +123,19 @@ export default function ComplaintsAndModerationScreen() {
 
   const visibleComplaints = useMemo(() => {
     return complaints.filter((c) => {
-      if (complaintFilter === "all") return true;
-      if (complaintFilter === "organiser") return c.target_type === "organiser";
-      if (complaintFilter === "traveller") return c.target_type === "traveller" || c.target_type === "user";
-      return c.status === complaintFilter;
+      const sOk = complaintFilter === "all" || c.status === complaintFilter;
+      const tOk =
+        targetFilter === "all" ||
+        (targetFilter === "organiser" && c.target_type === "organiser") ||
+        (targetFilter === "traveller" &&
+          (c.target_type === "traveller" || c.target_type === "user"));
+      return sOk && tOk;
     });
-  }, [complaints, complaintFilter]);
+  }, [complaints, complaintFilter, targetFilter]);
 
   async function handleComplaintAction(reason: string) {
-    if (!complaintModal) return;
-    const { row, action } = complaintModal;
+    if (!complaintDialog) return;
+    const { row, action } = complaintDialog;
     setBusyId(row.id);
     setError(null);
     setMessage(null);
@@ -118,7 +146,7 @@ export default function ComplaintsAndModerationScreen() {
         p_resolution: reason,
         p_admin_notes: adminNotes.trim() || row.admin_notes || null,
       });
-      setComplaintModal(null);
+      setComplaintDialog(null);
       setAdminNotes("");
       setMessage(`Complaint marked ${action}.`);
       await load(true);
@@ -129,9 +157,9 @@ export default function ComplaintsAndModerationScreen() {
     }
   }
 
-  async function saveNoteOnly(row: ComplaintRow) {
-    if (!adminNotes.trim()) {
-      setError("Enter an internal Admin note above first.");
+  async function saveNoteOnly(row: ComplaintRow, noteText: string) {
+    if (!noteText.trim()) {
+      setError("Enter an internal Admin note first.");
       return;
     }
     setBusyId(row.id);
@@ -142,9 +170,10 @@ export default function ComplaintsAndModerationScreen() {
         p_id: row.id,
         p_status: row.status,
         p_resolution: row.resolution ?? "",
-        p_admin_notes: adminNotes.trim(),
+        p_admin_notes: noteText.trim(),
       });
       setAdminNotes("");
+      setSelectedComplaint(null);
       setMessage("Internal Admin note saved.");
       await load(true);
     } catch (err) {
@@ -154,145 +183,102 @@ export default function ComplaintsAndModerationScreen() {
     }
   }
 
-  async function handleRemoveReview(reason: string) {
-    if (!removingReview) return;
-    setBusyId(removingReview.id);
+  async function handleReviewAction(reason: string) {
+    if (!reviewDialog) return;
+    const { review, mode } = reviewDialog;
+    setBusyId(review.id);
     setError(null);
     setMessage(null);
     try {
-      await rpc("admin_remove_review", { p_review_id: removingReview.id, p_reason: reason });
-      setRemovingReview(null);
-      setMessage("Review hidden and moderation history preserved.");
+      if (mode === "remove") {
+        await rpc("admin_remove_review", { p_review_id: review.id, p_reason: reason });
+        setMessage("Review hidden and moderation history preserved.");
+      } else {
+        await rpc("admin_restore_review", {
+          p_review_id: review.id,
+          p_reason: reason || "Restored by admin",
+        });
+        setMessage("Review restored.");
+      }
+      setReviewDialog(null);
       await load(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not remove review.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : `Could not ${mode === "remove" ? "remove" : "restore"} review.`,
+      );
     } finally {
       setBusyId(null);
     }
   }
 
-  function confirmRestoreReview(review: ReviewRow) {
-    Alert.alert("Restore review?", "Restore this hidden review to published status?", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Restore",
-        onPress: () =>
-          void (async () => {
-            setBusyId(review.id);
-            setError(null);
-            try {
-              await rpc("admin_restore_review", {
-                p_review_id: review.id,
-                p_reason: "Restored by admin",
-              });
-              setMessage("Review restored.");
-              await load(true);
-            } catch (err) {
-              setError(err instanceof Error ? err.message : "Could not restore review.");
-            } finally {
-              setBusyId(null);
-            }
-          })(),
-      },
-    ]);
-  }
-
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void load(true)}
-            tintColor={colors.purple}
+    <AdminScreen refreshing={refreshing} onRefresh={() => void load(true)}>
+      <AdminPageHeader
+        showBack
+        kicker="Trust & moderation"
+        title="Complaints & moderation"
+        subtitle="Inspect complaints, moderate reviews, and audit gallery actions."
+      />
+
+      <AdminFilterBar
+        value={section}
+        onChange={setSection}
+        options={[
+          { key: "complaints", label: "Complaints", count: complaints.length },
+          { key: "reviews", label: "Reviews", count: reviews.length },
+          { key: "galleries", label: "Galleries" },
+        ]}
+      />
+
+      <AdminBanner tone="success" message={message} onDismiss={() => setMessage(null)} />
+      {error && (complaints.length > 0 || reviews.length > 0) ? (
+        <AdminBanner tone="destructive" message={error} onDismiss={() => setError(null)} />
+      ) : null}
+
+      {loading && complaints.length === 0 && reviews.length === 0 ? (
+        <AdminSkeleton rows={4} />
+      ) : error && complaints.length === 0 && reviews.length === 0 ? (
+        <AdminErrorState message={error} onRetry={() => void load()} />
+      ) : null}
+
+      {section === "complaints" && !(loading && complaints.length === 0) ? (
+        <>
+          <AdminFilterBar
+            value={complaintFilter}
+            onChange={setComplaintFilter}
+            options={[
+              { key: "all", label: "All" },
+              { key: "open", label: "Open" },
+              { key: "under_review", label: "Under review" },
+              { key: "resolved", label: "Resolved" },
+              { key: "dismissed", label: "Dismissed" },
+            ]}
+            onOpenFilters={() => setFilterSheetOpen(true)}
+            activeFilterCount={targetFilter === "all" ? 0 : 1}
           />
-        }
-      >
-        <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={8}>
-          <Text style={styles.backText}>← Back</Text>
-        </Pressable>
 
-        <Title>Complaints & moderation</Title>
-
-        <View style={styles.tabRow}>
-          {(
-            [
-              ["complaints", `Complaints (${complaints.length})`],
-              ["reviews", `Reviews (${reviews.length})`],
-              ["galleries", "Photo galleries"],
-            ] as [SectionTab, string][]
-          ).map(([key, label]) => {
-            const active = section === key;
-            return (
-              <Pressable
-                key={key}
-                onPress={() => setSection(key)}
-                style={[styles.tabPill, active && styles.tabPillActive]}
-              >
-                <Text style={[styles.tabText, active && styles.tabTextActive]}>{label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        {message ? (
-          <View style={styles.successBox}>
-            <Text style={styles.successText}>{message}</Text>
-          </View>
-        ) : null}
-        <ErrorText>{error}</ErrorText>
-
-        {loading && complaints.length === 0 && reviews.length === 0 ? (
-          <Card>
-            <ActivityIndicator color={colors.purple} />
-            <Muted>Loading moderation items…</Muted>
-          </Card>
-        ) : null}
-
-        {section === "complaints" ? (
-          <>
-            <Field
-              label="Internal Admin note (optional when resolving/dismissing)"
-              value={adminNotes}
-              onChangeText={setAdminNotes}
-              placeholder="Internal investigation notes..."
-              multiline
+          {visibleComplaints.length === 0 ? (
+            <AdminEmptyState
+              title="No matching complaints"
+              message="Try clearing your status or target filter."
+              actionLabel={complaintFilter !== "all" || targetFilter !== "all" ? "Reset filters" : undefined}
+              onAction={
+                complaintFilter !== "all" || targetFilter !== "all"
+                  ? () => {
+                      setComplaintFilter("all");
+                      setTargetFilter("all");
+                    }
+                  : undefined
+              }
             />
-
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-              {(
-                [
-                  ["all", "All"],
-                  ["open", "Open"],
-                  ["organiser", "Against organisers"],
-                  ["traveller", "Against travellers"],
-                  ["resolved", "Resolved"],
-                  ["dismissed", "Dismissed"],
-                ] as [ComplaintFilter, string][]
-              ).map(([key, label]) => {
-                const active = complaintFilter === key;
-                return (
-                  <Pressable
-                    key={key}
-                    onPress={() => setComplaintFilter(key)}
-                    style={[styles.chip, active && styles.chipActive]}
-                  >
-                    <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-
-            {visibleComplaints.length === 0 ? (
-              <Card>
-                <Muted>No complaints match this filter.</Muted>
-              </Card>
-            ) : (
-              visibleComplaints.map((item) => {
+          ) : (
+            <View style={{ gap: 12 }}>
+              {visibleComplaints.map((item) => {
                 const isBusy = busyId === item.id;
                 return (
-                  <Card key={item.id}>
+                  <AdminCard key={item.id}>
                     <Pressable
                       onPress={() => {
                         setSelectedComplaint(item);
@@ -300,228 +286,270 @@ export default function ComplaintsAndModerationScreen() {
                       }}
                       style={{ gap: 6 }}
                     >
-                      <View style={styles.cardTop}>
-                        <Text style={styles.itemTitle}>
+                      <View style={s.rowBetween}>
+                        <Text
+                          style={[adminType.cardHeading, { flex: 1, textTransform: "capitalize" }]}
+                          numberOfLines={1}
+                        >
                           {item.target_type}
                           {item.target_label ? `: ${item.target_label}` : ""}
                         </Text>
-                        <Pill label={item.status} />
+                        <AdminStatusBadge label={item.status} />
                       </View>
-                      <Muted>
+                      <Text style={adminType.supporting}>
                         Submitted by {item.created_by_name} ({item.created_by_role ?? "user"}) ·{" "}
                         {item.created_at.slice(0, 10)}
-                      </Muted>
-                      <Text style={styles.bodyText}>{item.body}</Text>
-                      {item.resolution ? <Muted>Resolution: {item.resolution}</Muted> : null}
-                      {item.admin_notes ? <Muted>Admin notes: {item.admin_notes}</Muted> : null}
-                      {item.resolved_at ? (
-                        <Muted>Handled at: {item.resolved_at.slice(0, 16).replace("T", " ")}</Muted>
+                      </Text>
+                      <Text style={adminType.body}>{item.body}</Text>
+                      {item.resolution ? (
+                        <Text style={adminType.supporting}>Resolution: {item.resolution}</Text>
                       ) : null}
-                      <Text style={styles.inspectLink}>Tap to inspect details →</Text>
+                      {item.admin_notes ? (
+                        <Text style={adminType.supporting}>Admin notes: {item.admin_notes}</Text>
+                      ) : null}
+                      {item.resolved_at ? (
+                        <Text style={adminType.supporting}>
+                          Handled: {item.resolved_at.slice(0, 16).replace("T", " ")} UTC
+                        </Text>
+                      ) : null}
+                      <Text style={s.inspectLink}>Inspect details & notes →</Text>
                     </Pressable>
 
-                    <View style={styles.actionRow}>
-                      {item.status === "open" ? (
-                        <>
-                          <View style={{ flex: 1 }}>
-                            <Button
-                              label="Resolve"
-                              tone="ghost"
-                              busy={isBusy}
-                              onPress={() => setComplaintModal({ row: item, action: "resolved" })}
-                            />
-                          </View>
-                          <View style={{ flex: 1 }}>
-                            <Button
-                              label="Dismiss"
-                              tone="danger"
-                              busy={isBusy}
-                              onPress={() => setComplaintModal({ row: item, action: "dismissed" })}
-                            />
-                          </View>
-                        </>
-                      ) : null}
-                      <View style={{ flex: 1 }}>
-                        <Button
-                          label="Save note"
-                          tone="ghost"
-                          busy={isBusy}
-                          onPress={() => void saveNoteOnly(item)}
-                        />
+                    {item.status === "open" || item.status === "under_review" ? (
+                      <View style={s.actionRow}>
+                        <View style={{ flex: 1 }}>
+                          <AdminButton
+                            label="Resolve"
+                            variant="secondary"
+                            size="sm"
+                            busy={isBusy}
+                            onPress={() => setComplaintDialog({ row: item, action: "resolved" })}
+                          />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <AdminButton
+                            label="Dismiss"
+                            variant="destructive"
+                            size="sm"
+                            busy={isBusy}
+                            onPress={() => setComplaintDialog({ row: item, action: "dismissed" })}
+                          />
+                        </View>
                       </View>
-                    </View>
-                  </Card>
+                    ) : null}
+                  </AdminCard>
                 );
-              })
-            )}
-          </>
-        ) : null}
+              })}
+            </View>
+          )}
+        </>
+      ) : null}
 
-        {section === "reviews" ? (
-          reviews.length === 0 ? (
-            <Card>
-              <Muted>No reviews posted yet.</Muted>
-            </Card>
-          ) : (
-            reviews.map((review) => {
+      {section === "reviews" && !(loading && reviews.length === 0) ? (
+        reviews.length === 0 ? (
+          <AdminEmptyState title="No reviews posted" message="Traveller reviews appear here." />
+        ) : (
+          <View style={{ gap: 12 }}>
+            {reviews.map((review) => {
               const isBusy = busyId === review.id;
               return (
-                <Card key={review.id}>
-                  <View style={styles.cardTop}>
-                    <Text style={styles.itemTitle}>
+                <AdminCard key={review.id}>
+                  <View style={s.rowBetween}>
+                    <Text style={[adminType.cardHeading, { flex: 1 }]} numberOfLines={1}>
                       {review.rating} ★ · {review.organiser_name}
                     </Text>
-                    <Pill label={review.status} />
+                    <AdminStatusBadge label={review.status} />
                   </View>
-                  <Muted>
-                    {review.yatra_name} · by {review.traveller_name} · {review.created_at.slice(0, 10)}
-                  </Muted>
-                  <Muted>{review.body || "No written review"}</Muted>
-                  {review.removed_reason ? <Muted>Removal reason: {review.removed_reason}</Muted> : null}
+                  <Text style={adminType.supporting}>
+                    {review.yatra_name} · by {review.traveller_name} ·{" "}
+                    {review.created_at.slice(0, 10)}
+                  </Text>
+                  <Text style={adminType.body}>{review.body || "No written review"}</Text>
+                  {review.removed_reason ? (
+                    <Text style={adminType.supporting}>
+                      Removal reason: {review.removed_reason}
+                    </Text>
+                  ) : null}
                   {review.status !== "hidden" ? (
-                    <Button
+                    <AdminButton
                       label="Remove review"
-                      tone="danger"
+                      variant="destructive"
+                      size="sm"
                       busy={isBusy}
-                      onPress={() => setRemovingReview(review)}
+                      onPress={() => setReviewDialog({ review, mode: "remove" })}
                     />
                   ) : (
-                    <Button
+                    <AdminButton
                       label="Restore review"
-                      tone="ghost"
+                      variant="secondary"
+                      size="sm"
                       busy={isBusy}
-                      onPress={() => confirmRestoreReview(review)}
+                      onPress={() => setReviewDialog({ review, mode: "restore" })}
                     />
                   )}
-                </Card>
+                </AdminCard>
               );
-            })
-          )
-        ) : null}
+            })}
+          </View>
+        )
+      ) : null}
 
-        {section === "galleries" ? (
-          <Card>
-            <Text style={styles.itemTitle}>Post-Yatra Photo Gallery Moderation</Text>
-            <Muted>
-              Inspect organiser-published photo galleries, view full-size individual photos, and hide or restore content with an audited moderation reason.
-            </Muted>
-            <Button label="Open photo gallery moderator →" onPress={() => router.push("/admin/galleries")} />
-          </Card>
-        ) : null}
-      </ScrollView>
+      {section === "galleries" ? (
+        <AdminCard>
+          <Text style={adminType.cardHeading}>Post-Yatra Photo Gallery Moderation</Text>
+          <Text style={adminType.supporting}>
+            Inspect organiser-published photo galleries, view full-size individual photos, and hide or restore content with an audited moderation reason.
+          </Text>
+          <AdminButton
+            label="Open photo gallery moderator"
+            onPress={() => router.push("/admin/galleries")}
+          />
+        </AdminCard>
+      ) : null}
 
+      <AdminFilterSheet
+        visible={filterSheetOpen}
+        title="Filter complaints"
+        onReset={() => {
+          setComplaintFilter("all");
+          setTargetFilter("all");
+        }}
+        onClose={() => setFilterSheetOpen(false)}
+        groups={[
+          {
+            title: "Target entity",
+            allowClear: false,
+            selected: targetFilter,
+            onSelect: (k) => {
+              if (k) setTargetFilter(k as ComplaintTargetFilter);
+            },
+            options: [
+              { key: "all", label: "All targets" },
+              { key: "organiser", label: "Against organisers" },
+              { key: "traveller", label: "Against travellers" },
+            ],
+          },
+        ]}
+      />
+
+      {/* Complaint Details Modal */}
       <Modal
         visible={Boolean(selectedComplaint)}
         transparent
         animationType="slide"
         onRequestClose={() => setSelectedComplaint(null)}
       >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <View style={styles.cardTop}>
-              <Text style={styles.itemTitle}>Complaint details</Text>
+        <View style={s.backdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setSelectedComplaint(null)} />
+          <SafeAreaView edges={["bottom"]} style={s.sheet}>
+            <View style={s.sheetHandle} />
+            <View style={s.rowBetween}>
+              <Text style={adminType.sectionHeading}>Complaint details</Text>
               <Pressable onPress={() => setSelectedComplaint(null)} hitSlop={8}>
-                <Text style={styles.closeText}>Close</Text>
+                <CloseIcon color={adminColors.mutedForeground} size={18} />
               </Pressable>
             </View>
+
             {selectedComplaint ? (
-              <ScrollView style={{ maxHeight: 460 }} contentContainerStyle={{ gap: 10 }}>
-                <View style={styles.cardTop}>
-                  <Text style={styles.itemTitle}>
+              <ScrollView
+                style={{ maxHeight: 460 }}
+                contentContainerStyle={{ gap: 10 }}
+                showsVerticalScrollIndicator={false}
+              >
+                <View style={s.rowBetween}>
+                  <Text
+                    style={[adminType.cardHeading, { flex: 1, textTransform: "capitalize" }]}
+                  >
                     {selectedComplaint.target_type}
                     {selectedComplaint.target_label ? `: ${selectedComplaint.target_label}` : ""}
                   </Text>
-                  <Pill label={selectedComplaint.status} />
+                  <AdminStatusBadge label={selectedComplaint.status} />
                 </View>
-                <Muted>
-                  Reporter: {selectedComplaint.created_by_name} ({selectedComplaint.created_by_role ?? "user"})
-                </Muted>
-                <Muted>Submitted: {selectedComplaint.created_at.slice(0, 19).replace("T", " ")} UTC</Muted>
-                <Text style={styles.bodyText}>{selectedComplaint.body}</Text>
+                <Text style={adminType.supporting}>
+                  Reporter: {selectedComplaint.created_by_name} (
+                  {selectedComplaint.created_by_role ?? "user"})
+                </Text>
+                <Text style={adminType.supporting}>
+                  Submitted: {selectedComplaint.created_at.slice(0, 19).replace("T", " ")} UTC
+                </Text>
+                <Text style={adminType.body}>{selectedComplaint.body}</Text>
                 {selectedComplaint.resolution ? (
-                  <Muted>Resolution: {selectedComplaint.resolution}</Muted>
-                ) : null}
-                {selectedComplaint.resolved_at ? (
-                  <Muted>
-                    Handled: {selectedComplaint.resolved_at.slice(0, 19).replace("T", " ")} UTC
-                  </Muted>
+                  <Text style={adminType.supporting}>
+                    Resolution: {selectedComplaint.resolution}
+                  </Text>
                 ) : null}
 
                 {selectedComplaint.target_id &&
-                ["organiser", "traveller", "user", "yatra"].includes(selectedComplaint.target_type) ? (
-                  <Button
-                    label={`Inspect ${selectedComplaint.target_type} →`}
-                    tone="ghost"
+                ["organiser", "traveller", "user", "yatra"].includes(
+                  selectedComplaint.target_type,
+                ) ? (
+                  <AdminButton
+                    label={`Inspect ${selectedComplaint.target_type}`}
+                    variant="outline"
+                    size="sm"
                     onPress={() => {
                       const target = selectedComplaint;
                       setSelectedComplaint(null);
                       if (target.target_type === "organiser") {
-                        router.push({ pathname: "/admin/organiser/[id]", params: { id: target.target_id! } });
+                        router.push({
+                          pathname: "/admin/organiser/[id]",
+                          params: { id: target.target_id! },
+                        });
                       } else if (target.target_type === "yatra") {
-                        router.push({ pathname: "/admin/yatra/[id]", params: { id: target.target_id! } });
+                        router.push({
+                          pathname: "/admin/yatra/[id]",
+                          params: { id: target.target_id! },
+                        });
                       } else {
-                        router.push({ pathname: "/admin/traveller/[id]", params: { id: target.target_id! } });
+                        router.push({
+                          pathname: "/admin/traveller/[id]",
+                          params: { id: target.target_id! },
+                        });
                       }
                     }}
                   />
                 ) : null}
 
-                <Field
+                <AdminInput
                   label="Internal Admin notes"
                   value={detailNote}
                   onChangeText={setDetailNote}
                   placeholder="Add internal investigation notes..."
                   multiline
                 />
-                <Button
+                <AdminButton
                   label="Save internal notes"
-                  tone="ghost"
+                  variant="outline"
+                  size="sm"
                   busy={busyId === selectedComplaint.id}
-                  onPress={() =>
-                    void (async () => {
-                      const target = selectedComplaint;
-                      setBusyId(target.id);
-                      setError(null);
-                      try {
-                        await rpc("admin_update_complaint", {
-                          p_id: target.id,
-                          p_status: target.status,
-                          p_resolution: target.resolution ?? "",
-                          p_admin_notes: detailNote.trim() || null,
-                        });
-                        setMessage("Internal Admin notes saved.");
-                        setSelectedComplaint(null);
-                        await load(true);
-                      } catch (err) {
-                        setError(err instanceof Error ? err.message : "Could not save Admin notes.");
-                      } finally {
-                        setBusyId(null);
-                      }
-                    })()
-                  }
+                  onPress={() => void saveNoteOnly(selectedComplaint, detailNote)}
                 />
-                {selectedComplaint.status === "open" ? (
-                  <View style={styles.actionRow}>
+
+                {selectedComplaint.status === "open" ||
+                selectedComplaint.status === "under_review" ? (
+                  <View style={s.actionRow}>
                     <View style={{ flex: 1 }}>
-                      <Button
+                      <AdminButton
                         label="Resolve"
+                        size="sm"
                         onPress={() => {
                           const target = selectedComplaint;
                           setAdminNotes(detailNote);
                           setSelectedComplaint(null);
-                          setComplaintModal({ row: target, action: "resolved" });
+                          setComplaintDialog({ row: target, action: "resolved" });
                         }}
                       />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Button
+                      <AdminButton
                         label="Dismiss"
-                        tone="danger"
+                        variant="destructive"
+                        size="sm"
                         onPress={() => {
                           const target = selectedComplaint;
                           setAdminNotes(detailNote);
                           setSelectedComplaint(null);
-                          setComplaintModal({ row: target, action: "dismissed" });
+                          setComplaintDialog({ row: target, action: "dismissed" });
                         }}
                       />
                     </View>
@@ -529,97 +557,89 @@ export default function ComplaintsAndModerationScreen() {
                 ) : null}
               </ScrollView>
             ) : null}
-          </View>
+          </SafeAreaView>
         </View>
       </Modal>
 
-      <ReasonModal
-        visible={Boolean(complaintModal)}
-        title={complaintModal?.action === "dismissed" ? "Dismiss complaint?" : "Resolve complaint?"}
+      <AdminConfirmationDialog
+        visible={Boolean(complaintDialog)}
+        title={
+          complaintDialog?.action === "dismissed"
+            ? "Dismiss complaint?"
+            : "Resolve complaint?"
+        }
         subtitle="Record the resolution reason and timestamp in the Admin audit trail."
-        label="Resolution reason *"
-        placeholder="Describe action taken or why dismissed..."
-        confirmLabel={complaintModal?.action === "dismissed" ? "Dismiss" : "Resolve"}
-        tone={complaintModal?.action === "dismissed" ? "danger" : "primary"}
-        busy={Boolean(complaintModal && busyId === complaintModal.row.id)}
-        onCancel={() => setComplaintModal(null)}
+        confirmLabel={complaintDialog?.action === "dismissed" ? "Dismiss" : "Resolve"}
+        tone={complaintDialog?.action === "dismissed" ? "destructive" : "primary"}
+        withReason
+        reasonRequired
+        reasonLabel="Resolution reason *"
+        reasonPlaceholder="Describe action taken or why dismissed..."
+        busy={Boolean(complaintDialog && busyId === complaintDialog.row.id)}
+        onCancel={() => setComplaintDialog(null)}
         onConfirm={(reason) => void handleComplaintAction(reason)}
       />
 
-      <ReasonModal
-        visible={Boolean(removingReview)}
-        title="Remove review?"
-        subtitle="The review is hidden from public views and ratings while preserving moderation history."
-        label="Removal reason *"
-        placeholder="e.g. Abusive language or spam"
-        confirmLabel="Remove review"
-        busy={Boolean(removingReview && busyId === removingReview.id)}
-        onCancel={() => setRemovingReview(null)}
-        onConfirm={(reason) => void handleRemoveReview(reason)}
+      <AdminConfirmationDialog
+        visible={Boolean(reviewDialog)}
+        title={reviewDialog?.mode === "remove" ? "Remove review?" : "Restore review?"}
+        subtitle={
+          reviewDialog?.mode === "remove"
+            ? "The review is hidden from public views and ratings while preserving moderation history."
+            : "Restore this hidden review to published status?"
+        }
+        confirmLabel={reviewDialog?.mode === "remove" ? "Remove review" : "Restore"}
+        tone={reviewDialog?.mode === "remove" ? "destructive" : "primary"}
+        withReason={reviewDialog?.mode === "remove"}
+        reasonRequired={reviewDialog?.mode === "remove"}
+        reasonLabel="Removal reason *"
+        reasonPlaceholder="e.g. Abusive language or spam"
+        busy={Boolean(reviewDialog && busyId === reviewDialog.review.id)}
+        onCancel={() => setReviewDialog(null)}
+        onConfirm={(reason) => void handleReviewAction(reason)}
       />
-    </SafeAreaView>
+    </AdminScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 16, gap: 12, paddingBottom: 40 },
-  backBtn: {
-    alignSelf: "flex-start",
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: colors.purpleSoft,
+const s = StyleSheet.create({
+  rowBetween: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
   },
-  backText: { fontSize: 13, fontWeight: "700", color: colors.purpleDark },
-  tabRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  tabPill: {
-    paddingHorizontal: 13,
-    paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: colors.bgSoft,
-    borderWidth: 1,
-    borderColor: colors.line,
+  inspectLink: {
+    fontFamily: adminFonts.body,
+    fontSize: 13.5,
+    fontWeight: "600",
+    color: adminColors.primary,
+    marginTop: 2,
   },
-  tabPillActive: { backgroundColor: colors.purple, borderColor: colors.purple },
-  tabText: { fontSize: 13, fontWeight: "700", color: colors.ink },
-  tabTextActive: { color: colors.white },
-  chipRow: { gap: 8 },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: colors.bgSoft,
-    borderWidth: 1,
-    borderColor: colors.line,
+  actionRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 2,
   },
-  chipActive: { backgroundColor: colors.purple, borderColor: colors.purple },
-  chipText: { fontSize: 13, fontWeight: "600", color: colors.ink },
-  chipTextActive: { color: colors.white },
-  cardTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
-  itemTitle: { fontSize: 15, fontWeight: "700", color: colors.ink, flex: 1, textTransform: "capitalize" },
-  bodyText: { fontSize: 14, color: colors.ink, lineHeight: 20 },
-  actionRow: { flexDirection: "row", gap: 8, marginTop: 4 },
-  successBox: {
-    backgroundColor: colors.successSoft,
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: colors.success,
-  },
-  successText: { color: colors.success, fontSize: 13, fontWeight: "600" },
-  inspectLink: { fontSize: 13, fontWeight: "700", color: colors.purple, marginTop: 2 },
-  modalBackdrop: {
+  backdrop: {
     flex: 1,
-    backgroundColor: "rgba(20, 12, 32, 0.56)",
+    backgroundColor: adminColors.overlay,
     justifyContent: "flex-end",
   },
-  modalCard: {
-    backgroundColor: colors.white,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 18,
+  sheet: {
+    backgroundColor: adminColors.background,
+    borderTopLeftRadius: adminRadii.sheet,
+    borderTopRightRadius: adminRadii.sheet,
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 18,
     gap: 12,
   },
-  closeText: { fontSize: 14, fontWeight: "700", color: colors.purple },
+  sheetHandle: {
+    alignSelf: "center",
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: adminColors.borderStrong,
+  },
 });

@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { OCCUPATION_CATEGORIES, type OccupationCategory } from "@jain-yatra/shared";
 import { Button, Field, Muted } from "@/src/components/ui";
 import { mediaUrl } from "@/src/lib/env";
-import { uploadImage } from "@/src/services/api";
+import { detectImageExtension, uploadImage } from "@/src/services/api";
 import { colors } from "@/src/theme";
 
 export type CityOption = { id: string; name: string };
@@ -53,12 +53,15 @@ export function TravellerProfileFields({
       allowsEditing: true,
       aspect: [1, 1],
       quality: 0.75,
+      base64: true,
     });
     if (picked.canceled || !picked.assets[0]) return;
     setUploading(true);
     try {
-      const path = `profiles/${userId}/${Date.now()}.jpg`;
-      await uploadImage("yatra-media", path, picked.assets[0].uri);
+      const asset = picked.assets[0];
+      const ext = detectImageExtension(asset);
+      const path = `profiles/${userId}/${Date.now()}.${ext}`;
+      await uploadImage("yatra-media", path, asset.uri, { base64: asset.base64 });
       onChangePhoto(path);
     } catch (err) {
       onError(err instanceof Error ? err.message : "Could not upload profile photo.");

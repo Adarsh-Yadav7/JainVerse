@@ -1,20 +1,31 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ReasonModal } from "@/src/components/ReasonModal";
-import { Button, Card, ErrorText, Field, Muted, Pill, Title } from "@/src/components/ui";
+  AdminEmptyState,
+  AdminErrorState,
+  AdminSkeleton,
+} from "@/src/admin/components/AdminFeedback";
+import { ChevronRightIcon, MoreDotsIcon } from "@/src/admin/components/AdminIcons";
+import {
+  AdminActionMenu,
+  AdminConfirmationDialog,
+  AdminFilterBar,
+  AdminFilterSheet,
+  type ActionMenuItem,
+} from "@/src/admin/components/AdminOverlays";
+import {
+  AdminAvatar,
+  AdminBanner,
+  AdminCard,
+  AdminInput,
+  AdminPageHeader,
+  AdminScreen,
+  AdminSearchBar,
+  AdminStatusBadge,
+} from "@/src/admin/components/AdminPrimitives";
+import { adminColors, adminFonts, adminType } from "@/src/admin/theme";
 import { rpc } from "@/src/services/api";
-import { colors } from "@/src/theme";
 
 type UserRow = {
   id: string;
@@ -33,16 +44,24 @@ type UserRow = {
 };
 
 type UserFilter = "all" | "active" | "blocked";
+type UserSort = "newest" | "name_asc" | "most_bookings";
 
-export default function AdminUsers() {
+export default function AdminTravellersScreen() {
   const [rows, setRows] = useState<UserRow[]>([]);
   const [query, setQuery] = useState("");
-  const [city, setCity] = useState("");
+  const [cityFilter, setCityFilter] = useState("");
   const [filter, setFilter] = useState<UserFilter>("all");
+  const [sortBy, setSortBy] = useState<UserSort>("newest");
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [blockingUser, setBlockingUser] = useState<UserRow | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [menuUser, setMenuUser] = useState<UserRow | null>(null);
+  const [confirmState, setConfirmState] = useState<{
+    user: UserRow;
+    mode: "block" | "unblock";
+  } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -68,8 +87,8 @@ export default function AdminUsers() {
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const c = city.trim().toLowerCase();
-    return rows.filter((row) => {
+    const c = cityFilter.trim().toLowerCase();
+    const filtered = rows.filter((row) => {
       const text = `${row.full_name} ${row.phone ?? ""} ${row.home_city ?? ""}`.toLowerCase();
       const qOk = !q || text.includes(q);
       const cOk = !c || (row.home_city ?? "").toLowerCase().includes(c);
@@ -80,216 +99,304 @@ export default function AdminUsers() {
         (filter === "blocked" && !active);
       return qOk && cOk && fOk;
     });
-  }, [rows, query, city, filter]);
 
-  async function handleBlock(reason: string) {
-    if (!blockingUser) return;
-    setBusyId(blockingUser.id);
+    return [...filtered].sort((a, b) => {
+      if (sortBy === "name_asc") return (a.full_name || "").localeCompare(b.full_name || "");
+      if (sortBy === "most_bookings") return (b.booking_count ?? 0) - (a.booking_count ?? 0);
+      return b.created_at.localeCompare(a.created_at);
+    });
+  }, [rows, query, cityFilter, filter, sortBy]);
+
+  async function executeBlockAction(reason: string) {
+    if (!confirmState) return;
+    const { user, mode } = confirmState;
+    const blocking = mode === "block";
+    setBusy(true);
     setError(null);
     setMessage(null);
     try {
       await rpc("admin_set_user_block", {
-        p_user_id: blockingUser.id,
-        p_blocked: true,
-        p_reason: reason,
+        p_user_id: user.id,
+        p_blocked: blocking,
+        p_reason: blocking ? reason : null,
       });
-      setMessage(`Blocked ${blockingUser.full_name || "traveller"}.`);
-      setBlockingUser(null);
+      setMessage(
+        `${blocking ? "Blocked" : "Unblocked"} ${user.full_name || "traveller"}.`,
+      );
+      setConfirmState(null);
       await load(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not block traveller.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : `Could not ${blocking ? "block" : "unblock"} traveller.`,
+      );
     } finally {
-      setBusyId(null);
+      setBusy(false);
     }
   }
 
-  function promptUnblock(row: UserRow) {
-    Alert.alert("Unblock traveller?", `Restore account access for ${row.full_name || "this traveller"}?`, [
-      { text: "Cancel", style: "cancel" },
+  function menuActionsFor(user: UserRow): ActionMenuItem[] {
+    const active = user.is_active && user.account_status === "active";
+    return [
       {
-        text: "Unblock",
+        label: "Inspect profile & bookings",
+        subtitle: "View full details, bookings, interests & complaints",
         onPress: () =>
-          void (async () => {
-            setBusyId(row.id);
-            setError(null);
-            setMessage(null);
-            try {
-              await rpc("admin_set_user_block", { p_user_id: row.id, p_blocked: false, p_reason: null });
-              setMessage(`Unblocked ${row.full_name || "traveller"}.`);
-              await load(true);
-            } catch (err) {
-              setError(err instanceof Error ? err.message : "Could not unblock traveller.");
-            } finally {
-              setBusyId(null);
-            }
-          })(),
+          router.push({ pathname: "/admin/traveller/[id]", params: { id: user.id } }),
       },
-    ]);
+      active
+        ? {
+            label: "Block traveller",
+            subtitle: "Prevent login and new bookings with an audit reason",
+            tone: "destructive",
+            onPress: () => setConfirmState({ user, mode: "block" }),
+          }
+        : {
+            label: "Unblock traveller",
+            subtitle: "Restore login & booking access",
+            tone: "primary",
+            onPress: () => setConfirmState({ user, mode: "unblock" }),
+          },
+    ];
   }
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void load(true)}
-            tintColor={colors.purple}
-          />
-        }
-      >
-        <View style={styles.topBar}>
-          <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={8}>
-            <Text style={styles.backText}>← Back</Text>
-          </Pressable>
-          <Text style={styles.countText}>{visible.length} travellers</Text>
-        </View>
+    <AdminScreen refreshing={refreshing} onRefresh={() => void load(true)}>
+      <AdminPageHeader
+        showBack
+        kicker="Directory"
+        title="Travellers"
+        subtitle={`${visible.length} of ${rows.length} registered traveller accounts`}
+      />
 
-        <Title>Travellers</Title>
-        <Field label="Search name, mobile, or city" value={query} onChangeText={setQuery} />
-        <Field label="Filter by city" value={city} onChangeText={setCity} />
+      <AdminSearchBar
+        value={query}
+        onChangeText={setQuery}
+        placeholder="Search name, mobile, or city…"
+      />
 
-        <View style={styles.chipRow}>
-          {(
-            [
-              ["all", "All"],
-              ["active", "Active"],
-              ["blocked", "Blocked / suspended"],
-            ] as [UserFilter, string][]
-          ).map(([key, label]) => {
-            const active = filter === key;
+      <AdminFilterBar
+        value={filter}
+        onChange={setFilter}
+        options={[
+          { key: "all", label: "All" },
+          { key: "active", label: "Active" },
+          { key: "blocked", label: "Blocked" },
+        ]}
+        onOpenFilters={() => setFilterSheetOpen(true)}
+        activeFilterCount={(cityFilter ? 1 : 0) + (sortBy !== "newest" ? 1 : 0)}
+      />
+
+      <AdminBanner tone="success" message={message} onDismiss={() => setMessage(null)} />
+      {error && rows.length > 0 ? (
+        <AdminBanner tone="destructive" message={error} onDismiss={() => setError(null)} />
+      ) : null}
+
+      {loading && rows.length === 0 ? (
+        <AdminSkeleton rows={4} />
+      ) : error && rows.length === 0 ? (
+        <AdminErrorState message={error} onRetry={() => void load()} />
+      ) : visible.length === 0 ? (
+        <AdminEmptyState
+          title="No matching travellers"
+          message="Clear your search or city filter to view all traveller accounts."
+          actionLabel="Reset filters"
+          onAction={() => {
+            setQuery("");
+            setCityFilter("");
+            setFilter("all");
+            setSortBy("newest");
+          }}
+        />
+      ) : (
+        <View style={{ gap: 12 }}>
+          {visible.map((row) => {
+            const active = row.is_active && row.account_status === "active";
             return (
-              <Pressable
-                key={key}
-                onPress={() => setFilter(key)}
-                style={[styles.chip, active && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
-              </Pressable>
+              <AdminCard key={row.id}>
+                <View style={s.topRow}>
+                  <Pressable
+                    onPress={() =>
+                      router.push({ pathname: "/admin/traveller/[id]", params: { id: row.id } })
+                    }
+                    style={({ pressed }) => [s.headerPress, pressed && { opacity: 0.78 }]}
+                  >
+                    <AdminAvatar name={row.full_name || "Traveller"} size={42} />
+                    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                      <Text style={adminType.cardHeading} numberOfLines={1}>
+                        {row.full_name || "Unnamed traveller"}
+                      </Text>
+                      <Text style={adminType.supporting} numberOfLines={1}>
+                        {row.home_city || "No city"} · Age {row.age_years ?? "—"} · Joined{" "}
+                        {row.created_at.slice(0, 10)}
+                      </Text>
+                    </View>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => setMenuUser(row)}
+                    hitSlop={8}
+                    style={s.menuBtn}
+                    accessibilityLabel={`Actions for ${row.full_name || "traveller"}`}
+                  >
+                    <MoreDotsIcon color={adminColors.foreground} size={18} />
+                  </Pressable>
+                </View>
+
+                <View style={s.badgeRow}>
+                  <AdminStatusBadge label={active ? "Active" : row.account_status} />
+                  <AdminStatusBadge
+                    label={row.profile_complete ? "Profile complete" : "Incomplete"}
+                    tone={row.profile_complete ? "neutral" : "warning"}
+                  />
+                  {(row.complaint_count ?? 0) > 0 ? (
+                    <AdminStatusBadge
+                      label={`${row.complaint_count} complaints`}
+                      tone="warning"
+                    />
+                  ) : null}
+                </View>
+
+                <Text style={adminType.supporting} numberOfLines={1}>
+                  {row.booking_count ?? 0} bookings
+                </Text>
+
+                {row.blocked_reason ? (
+                  <Text style={s.blockNote} numberOfLines={2}>
+                    Block reason: {row.blocked_reason}
+                  </Text>
+                ) : null}
+
+                <View style={s.footer}>
+                  <Pressable
+                    onPress={() =>
+                      router.push({ pathname: "/admin/traveller/[id]", params: { id: row.id } })
+                    }
+                    style={({ pressed }) => [s.inspectBtn, pressed && { opacity: 0.72 }]}
+                  >
+                    <Text style={s.inspectText}>Profile & participation history</Text>
+                    <ChevronRightIcon color={adminColors.primary} size={14} />
+                  </Pressable>
+                </View>
+              </AdminCard>
             );
           })}
         </View>
+      )}
 
-        {message ? (
-          <View style={styles.successBox}>
-            <Text style={styles.successText}>{message}</Text>
-          </View>
-        ) : null}
-        <ErrorText>{error}</ErrorText>
-
-        {loading && rows.length === 0 ? (
-          <Card>
-            <ActivityIndicator color={colors.purple} />
-            <Muted>Loading travellers…</Muted>
-          </Card>
-        ) : visible.length === 0 ? (
-          <Card>
-            <Muted>No matching traveller accounts.</Muted>
-          </Card>
-        ) : (
-          visible.map((row) => {
-            const active = row.is_active && row.account_status === "active";
-            return (
-              <Card key={row.id}>
-                <Pressable
-                  onPress={() => router.push({ pathname: "/admin/traveller/[id]", params: { id: row.id } })}
-                  style={{ gap: 6 }}
-                >
-                  <View style={styles.cardTop}>
-                    <Text style={styles.nameText}>{row.full_name || "Unnamed"}</Text>
-                    <Pill label={active ? "Active" : row.account_status} />
-                  </View>
-                  <Muted>
-                    {row.phone || "No phone"} · {row.home_city || "No city"} · Age {row.age_years ?? "—"}
-                  </Muted>
-                  <Muted>
-                    {row.booking_count ?? 0} bookings · {row.complaint_count ?? 0} complaints ·{" "}
-                    {row.profile_complete ? "Profile complete" : "Incomplete"} · Joined {row.created_at.slice(0, 10)}
-                  </Muted>
-                  {row.blocked_reason ? <Muted>Block reason: {row.blocked_reason}</Muted> : null}
-                </Pressable>
-
-                <View style={styles.actionRow}>
-                  <View style={{ flex: 1 }}>
-                    <Button
-                      label="Profile & bookings →"
-                      tone="ghost"
-                      onPress={() => router.push({ pathname: "/admin/traveller/[id]", params: { id: row.id } })}
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    {active ? (
-                      <Button
-                        label="Block"
-                        tone="danger"
-                        busy={busyId === row.id}
-                        onPress={() => setBlockingUser(row)}
-                      />
-                    ) : (
-                      <Button
-                        label="Unblock"
-                        tone="ghost"
-                        busy={busyId === row.id}
-                        onPress={() => promptUnblock(row)}
-                      />
-                    )}
-                  </View>
-                </View>
-              </Card>
-            );
-          })
-        )}
-      </ScrollView>
-
-      <ReasonModal
-        visible={Boolean(blockingUser)}
-        title={`Block ${blockingUser?.full_name || "traveller"}?`}
-        subtitle="Blocking prevents login, new interest requests, and bookings. Existing bookings and payments remain preserved."
-        label="Blocking reason *"
-        placeholder="State the reason for blocking..."
-        confirmLabel="Block traveller"
-        busy={Boolean(blockingUser && busyId === blockingUser.id)}
-        onCancel={() => setBlockingUser(null)}
-        onConfirm={(reason) => void handleBlock(reason)}
+      <AdminFilterSheet
+        visible={filterSheetOpen}
+        title="Filter & sort travellers"
+        onReset={() => {
+          setCityFilter("");
+          setSortBy("newest");
+        }}
+        onClose={() => setFilterSheetOpen(false)}
+        groups={[
+          {
+            title: "Sort order",
+            allowClear: false,
+            selected: sortBy,
+            onSelect: (k) => {
+              if (k) setSortBy(k as UserSort);
+            },
+            options: [
+              { key: "newest", label: "Newest joined" },
+              { key: "name_asc", label: "Name (A–Z)" },
+              { key: "most_bookings", label: "Most bookings" },
+            ],
+          },
+        ]}
+        extraContent={
+          <AdminInput
+            label="Filter by home city"
+            value={cityFilter}
+            onChangeText={setCityFilter}
+            placeholder="e.g. Mumbai, Ahmedabad..."
+          />
+        }
       />
-    </SafeAreaView>
+
+      <AdminActionMenu
+        visible={Boolean(menuUser)}
+        title={menuUser?.full_name || "Traveller actions"}
+        subtitle={menuUser?.home_city || undefined}
+        actions={menuUser ? menuActionsFor(menuUser) : []}
+        onClose={() => setMenuUser(null)}
+      />
+
+      <AdminConfirmationDialog
+        visible={Boolean(confirmState)}
+        title={
+          confirmState?.mode === "block"
+            ? `Block ${confirmState.user.full_name || "traveller"}?`
+            : `Unblock ${confirmState?.user.full_name || "traveller"}?`
+        }
+        subtitle={
+          confirmState?.mode === "block"
+            ? "Blocking prevents login, new interest requests, and bookings. Existing bookings and payments remain preserved."
+            : "Restore login and booking access for this traveller."
+        }
+        confirmLabel={confirmState?.mode === "block" ? "Block traveller" : "Unblock"}
+        tone={confirmState?.mode === "block" ? "destructive" : "primary"}
+        withReason={confirmState?.mode === "block"}
+        reasonRequired={confirmState?.mode === "block"}
+        reasonLabel="Blocking reason *"
+        reasonPlaceholder="State the reason for blocking..."
+        busy={busy}
+        onCancel={() => setConfirmState(null)}
+        onConfirm={(reason) => void executeBlockAction(reason)}
+      />
+    </AdminScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 16, gap: 12, paddingBottom: 40 },
-  topBar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  backBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: colors.purpleSoft,
+const s = StyleSheet.create({
+  topRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
   },
-  backText: { fontSize: 13, fontWeight: "700", color: colors.purpleDark },
-  countText: { fontSize: 13, fontWeight: "700", color: colors.muted },
-  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: colors.bgSoft,
+  headerPress: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  menuBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: adminColors.muted,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: adminColors.border,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  chipActive: { backgroundColor: colors.purple, borderColor: colors.purple },
-  chipText: { fontSize: 13, fontWeight: "600", color: colors.ink },
-  chipTextActive: { color: colors.white },
-  cardTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
-  nameText: { fontSize: 16, fontWeight: "700", color: colors.ink, flex: 1 },
-  actionRow: { flexDirection: "row", gap: 8 },
-  successBox: {
-    backgroundColor: colors.successSoft,
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: colors.success,
+  badgeRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  blockNote: {
+    fontFamily: adminFonts.body,
+    fontSize: 12.5,
+    color: adminColors.destructive,
+    fontWeight: "500",
   },
-  successText: { color: colors.success, fontSize: 13, fontWeight: "600" },
+  footer: {
+    borderTopWidth: 1,
+    borderTopColor: adminColors.border,
+    paddingTop: 10,
+    marginTop: 2,
+  },
+  inspectBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  inspectText: {
+    fontFamily: adminFonts.body,
+    fontSize: 13.5,
+    fontWeight: "600",
+    color: adminColors.primary,
+  },
 });

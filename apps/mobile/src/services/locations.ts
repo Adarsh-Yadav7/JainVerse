@@ -1,6 +1,7 @@
 import {
   formatPlaceDisplay,
   getRegionBbox,
+  matchesSelectedState,
   normalizeIndianState,
   parsePhotonFeatures,
   type LocationFieldKind,
@@ -32,6 +33,120 @@ type DbLocationRow = {
   longitude: number | null;
 };
 
+const CLIENT_GEOCODE_HEADERS = {
+  Accept: "application/json",
+  "User-Agent": "JainVerse/1.0 (https://jainyatra.app)",
+};
+
+type OpenMeteoPlace = {
+  id: number;
+  name: string;
+  latitude?: number;
+  longitude?: number;
+  country?: string;
+  country_code?: string;
+  admin1?: string;
+  admin2?: string;
+  feature_code?: string;
+};
+
+async function searchOpenMeteoFallback(
+  stateName: string,
+  query: string,
+  signal?: AbortSignal,
+): Promise<PlaceAutocompleteResult> {
+  const url =
+    "https://geocoding-api.open-meteo.com/v1/search" +
+    `?name=${encodeURIComponent(query)}` +
+    "&count=25&language=en&format=json&countryCode=IN";
+
+  const res = await fetch(url, { signal, headers: CLIENT_GEOCODE_HEADERS });
+  if (!res.ok) {
+    throw new Error(`Could not fetch place suggestions (${res.status}).`);
+  }
+
+  const data = (await res.json()) as { results?: OpenMeteoPlace[] };
+  const suggestions: PlaceSuggestion[] = [];
+  const seen = new Set<string>();
+
+  for (const item of data.results ?? []) {
+    if ((item.country_code ?? "").toUpperCase() !== "IN") continue;
+    if (!item.admin1 || !matchesSelectedState(item.admin1, stateName)) continue;
+
+    const canonical = normalizeIndianState(item.admin1) ?? stateName;
+    const key = `${item.name.toLowerCase()}::${canonical.toLowerCase()}::${(item.admin2 ?? "").toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    suggestions.push({
+      name: item.name,
+      state: canonical,
+      country: "India",
+      district: item.admin2 ?? null,
+      placeType: item.feature_code ?? null,
+      formattedAddress: formatPlaceDisplay({
+        name: item.name,
+        state: canonical,
+        country: "India",
+      }),
+      provider: "open_meteo",
+      providerPlaceId: `open_meteo:${item.id}`,
+      latitude: typeof item.latitude === "number" ? item.latitude : null,
+      longitude: typeof item.longitude === "number" ? item.longitude : null,
+    });
+    if (suggestions.length >= 12) break;
+  }
+
+  return {
+    suggestions,
+    provider: "open_meteo",
+    attribution: "Place data © GeoNames / Open-Meteo",
+  };
+}
+
+async function searchSupabaseLocationsFallback(
+  stateName: string,
+  query: string,
+  kind: LocationFieldKind,
+): Promise<PlaceAutocompleteResult> {
+  const table = kind === "city" ? "cities" : "destinations";
+  const { data, error } = await supabase
+    .from(table)
+    .select("id, name, state, country, provider, provider_place_id, formatted_address, latitude, longitude")
+    .eq("is_active", true)
+    .ilike("name", `%${query}%`)
+    .order("name")
+    .limit(20);
+
+  if (error || !data) {
+    return { suggestions: [], provider: "none", attribution: null };
+  }
+
+  const suggestions: PlaceSuggestion[] = [];
+  for (const row of data as DbLocationRow[]) {
+    if (row.state && !matchesSelectedState(row.state, stateName)) continue;
+    const canonical = normalizeIndianState(row.state) ?? stateName;
+    suggestions.push({
+      name: row.name,
+      state: canonical,
+      country: row.country || "India",
+      formattedAddress:
+        row.formatted_address ||
+        formatPlaceDisplay({ name: row.name, state: canonical, country: row.country || "India" }),
+      provider: row.provider || "jainverse_db",
+      providerPlaceId: row.provider_place_id || `db:${row.id}`,
+      latitude: row.latitude,
+      longitude: row.longitude,
+    });
+  }
+
+  return {
+    suggestions: suggestions.slice(0, 12),
+    provider: "jainverse_db",
+    attribution: null,
+  };
+}
+
 async function searchPhotonClientFallback(
   stateName: string,
   query: string,
@@ -46,36 +161,48 @@ async function searchPhotonClientFallback(
     bboxParam +
     "&layer=city&layer=locality&limit=30&lang=en";
 
-  const res = await fetch(url, { signal });
-  if (!res.ok) {
-    throw new Error(`Could not fetch place suggestions (${res.status}).`);
-  }
-  const data = (await res.json()) as { features?: PhotonFeature[] };
-  let suggestions = parsePhotonFeatures(data.features ?? [], stateName, query, kind);
+  try {
+    const res = await fetch(url, { signal, headers: CLIENT_GEOCODE_HEADERS });
+    if (res.ok) {
+      const data = (await res.json()) as { features?: PhotonFeature[] };
+      let suggestions = parsePhotonFeatures(data.features ?? [], stateName, query, kind);
 
-  if (kind === "destination" && suggestions.length < 3 && query.trim().length >= 3) {
-    const landmarkUrl =
-      "https://photon.komoot.io/api/" +
-      `?q=${encodeURIComponent(query)}` +
-      bboxParam +
-      "&limit=25&lang=en";
-    const extraRes = await fetch(landmarkUrl, { signal });
-    if (extraRes.ok) {
-      const extraData = (await extraRes.json()) as { features?: PhotonFeature[] };
-      suggestions = parsePhotonFeatures(
-        [...(data.features ?? []), ...(extraData.features ?? [])],
-        stateName,
-        query,
-        kind,
-      );
+      if (kind === "destination" && suggestions.length < 3 && query.trim().length >= 3) {
+        const landmarkUrl =
+          "https://photon.komoot.io/api/" +
+          `?q=${encodeURIComponent(query)}` +
+          bboxParam +
+          "&limit=25&lang=en";
+        const extraRes = await fetch(landmarkUrl, { signal, headers: CLIENT_GEOCODE_HEADERS });
+        if (extraRes.ok) {
+          const extraData = (await extraRes.json()) as { features?: PhotonFeature[] };
+          suggestions = parsePhotonFeatures(
+            [...(data.features ?? []), ...(extraData.features ?? [])],
+            stateName,
+            query,
+            kind,
+          );
+        }
+      }
+
+      return {
+        suggestions: suggestions.slice(0, 12),
+        provider: "osm_photon",
+        attribution: "Place data © OpenStreetMap contributors (Photon)",
+      };
     }
+  } catch (err) {
+    if (signal?.aborted) throw err;
   }
 
-  return {
-    suggestions: suggestions.slice(0, 12),
-    provider: "osm_photon",
-    attribution: "Place data © OpenStreetMap contributors (Photon)",
-  };
+  try {
+    return await searchOpenMeteoFallback(stateName, query, signal);
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    const dbFallback = await searchSupabaseLocationsFallback(stateName, query, kind);
+    if (dbFallback.suggestions.length > 0) return dbFallback;
+    throw err;
+  }
 }
 
 export async function searchIndianPlaces(params: {

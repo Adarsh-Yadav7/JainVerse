@@ -1,20 +1,26 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ReasonModal } from "@/src/components/ReasonModal";
-import { Button, Card, ErrorText, Muted, Pill, Title } from "@/src/components/ui";
+  AdminEmptyState,
+  AdminErrorState,
+  AdminSkeleton,
+} from "@/src/admin/components/AdminFeedback";
+import {
+  AdminConfirmationDialog,
+  AdminFilterBar,
+} from "@/src/admin/components/AdminOverlays";
+import {
+  AdminAvatar,
+  AdminBanner,
+  AdminButton,
+  AdminCard,
+  AdminPageHeader,
+  AdminScreen,
+  AdminStatusBadge,
+} from "@/src/admin/components/AdminPrimitives";
+import { adminType } from "@/src/admin/theme";
 import { rpc } from "@/src/services/api";
-import { colors } from "@/src/theme";
 
 type TravellerDetail = {
   traveller: {
@@ -65,254 +71,269 @@ type TravellerDetail = {
   }[];
 };
 
+type TabKey = "bookings" | "interests" | "complaints";
+
 export default function AdminTravellerDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [detail, setDetail] = useState<TravellerDetail | null>(null);
+  const [tab, setTab] = useState<TabKey>("bookings");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [blockOpen, setBlockOpen] = useState(false);
+  const [confirmMode, setConfirmMode] = useState<"block" | "unblock" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async (isRefresh = false) => {
-    if (!id) return;
-    if (isRefresh) setRefreshing(true);
-    else setLoading(true);
-    setError(null);
-    try {
-      const res = await rpc<TravellerDetail>("admin_get_traveller_detail", { p_user_id: id });
-      setDetail(res);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load traveller.");
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [id]);
+  const load = useCallback(
+    async (isRefresh = false) => {
+      if (!id) return;
+      if (isRefresh) setRefreshing(true);
+      else setLoading(true);
+      setError(null);
+      try {
+        const res = await rpc<TravellerDetail>("admin_get_traveller_detail", { p_user_id: id });
+        setDetail(res);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Could not load traveller.");
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [id],
+  );
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  async function handleBlock(reason: string) {
-    if (!id) return;
+  async function executeBlockAction(reason: string) {
+    if (!id || !confirmMode) return;
+    const blocking = confirmMode === "block";
     setBusy(true);
     setError(null);
     setMessage(null);
     try {
-      await rpc("admin_set_user_block", { p_user_id: id, p_blocked: true, p_reason: reason });
-      setBlockOpen(false);
-      setMessage("Traveller blocked. Existing bookings and payment records have been preserved.");
+      await rpc("admin_set_user_block", {
+        p_user_id: id,
+        p_blocked: blocking,
+        p_reason: blocking ? reason : null,
+      });
+      setConfirmMode(null);
+      setMessage(
+        blocking
+          ? "Traveller blocked. Existing bookings and payment records have been preserved."
+          : "Traveller unblocked.",
+      );
       await load(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not block traveller.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : `Could not ${blocking ? "block" : "unblock"} traveller.`,
+      );
     } finally {
       setBusy(false);
     }
-  }
-
-  function confirmUnblock() {
-    if (!id || !detail) return;
-    Alert.alert("Unblock traveller?", `Restore login and booking access for ${detail.traveller.full_name || "this traveller"}?`, [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Unblock",
-        onPress: () =>
-          void (async () => {
-            setBusy(true);
-            setError(null);
-            try {
-              await rpc("admin_set_user_block", { p_user_id: id, p_blocked: false, p_reason: null });
-              setMessage("Traveller unblocked.");
-              await load(true);
-            } catch (err) {
-              setError(err instanceof Error ? err.message : "Could not unblock traveller.");
-            } finally {
-              setBusy(false);
-            }
-          })(),
-      },
-    ]);
   }
 
   const user = detail?.traveller;
   const isActive = user ? user.is_active && user.account_status === "active" : true;
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void load(true)}
-            tintColor={colors.purple}
-          />
-        }
-      >
-        <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={8}>
-          <Text style={styles.backText}>← Back</Text>
-        </Pressable>
+    <AdminScreen refreshing={refreshing} onRefresh={() => void load(true)}>
+      <AdminPageHeader
+        showBack
+        kicker="Traveller inspection"
+        title={user?.full_name || "Traveller profile"}
+        subtitle={user ? `${user.home_city || "No city"} · Joined ${user.created_at.slice(0, 10)}` : undefined}
+      />
 
-        {loading && !detail ? (
-          <Card>
-            <ActivityIndicator color={colors.purple} />
-            <Muted>Loading traveller profile…</Muted>
-          </Card>
-        ) : !user ? (
-          <Card>
-            <ErrorText>{error ?? "Traveller not found."}</ErrorText>
-          </Card>
-        ) : (
-          <>
-            <Title>{user.full_name || "Unnamed traveller"}</Title>
-            <View style={styles.badgeRow}>
-              <Pill label={isActive ? "Active" : user.account_status} />
-              <Pill label={user.profile_completed_at ? "Profile complete" : "Profile incomplete"} />
+      {loading && !detail ? (
+        <AdminSkeleton rows={4} />
+      ) : !user ? (
+        <AdminErrorState message={error ?? "Traveller not found."} onRetry={() => void load()} />
+      ) : (
+        <>
+          <AdminCard>
+            <View style={s.profileTop}>
+              <AdminAvatar name={user.full_name || "Traveller"} size={50} />
+              <View style={{ flex: 1, gap: 6 }}>
+                <View style={s.badgeRow}>
+                  <AdminStatusBadge label={isActive ? "Active" : user.account_status} />
+                  <AdminStatusBadge
+                    label={user.profile_completed_at ? "Profile complete" : "Incomplete"}
+                    tone={user.profile_completed_at ? "neutral" : "warning"}
+                  />
+                </View>
+                <Text style={adminType.supporting}>
+                  Age: {user.age_years ?? "—"} · Occupation: {user.occupation_category || "—"}
+                  {user.occupation_detail ? ` (${user.occupation_detail})` : ""}
+                </Text>
+              </View>
             </View>
 
-            <Card>
-              <Text style={styles.sectionTitle}>Profile details</Text>
-              <Muted>Mobile: {user.phone || "—"}</Muted>
-              <Muted>Email: {user.email || "—"}</Muted>
-              <Muted>City: {user.home_city || "—"} · Age: {user.age_years ?? "—"}</Muted>
-              <Muted>
-                Occupation: {user.occupation_category || "—"}{" "}
-                {user.occupation_detail ? `(${user.occupation_detail})` : ""}
-              </Muted>
-              <Muted>
-                Emergency contact: {user.emergency_contact_name || "—"} {user.emergency_contact_phone || ""}
-              </Muted>
-              <Muted>Joined: {user.created_at.slice(0, 10)}</Muted>
-            </Card>
-
-            {!isActive && user.blocked_reason ? (
-              <Card>
-                <Text style={styles.warnTitle}>Blocked</Text>
-                <Muted>Reason: {user.blocked_reason}</Muted>
-                {user.blocked_at ? <Muted>At: {user.blocked_at.slice(0, 16).replace("T", " ")}</Muted> : null}
-              </Card>
-            ) : null}
+            <View style={{ gap: 3 }}>
+              <Text style={adminType.supporting}>Mobile: {user.phone || "—"}</Text>
+              <Text style={adminType.supporting}>Email: {user.email || "—"}</Text>
+              <Text style={adminType.supporting}>
+                Emergency contact: {user.emergency_contact_name || "—"}{" "}
+                {user.emergency_contact_phone || ""}
+              </Text>
+            </View>
 
             {isActive ? (
-              <Button label="Block traveller" tone="danger" busy={busy} onPress={() => setBlockOpen(true)} />
+              <AdminButton
+                label="Block traveller"
+                variant="destructive"
+                size="sm"
+                busy={busy}
+                onPress={() => setConfirmMode("block")}
+              />
             ) : (
-              <Button label="Unblock traveller" tone="ghost" busy={busy} onPress={confirmUnblock} />
+              <AdminButton
+                label="Unblock traveller"
+                variant="secondary"
+                size="sm"
+                busy={busy}
+                onPress={() => setConfirmMode("unblock")}
+              />
             )}
+          </AdminCard>
 
-            {message ? (
-              <View style={styles.successBox}>
-                <Text style={styles.successText}>{message}</Text>
+          {!isActive && user.blocked_reason ? (
+            <AdminBanner
+              tone="destructive"
+              message={`Blocked: ${user.blocked_reason}${user.blocked_at ? ` (${user.blocked_at.slice(0, 16).replace("T", " ")})` : ""}`}
+            />
+          ) : null}
+
+          <AdminBanner tone="success" message={message} onDismiss={() => setMessage(null)} />
+          <AdminBanner tone="destructive" message={error} onDismiss={() => setError(null)} />
+
+          <AdminFilterBar
+            value={tab}
+            onChange={setTab}
+            options={[
+              { key: "bookings", label: "Bookings", count: detail.bookings.length },
+              { key: "interests", label: "Interests", count: detail.interests.length },
+              { key: "complaints", label: "Complaints", count: detail.complaints.length },
+            ]}
+          />
+
+          {tab === "bookings" ? (
+            detail.bookings.length === 0 ? (
+              <AdminEmptyState title="No bookings yet" message="Yatra bookings appear here." />
+            ) : (
+              <View style={{ gap: 10 }}>
+                {detail.bookings.map((b) => (
+                  <Pressable
+                    key={b.id}
+                    onPress={() =>
+                      router.push({ pathname: "/admin/yatra/[id]", params: { id: b.yatra_id } })
+                    }
+                  >
+                    <AdminCard>
+                      <View style={s.rowBetween}>
+                        <Text style={[adminType.cardHeading, { flex: 1 }]}>{b.yatra_name}</Text>
+                        <AdminStatusBadge label={b.status} />
+                      </View>
+                      <Text style={adminType.supporting}>
+                        Departure {b.departure_date} · ₹{Number(b.amount ?? 0).toLocaleString("en-IN")} ·{" "}
+                        {b.payment_status ?? "—"}
+                      </Text>
+                      <Text style={adminType.supporting}>Receipt: {b.receipt_number || "—"}</Text>
+                    </AdminCard>
+                  </Pressable>
+                ))}
               </View>
-            ) : null}
-            <ErrorText>{error}</ErrorText>
+            )
+          ) : null}
 
-            <Text style={styles.sectionTitle}>Bookings ({detail.bookings.length})</Text>
-            {detail.bookings.length === 0 ? (
-              <Card>
-                <Muted>No bookings yet.</Muted>
-              </Card>
+          {tab === "interests" ? (
+            detail.interests.length === 0 ? (
+              <AdminEmptyState
+                title="No interest requests"
+                message="Yatra interest requests appear here."
+              />
             ) : (
-              detail.bookings.map((b) => (
-                <Pressable
-                  key={b.id}
-                  onPress={() => router.push({ pathname: "/admin/yatra/[id]", params: { id: b.yatra_id } })}
-                >
-                  <Card>
-                    <View style={styles.cardTop}>
-                      <Text style={styles.itemTitle}>{b.yatra_name}</Text>
-                      <Pill label={b.status} />
+              <View style={{ gap: 10 }}>
+                {detail.interests.map((ir) => (
+                  <AdminCard key={ir.id}>
+                    <View style={s.rowBetween}>
+                      <Text style={[adminType.cardHeading, { flex: 1 }]}>{ir.yatra_name}</Text>
+                      <AdminStatusBadge label={ir.status} />
                     </View>
-                    <Muted>
-                      Departure {b.departure_date} · ₹{Number(b.amount ?? 0).toLocaleString("en-IN")} ·{" "}
-                      {b.payment_status ?? "—"}
-                    </Muted>
-                    <Muted>Receipt: {b.receipt_number || "—"}</Muted>
-                  </Card>
-                </Pressable>
-              ))
-            )}
-
-            <Text style={styles.sectionTitle}>Interest requests ({detail.interests.length})</Text>
-            {detail.interests.length === 0 ? (
-              <Card>
-                <Muted>No interest requests yet.</Muted>
-              </Card>
-            ) : (
-              detail.interests.map((ir) => (
-                <Card key={ir.id}>
-                  <View style={styles.cardTop}>
-                    <Text style={styles.itemTitle}>{ir.yatra_name}</Text>
-                    <Pill label={ir.status} />
-                  </View>
-                  <Muted>Requested {ir.created_at.slice(0, 10)}</Muted>
-                  {ir.rejection_reason ? <Muted>Rejection note: {ir.rejection_reason}</Muted> : null}
-                </Card>
-              ))
-            )}
-
-            <Text style={styles.sectionTitle}>Complaints ({detail.complaints.length})</Text>
-            {detail.complaints.length === 0 ? (
-              <Card>
-                <Muted>No complaints submitted by or against this traveller.</Muted>
-              </Card>
-            ) : (
-              detail.complaints.map((c) => (
-                <Card key={c.id}>
-                  <View style={styles.cardTop}>
-                    <Text style={styles.itemTitle}>
-                      {c.relation === "against" ? "Against traveller" : "Submitted by traveller"} ({c.target_type})
+                    <Text style={adminType.supporting}>
+                      Requested {ir.created_at.slice(0, 10)}
                     </Text>
-                    <Pill label={c.status} />
-                  </View>
-                  <Muted>{c.body}</Muted>
-                  {c.resolution ? <Muted>Resolution: {c.resolution}</Muted> : null}
-                </Card>
-              ))
-            )}
-          </>
-        )}
-      </ScrollView>
+                    {ir.rejection_reason ? (
+                      <Text style={adminType.supporting}>Rejection note: {ir.rejection_reason}</Text>
+                    ) : null}
+                  </AdminCard>
+                ))}
+              </View>
+            )
+          ) : null}
 
-      <ReasonModal
-        visible={blockOpen}
-        title="Block traveller?"
-        subtitle="Blocking prevents login, new interest requests, and bookings. Existing bookings and payments remain preserved."
-        label="Blocking reason *"
-        placeholder="State the reason for blocking this traveller..."
-        confirmLabel="Block traveller"
+          {tab === "complaints" ? (
+            detail.complaints.length === 0 ? (
+              <AdminEmptyState
+                title="No complaints"
+                message="No complaints submitted by or against this traveller."
+              />
+            ) : (
+              <View style={{ gap: 10 }}>
+                {detail.complaints.map((c) => (
+                  <AdminCard key={c.id}>
+                    <View style={s.rowBetween}>
+                      <Text style={[adminType.cardHeading, { flex: 1 }]}>
+                        {c.relation === "against" ? "Against traveller" : "Submitted by traveller"} (
+                        {c.target_type})
+                      </Text>
+                      <AdminStatusBadge label={c.status} />
+                    </View>
+                    <Text style={adminType.body}>{c.body}</Text>
+                    {c.resolution ? (
+                      <Text style={adminType.supporting}>Resolution: {c.resolution}</Text>
+                    ) : null}
+                  </AdminCard>
+                ))}
+              </View>
+            )
+          ) : null}
+        </>
+      )}
+
+      <AdminConfirmationDialog
+        visible={Boolean(confirmMode)}
+        title={confirmMode === "block" ? "Block traveller?" : "Unblock traveller?"}
+        subtitle={
+          confirmMode === "block"
+            ? "Blocking prevents login, new interest requests, and bookings. Existing bookings and payments remain preserved."
+            : `Restore login and booking access for ${user?.full_name || "this traveller"}?`
+        }
+        confirmLabel={confirmMode === "block" ? "Block traveller" : "Unblock"}
+        tone={confirmMode === "block" ? "destructive" : "primary"}
+        withReason={confirmMode === "block"}
+        reasonRequired={confirmMode === "block"}
+        reasonLabel="Blocking reason *"
+        reasonPlaceholder="State the reason for blocking this traveller..."
         busy={busy}
-        onCancel={() => setBlockOpen(false)}
-        onConfirm={(reason) => void handleBlock(reason)}
+        onCancel={() => setConfirmMode(null)}
+        onConfirm={(reason) => void executeBlockAction(reason)}
       />
-    </SafeAreaView>
+    </AdminScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 16, gap: 12, paddingBottom: 44 },
-  backBtn: {
-    alignSelf: "flex-start",
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: colors.purpleSoft,
-  },
-  backText: { fontSize: 13, fontWeight: "700", color: colors.purpleDark },
+const s = StyleSheet.create({
+  profileTop: { flexDirection: "row", alignItems: "center", gap: 12 },
   badgeRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  sectionTitle: { fontSize: 16, fontWeight: "700", color: colors.ink, marginTop: 4 },
-  warnTitle: { fontSize: 15, fontWeight: "700", color: colors.danger },
-  cardTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
-  itemTitle: { fontSize: 15, fontWeight: "700", color: colors.ink, flex: 1 },
-  successBox: {
-    backgroundColor: colors.successSoft,
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: colors.success,
+  rowBetween: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
   },
-  successText: { color: colors.success, fontSize: 13, fontWeight: "600" },
 });
-
