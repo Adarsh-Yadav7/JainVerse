@@ -1,8 +1,10 @@
+import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
+import { Bell, CheckCheck } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  FlatList,
+  Animated,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -10,49 +12,33 @@ import {
   Text,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { BellIcon, CalendarIcon, ChatIcon, PinIcon, UserIcon } from "@/src/components/Icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSession } from "@/src/features/auth/SessionProvider";
 import {
-  formatNotificationTimestamp,
+  getTravellerNavbarHeight,
+  TravellerHomeNavbar,
+  useTravellerHomeNavbarScroll,
+} from "@/src/features/home/TravellerHomeNavbar";
+import { NotificationCard } from "@/src/features/notifications/components/NotificationCard";
+import {
   getNotificationPresentation,
   NOTIFICATION_FILTERS,
   NOTIFICATION_PAGE_SIZE,
   type NotificationFilterKey,
-  type NotificationIconKind,
   type NotificationRow,
 } from "@/src/features/notifications/notificationHelpers";
 import { supabase } from "@/src/lib/supabase";
 import { rpc } from "@/src/services/api";
-import { colors } from "@/src/theme";
-
-function CategoryIcon({ kind, unread }: { kind: NotificationIconKind; unread: boolean }) {
-  const iconColor = unread ? colors.purple : colors.muted;
-  switch (kind) {
-    case "new_yatra":
-      return <PinIcon size={18} color={iconColor} />;
-    case "approved":
-    case "confirmed":
-      return <CalendarIcon size={18} color={unread ? colors.success : colors.muted} />;
-    case "declined":
-    case "payment_failed":
-      return <BellIcon size={18} color={colors.danger} />;
-    case "waitlist":
-    case "yatra_update":
-      return <ChatIcon size={18} color={iconColor} />;
-    default:
-      return <UserIcon size={18} color={iconColor} />;
-  }
-}
+import { homeTheme } from "@/src/theme";
 
 function NotificationSkeletonCard() {
   return (
     <View style={s.skeletonCard}>
       <View style={s.skeletonIcon} />
       <View style={s.skeletonBody}>
-        <View style={s.skeletonLineWide} />
-        <View style={s.skeletonLineMid} />
-        <View style={s.skeletonLineShort} />
+        <View style={[s.skeletonLine, { width: "42%", height: 11 }]} />
+        <View style={[s.skeletonLine, { width: "76%", height: 14 }]} />
+        <View style={[s.skeletonLine, { width: "90%", height: 11 }]} />
       </View>
     </View>
   );
@@ -65,6 +51,8 @@ export default function NotificationsScreen() {
     setUnreadNotificationsCount,
     refreshUnreadNotifications,
   } = useSession();
+  const insets = useSafeAreaInsets();
+  const { backdropOpacity, onScroll } = useTravellerHomeNavbarScroll();
 
   const [activeFilter, setActiveFilter] = useState<NotificationFilterKey>("all");
   const [rows, setRows] = useState<NotificationRow[]>([]);
@@ -162,16 +150,19 @@ export default function NotificationsScreen() {
     [profile?.userId, hydrateYatraNames],
   );
 
-  // Fetch initial page whenever filter changes
   useEffect(() => {
     void fetchPage({ filter: activeFilter, offset: 0, append: false });
   }, [activeFilter, fetchPage]);
 
-  // Keep synchronized with focus & single clean Realtime subscription for list updates
   useFocusEffect(
     useCallback(() => {
       void refreshUnreadNotifications();
-      void fetchPage({ filter: activeFilter, offset: 0, append: false, isRefresh: rowsLengthRef.current > 0 });
+      void fetchPage({
+        filter: activeFilter,
+        offset: 0,
+        append: false,
+        isRefresh: rowsLengthRef.current > 0,
+      });
 
       if (!profile?.userId) return;
       const channel = supabase
@@ -201,7 +192,6 @@ export default function NotificationsScreen() {
     if (!profile?.userId || item.read_at) return;
     const nowIso = new Date().toISOString();
 
-    // Optimistic local & synchronized unread state update
     setRows((prev) => {
       const updated = prev.map((r) => (r.id === item.id ? { ...r, read_at: nowIso } : r));
       return activeFilter === "unread" ? updated.filter((r) => r.read_at === null) : updated;
@@ -283,12 +273,17 @@ export default function NotificationsScreen() {
     return (
       <View style={s.emptyCard}>
         <View style={s.emptyIconWrap}>
-          <BellIcon size={24} color={colors.purple} />
+          <Bell size={22} strokeWidth={1.9} color={homeTheme.colors.PRIMARY_PURPLE} />
         </View>
-        <Text style={s.emptyTitle}>No {label === "All" ? "" : `${label} `}notifications</Text>
+        <Text style={s.emptyTitle}>
+          No {label === "All" ? "" : `${label} `}notifications
+        </Text>
         <Text style={s.emptySub}>{sub}</Text>
         {activeFilter !== "all" ? (
-          <Pressable style={s.emptyBtn} onPress={() => setActiveFilter("all")}>
+          <Pressable
+            style={({ pressed }) => [s.emptyBtn, pressed && { opacity: 0.88 }]}
+            onPress={() => setActiveFilter("all")}
+          >
             <Text style={s.emptyBtnText}>View All Notifications</Text>
           </Pressable>
         ) : null}
@@ -296,79 +291,95 @@ export default function NotificationsScreen() {
     );
   }
 
-  return (
-    <SafeAreaView style={s.safe} edges={["top"]}>
-      {/* Header */}
-      <View style={s.header}>
+  const navbarHeight = getTravellerNavbarHeight(insets.top);
+  const bottomPadding = Math.max(insets.bottom, 16) + 20;
+
+  const listHeader = (
+    <View>
+      {/* Lavender Header */}
+      <LinearGradient
+        colors={["#F6F2FC", "#EFE8FA", homeTheme.colors.SOFT_BACKGROUND]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 0, y: 1 }}
+        style={[s.headerWrap, { paddingTop: navbarHeight + 6 }]}
+      >
         <View style={s.headerTopRow}>
-          <View style={s.headerTitleGroup}>
-            {router.canGoBack() ? (
-              <Pressable onPress={() => router.back()} style={s.backChip} hitSlop={8}>
-                <Text style={s.backChipText}>←</Text>
-              </Pressable>
-            ) : null}
-            <View style={{ flex: 1 }}>
-              <View style={s.titleCountRow}>
-                <Text style={s.title}>Notifications</Text>
-                {unreadNotificationsCount > 0 ? (
-                  <View style={s.unreadCountPill}>
-                    <Text style={s.unreadCountPillText}>
-                      {unreadNotificationsCount} unread
-                    </Text>
-                  </View>
-                ) : null}
-              </View>
-              <Text style={s.subtitle}>Stay updated with your JainVerse activities.</Text>
+          <View style={s.headerTextCol}>
+            <View style={s.titleRow}>
+              <Text style={s.title}>Notifications</Text>
+              {unreadNotificationsCount > 0 ? (
+                <View style={s.unreadCountPill}>
+                  <Text style={s.unreadCountPillText}>{unreadNotificationsCount} unread</Text>
+                </View>
+              ) : null}
             </View>
+            <Text style={s.subtitle}>Stay updated with your JainVerse activities</Text>
           </View>
 
           <Pressable
             onPress={() => void markAllRead()}
             disabled={unreadNotificationsCount === 0 || markingAll}
-            style={[
+            style={({ pressed }) => [
               s.markAllBtn,
               (unreadNotificationsCount === 0 || markingAll) && s.markAllBtnDisabled,
+              pressed && unreadNotificationsCount > 0 && { opacity: 0.8 },
             ]}
           >
             {markingAll ? (
-              <ActivityIndicator size="small" color={colors.purple} />
+              <ActivityIndicator size="small" color={homeTheme.colors.PRIMARY_PURPLE} />
             ) : (
-              <Text
-                style={[
-                  s.markAllBtnText,
-                  unreadNotificationsCount === 0 && s.markAllBtnTextDisabled,
-                ]}
-              >
-                Mark all as read
-              </Text>
+              <>
+                <CheckCheck
+                  size={13.5}
+                  strokeWidth={2.2}
+                  color={
+                    unreadNotificationsCount === 0
+                      ? homeTheme.colors.SECONDARY_TEXT
+                      : homeTheme.colors.PRIMARY_PURPLE
+                  }
+                />
+                <Text
+                  style={[
+                    s.markAllBtnText,
+                    unreadNotificationsCount === 0 && s.markAllBtnTextDisabled,
+                  ]}
+                >
+                  Mark all
+                </Text>
+              </>
             )}
           </Pressable>
         </View>
+      </LinearGradient>
 
-        {/* Horizontally Scrollable Filter Chips */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={s.filterRow}
-        >
-          {NOTIFICATION_FILTERS.map((f) => {
-            const active = activeFilter === f.key;
-            const showUnreadBadge = f.key === "unread" && unreadNotificationsCount > 0;
-            return (
-              <Pressable
-                key={f.key}
-                style={[s.filterChip, active && s.filterChipActive]}
-                onPress={() => setActiveFilter(f.key)}
-              >
-                <Text style={[s.filterChipText, active && s.filterChipTextActive]}>
-                  {f.label}
-                  {showUnreadBadge ? ` (${unreadNotificationsCount})` : ""}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </View>
+      {/* Filter Chips */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={s.filterScroll}
+        contentContainerStyle={s.filterRow}
+      >
+        {NOTIFICATION_FILTERS.map((f) => {
+          const active = activeFilter === f.key;
+          const showUnreadBadge = f.key === "unread" && unreadNotificationsCount > 0;
+          return (
+            <Pressable
+              key={f.key}
+              style={({ pressed }) => [
+                s.filterChip,
+                active && s.filterChipActive,
+                pressed && { opacity: 0.85 },
+              ]}
+              onPress={() => setActiveFilter(f.key)}
+            >
+              <Text style={[s.filterChipText, active && s.filterChipTextActive]}>
+                {f.label}
+                {showUnreadBadge ? ` (${unreadNotificationsCount})` : ""}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
 
       {error ? (
         <View style={s.errorBanner}>
@@ -380,245 +391,238 @@ export default function NotificationsScreen() {
           </Pressable>
         </View>
       ) : null}
+    </View>
+  );
 
+  return (
+    <View style={s.root}>
       {loading ? (
-        <View style={s.skeletonList}>
-          <NotificationSkeletonCard />
-          <NotificationSkeletonCard />
-          <NotificationSkeletonCard />
-          <NotificationSkeletonCard />
-        </View>
+        <ScrollView
+          style={s.scroll}
+          contentContainerStyle={[s.scrollContent, { paddingBottom: bottomPadding }]}
+          showsVerticalScrollIndicator={false}
+        >
+          {listHeader}
+          <View style={s.skeletonList}>
+            <NotificationSkeletonCard />
+            <NotificationSkeletonCard />
+            <NotificationSkeletonCard />
+            <NotificationSkeletonCard />
+          </View>
+        </ScrollView>
       ) : (
-        <FlatList
+        <Animated.FlatList
           data={rows}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={s.listContent}
+          style={s.scroll}
+          contentContainerStyle={[s.listContent, { paddingBottom: bottomPadding }]}
           showsVerticalScrollIndicator={false}
+          scrollEventThrottle={16}
+          onScroll={onScroll}
+          ListHeaderComponent={listHeader}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => {
                 void refreshUnreadNotifications();
-                void fetchPage({ filter: activeFilter, offset: 0, append: false, isRefresh: true });
+                void fetchPage({
+                  filter: activeFilter,
+                  offset: 0,
+                  append: false,
+                  isRefresh: true,
+                });
               }}
-              tintColor={colors.purple}
-              colors={[colors.purple]}
+              tintColor={homeTheme.colors.PRIMARY_PURPLE}
+              colors={[homeTheme.colors.PRIMARY_PURPLE]}
+              progressViewOffset={navbarHeight}
             />
           }
-          ListEmptyComponent={renderEmptyState}
+          ListEmptyComponent={<View style={s.emptyWrap}>{renderEmptyState()}</View>}
           renderItem={({ item }) => {
-            const unread = item.read_at === null;
             const meta = getNotificationPresentation(item);
             const fallbackYatraName =
               meta.yatraName ??
               (item.data?.yatra_id ? yatraNamesById[String(item.data.yatra_id)] ?? null : null);
 
             return (
-              <Pressable
-                onPress={() => handleOpenNotification(item)}
-                style={({ pressed }) => [
-                  s.card,
-                  unread ? s.cardUnread : s.cardRead,
-                  pressed && s.cardPressed,
-                ]}
-              >
-                <View style={[s.iconBox, unread && s.iconBoxUnread]}>
-                  <CategoryIcon kind={meta.iconKind} unread={unread} />
-                </View>
-
-                <View style={s.cardContent}>
-                  <View style={s.cardTopRow}>
-                    <View style={s.badgeWrap}>
-                      <Text style={[s.categoryBadge, unread && s.categoryBadgeUnread]}>
-                        {meta.badgeLabel}
-                      </Text>
-                    </View>
-                    <View style={s.timeUnreadRow}>
-                      <Text style={s.timeText}>{formatNotificationTimestamp(item.created_at)}</Text>
-                      {unread ? <View style={s.unreadDot} /> : null}
-                    </View>
-                  </View>
-
-                  <Text style={[s.cardTitle, unread && s.cardTitleUnread]}>{item.title}</Text>
-                  <Text style={s.cardBody}>{item.body}</Text>
-
-                  {fallbackYatraName ? (
-                    <Text style={s.yatraTag} numberOfLines={1}>
-                      {fallbackYatraName}
-                    </Text>
-                  ) : null}
-
-                  <View style={s.cardFooter}>
-                    {meta.actionLabel ? (
-                      <Text style={s.actionText}>{meta.actionLabel}</Text>
-                    ) : (
-                      <View />
-                    )}
-                    {unread ? (
-                      <Pressable
-                        onPress={(e) => {
-                          e.stopPropagation();
-                          void markOneRead(item);
-                        }}
-                        hitSlop={8}
-                      >
-                        <Text style={s.markReadLink}>Mark as read</Text>
-                      </Pressable>
-                    ) : (
-                      <Text style={s.readLabel}>Read</Text>
-                    )}
-                  </View>
-                </View>
-              </Pressable>
+              <View style={s.cardWrap}>
+                <NotificationCard
+                  item={item}
+                  presentation={meta}
+                  yatraName={fallbackYatraName}
+                  onPress={() => handleOpenNotification(item)}
+                  onMarkRead={() => void markOneRead(item)}
+                />
+              </View>
             );
           }}
           ListFooterComponent={
             hasMore ? (
-              <Pressable
-                style={s.loadMoreBtn}
-                disabled={loadingMore}
-                onPress={() =>
-                  void fetchPage({
-                    filter: activeFilter,
-                    offset: rows.length,
-                    append: true,
-                  })
-                }
-              >
-                {loadingMore ? (
-                  <ActivityIndicator size="small" color={colors.purple} />
-                ) : (
-                  <Text style={s.loadMoreText}>Load older notifications</Text>
-                )}
-              </Pressable>
+              <View style={s.footerWrap}>
+                <Pressable
+                  style={({ pressed }) => [s.loadMoreBtn, pressed && { opacity: 0.85 }]}
+                  disabled={loadingMore}
+                  onPress={() =>
+                    void fetchPage({
+                      filter: activeFilter,
+                      offset: rows.length,
+                      append: true,
+                    })
+                  }
+                >
+                  {loadingMore ? (
+                    <ActivityIndicator size="small" color={homeTheme.colors.PRIMARY_PURPLE} />
+                  ) : (
+                    <Text style={s.loadMoreText}>Load older notifications</Text>
+                  )}
+                </Pressable>
+              </View>
             ) : null
           }
         />
       )}
-    </SafeAreaView>
+
+      <TravellerHomeNavbar
+        backdropOpacity={backdropOpacity}
+        unreadCount={unreadNotificationsCount}
+        showBack
+      />
+    </View>
   );
 }
 
 const s = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bgSoft },
+  root: {
+    flex: 1,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
+  },
+  scroll: {
+    flex: 1,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
+  },
+  scrollContent: {
+    flexGrow: 1,
+  },
+  listContent: {
+    flexGrow: 1,
+    gap: 10,
+  },
 
-  header: {
-    backgroundColor: colors.white,
-    paddingTop: 12,
+  headerWrap: {
+    paddingHorizontal: 18,
     paddingBottom: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.line,
-    gap: 12,
   },
   headerTopRow: {
-    paddingHorizontal: 16,
     flexDirection: "row",
     alignItems: "flex-start",
     justifyContent: "space-between",
     gap: 10,
   },
-  headerTitleGroup: {
+  headerTextCol: {
     flex: 1,
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 10,
     minWidth: 0,
+    gap: 2,
   },
-  backChip: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: colors.purpleSoft,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 2,
-  },
-  backChipText: {
-    fontSize: 17,
-    fontWeight: "800",
-    color: colors.purpleDark,
-  },
-  titleCountRow: {
+  titleRow: {
     flexDirection: "row",
     alignItems: "center",
     flexWrap: "wrap",
     gap: 8,
   },
   title: {
-    fontSize: 23,
-    fontWeight: "800",
-    color: colors.purpleDark,
-    letterSpacing: -0.4,
+    fontSize: 20,
+    lineHeight: 25,
+    fontFamily: homeTheme.fonts.bold,
+    fontWeight: "700",
+    color: homeTheme.colors.DEEP_PURPLE,
+    letterSpacing: -0.3,
   },
   unreadCountPill: {
-    backgroundColor: colors.purpleSoft,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     paddingHorizontal: 9,
     paddingVertical: 3,
     borderRadius: 999,
   },
   unreadCountPillText: {
-    fontSize: 11.5,
-    fontWeight: "800",
-    color: colors.purple,
+    fontSize: 11,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_PURPLE,
   },
   subtitle: {
-    fontSize: 12.5,
-    color: colors.muted,
-    marginTop: 3,
-    lineHeight: 17,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
   },
+
   markAllBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
     paddingHorizontal: 11,
-    paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: colors.purpleSoft,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     marginTop: 2,
   },
   markAllBtnDisabled: {
-    backgroundColor: colors.bgSoft,
+    backgroundColor: homeTheme.colors.WHITE,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: homeTheme.colors.BORDER,
   },
   markAllBtnText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.purple,
+    fontSize: 11.5,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_PURPLE,
   },
   markAllBtnTextDisabled: {
-    color: colors.muted,
+    color: homeTheme.colors.SECONDARY_TEXT,
   },
 
+  filterScroll: {
+    flexGrow: 0,
+  },
   filterRow: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
+    paddingBottom: 8,
     gap: 8,
   },
   filterChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
     borderRadius: 999,
-    backgroundColor: colors.bgSoft,
+    backgroundColor: homeTheme.colors.WHITE,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: homeTheme.colors.BORDER,
   },
   filterChipActive: {
-    backgroundColor: colors.purple,
-    borderColor: colors.purple,
+    backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
+    borderColor: homeTheme.colors.PRIMARY_PURPLE,
   },
   filterChipText: {
-    fontSize: 12.5,
-    fontWeight: "700",
-    color: colors.ink,
+    fontSize: 12,
+    lineHeight: 15,
+    fontFamily: homeTheme.fonts.medium,
+    fontWeight: "500",
+    color: homeTheme.colors.PRIMARY_TEXT,
   },
   filterChipTextActive: {
-    color: colors.white,
+    color: homeTheme.colors.WHITE,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
   },
 
   errorBanner: {
-    marginHorizontal: 16,
-    marginTop: 12,
-    backgroundColor: "#FDECEC",
+    marginHorizontal: 18,
+    marginTop: 6,
+    backgroundColor: "#FEF3F2",
+    borderWidth: 1,
+    borderColor: "#FECDCA",
     borderRadius: 12,
-    padding: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -626,239 +630,114 @@ const s = StyleSheet.create({
   },
   errorText: {
     flex: 1,
-    fontSize: 13,
-    color: colors.danger,
-    fontWeight: "600",
+    fontSize: 12,
+    fontFamily: homeTheme.fonts.medium,
+    fontWeight: "500",
+    color: "#B42318",
   },
   retryText: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: colors.purple,
+    fontSize: 12,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_PURPLE,
   },
 
   skeletonList: {
-    padding: 16,
+    paddingHorizontal: 18,
+    paddingTop: 6,
     gap: 10,
   },
   skeletonCard: {
     flexDirection: "row",
     gap: 12,
-    backgroundColor: colors.white,
+    backgroundColor: homeTheme.colors.WHITE,
     borderRadius: 16,
     padding: 14,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: homeTheme.colors.BORDER,
   },
   skeletonIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: "#EFEAF5",
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
   },
   skeletonBody: {
     flex: 1,
     gap: 8,
   },
-  skeletonLineWide: {
-    height: 13,
-    width: "74%",
+  skeletonLine: {
     borderRadius: 6,
-    backgroundColor: "#E6DDF1",
-  },
-  skeletonLineMid: {
-    height: 11,
-    width: "92%",
-    borderRadius: 6,
-    backgroundColor: "#EFEAF5",
-  },
-  skeletonLineShort: {
-    height: 11,
-    width: "46%",
-    borderRadius: 6,
-    backgroundColor: "#F4EFFA",
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
   },
 
-  listContent: {
-    padding: 16,
-    paddingBottom: 32,
-    gap: 10,
+  cardWrap: {
+    paddingHorizontal: 18,
   },
-  card: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 12,
+  emptyWrap: {
+    paddingHorizontal: 18,
+    paddingTop: 6,
+  },
+  emptyCard: {
+    backgroundColor: homeTheme.colors.WHITE,
     borderRadius: 16,
-    padding: 13,
+    padding: 20,
     borderWidth: 1,
-  },
-  cardUnread: {
-    backgroundColor: colors.white,
-    borderColor: "#D6BEF5",
-    borderLeftWidth: 4,
-    borderLeftColor: colors.purple,
-  },
-  cardRead: {
-    backgroundColor: colors.white,
-    borderColor: colors.line,
-    opacity: 0.88,
-  },
-  cardPressed: {
-    backgroundColor: colors.purpleSoft,
-  },
-  iconBox: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: colors.bgSoft,
+    borderColor: homeTheme.colors.BORDER,
     alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  iconBoxUnread: {
-    backgroundColor: colors.purpleSoft,
-    borderColor: "#E2CEF8",
-  },
-  cardContent: {
-    flex: 1,
-    minWidth: 0,
-    gap: 4,
-  },
-  cardTopRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
     gap: 8,
   },
-  badgeWrap: {
-    flexShrink: 1,
-  },
-  categoryBadge: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: colors.muted,
-  },
-  categoryBadgeUnread: {
-    color: colors.purple,
-  },
-  timeUnreadRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  timeText: {
-    fontSize: 11,
-    color: colors.muted,
-    fontWeight: "600",
-  },
-  unreadDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.purple,
-  },
-  cardTitle: {
-    fontSize: 14.5,
-    fontWeight: "600",
-    color: colors.ink,
-  },
-  cardTitleUnread: {
-    fontWeight: "800",
-    color: colors.purpleDark,
-  },
-  cardBody: {
-    fontSize: 13,
-    color: colors.muted,
-    lineHeight: 18,
-  },
-  yatraTag: {
-    alignSelf: "flex-start",
-    backgroundColor: colors.purpleSoft,
-    color: colors.purpleDark,
-    fontSize: 11.5,
-    fontWeight: "700",
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-    marginTop: 2,
-  },
-  cardFooter: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginTop: 4,
-  },
-  actionText: {
-    fontSize: 12,
-    fontWeight: "800",
-    color: colors.purple,
-  },
-  markReadLink: {
-    fontSize: 11.5,
-    fontWeight: "700",
-    color: colors.purpleDark,
-  },
-  readLabel: {
-    fontSize: 11,
-    color: colors.muted,
-    fontWeight: "600",
-  },
-
-  loadMoreBtn: {
-    marginTop: 6,
-    minHeight: 44,
-    borderRadius: 12,
-    backgroundColor: colors.purpleSoft,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 16,
-  },
-  loadMoreText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: colors.purpleDark,
-  },
-
-  emptyCard: {
-    backgroundColor: colors.white,
-    borderRadius: 16,
-    padding: 24,
-    borderWidth: 1,
-    borderColor: colors.line,
-    alignItems: "center",
-    gap: 10,
-    marginTop: 8,
-  },
   emptyIconWrap: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: colors.purpleSoft,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     alignItems: "center",
     justifyContent: "center",
   },
   emptyTitle: {
-    fontSize: 16.5,
-    fontWeight: "800",
-    color: colors.ink,
+    fontSize: 14,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
     textAlign: "center",
   },
   emptySub: {
-    fontSize: 13,
-    color: colors.muted,
+    fontSize: 12,
+    lineHeight: 17.5,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
     textAlign: "center",
-    lineHeight: 19,
   },
   emptyBtn: {
-    backgroundColor: colors.purple,
+    marginTop: 4,
+    backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 10,
-    marginTop: 4,
   },
   emptyBtnText: {
-    color: colors.white,
-    fontSize: 13,
-    fontWeight: "700",
+    fontSize: 12.5,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.WHITE,
+  },
+
+  footerWrap: {
+    paddingHorizontal: 18,
+    paddingTop: 4,
+  },
+  loadMoreBtn: {
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  loadMoreText: {
+    fontSize: 12.5,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_PURPLE,
   },
 });
