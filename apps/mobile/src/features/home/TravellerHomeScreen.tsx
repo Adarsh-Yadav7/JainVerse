@@ -28,12 +28,18 @@ import {
 import { HomeHeroSection } from "@/src/features/home/HomeHeroSection";
 import { HomeQuickActions } from "@/src/features/home/HomeQuickActions";
 import { HomeSearchBar } from "@/src/features/home/HomeSearchBar";
+import {
+  OrganiserPostsSection,
+  type HomeOrganiserPostItem,
+  type HomeOrganiserPostPhoto,
+} from "@/src/features/home/OrganiserPostsSection";
+import { PopularOrganisersSection } from "@/src/features/home/PopularOrganisersSection";
 import { getTravellerBottomClearance } from "@/src/features/home/TravellerBottomNavigation";
 import {
   TravellerHomeNavbar,
   useTravellerHomeNavbarScroll,
 } from "@/src/features/home/TravellerHomeNavbar";
-import { mediaUrl } from "@/src/lib/env";
+import { mediaUrl, resolveVariantUrl } from "@/src/lib/env";
 import { supabase } from "@/src/lib/supabase";
 import { rpc } from "@/src/services/api";
 import { homeTheme } from "@/src/theme";
@@ -61,45 +67,27 @@ function initialsFor(name: string): string {
  * a fixed scroll-responsive navbar and floating capsule bottom navigation.
  */
 export function TravellerHomeScreen() {
-  const { unreadNotificationsCount, refreshUnreadNotifications } = useSession();
+  const { profile, unreadNotificationsCount, refreshUnreadNotifications } = useSession();
+  const homeCityId = profile?.homeCityId ?? null;
   const insets = useSafeAreaInsets();
   const { backdropOpacity, onScroll } = useTravellerHomeNavbarScroll();
 
-  const [yatras, setYatras] = useState<HomeYatraCardItem[]>([]);
-  const [yatrasLoading, setYatrasLoading] = useState(true);
-  const [yatrasError, setYatrasError] = useState<string | null>(null);
+  const [homeCityName, setHomeCityName] = useState<string | null>(null);
+  const [cityYatras, setCityYatras] = useState<HomeYatraCardItem[]>([]);
+  const [cityYatrasLoading, setCityYatrasLoading] = useState(false);
+  const [cityYatrasError, setCityYatrasError] = useState<string | null>(null);
 
   const [destinations, setDestinations] = useState<DestinationRecord[]>([]);
   const [organisers, setOrganisers] = useState<OrganiserDiscoveryRow[]>([]);
   const [organisersLoading, setOrganisersLoading] = useState(false);
 
+  const [organiserPosts, setOrganiserPosts] = useState<HomeOrganiserPostItem[]>([]);
+  const [organiserPostsLoading, setOrganiserPostsLoading] = useState(true);
+  const [organiserPostsError, setOrganiserPostsError] = useState<string | null>(null);
+
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [refreshing, setRefreshing] = useState(false);
   const [sheetMode, setSheetMode] = useState<"destinations" | "organisers" | null>(null);
-
-  const loadYatras = useCallback(async () => {
-    setYatrasLoading(true);
-    setYatrasError(null);
-    const today = new Date().toISOString().slice(0, 10);
-
-    const { data, error } = await supabase
-      .from("yatra_cards")
-      .select(
-        "id, organiser_id, name, destination_name, starting_city_name, departure_date, return_date, package_price, cover_path, seats_remaining, status",
-      )
-      .eq("status", "published")
-      .gte("departure_date", today)
-      .order("departure_date", { ascending: true })
-      .limit(10);
-
-    if (error) {
-      setYatrasError(error.message);
-      setYatras([]);
-    } else {
-      setYatras((data ?? []) as HomeYatraCardItem[]);
-    }
-    setYatrasLoading(false);
-  }, []);
 
   const loadDestinations = useCallback(async () => {
     const { data } = await supabase
@@ -126,14 +114,179 @@ export function TravellerHomeScreen() {
     }
   }, []);
 
+  const loadOrganiserPosts = useCallback(async () => {
+    setOrganiserPostsLoading(true);
+    setOrganiserPostsError(null);
+    try {
+      const { data: galleries, error: galError } = await supabase
+        .from("organiser_yatra_galleries")
+        .select("id, yatra_id, organiser_id, caption, published_at")
+        .eq("status", "published")
+        .order("published_at", { ascending: false })
+        .limit(8);
+
+      if (galError) {
+        setOrganiserPostsError(galError.message);
+        setOrganiserPosts([]);
+        return;
+      }
+
+      const rawGals = (galleries ?? []) as {
+        id: string;
+        yatra_id: string;
+        organiser_id: string;
+        caption: string | null;
+        published_at: string | null;
+      }[];
+
+      if (rawGals.length === 0) {
+        setOrganiserPosts([]);
+        return;
+      }
+
+      const galIds = rawGals.map((g) => g.id);
+      const yatraIds = Array.from(new Set(rawGals.map((g) => g.yatra_id)));
+      const organiserIds = Array.from(new Set(rawGals.map((g) => g.organiser_id)));
+
+      const [photosRes, yatrasRes, orgsRes] = await Promise.all([
+        supabase
+          .from("organiser_yatra_photos")
+          .select("id, gallery_id, storage_path, thumbnail_path, medium_path, caption, sort_order")
+          .in("gallery_id", galIds)
+          .order("sort_order", { ascending: true }),
+        supabase.from("yatra_cards").select("id, name, destination_name").in("id", yatraIds),
+        supabase
+          .from("organisers")
+          .select("id, organiser_name, logo_path, verification_status")
+          .in("id", organiserIds),
+      ]);
+
+      const yatraMap = new Map(
+        (yatrasRes.data ?? []).map((y) => [
+          y.id as string,
+          {
+            name: (y.name as string | null) ?? "Completed Yatra",
+            destinationName: (y.destination_name as string | null) ?? "",
+          },
+        ]),
+      );
+
+      const orgMap = new Map(
+        (orgsRes.data ?? []).map((o) => [
+          o.id as string,
+          {
+            organiserName: (o.organiser_name as string | null) ?? "Organiser",
+            logoPath: (o.logo_path as string | null) ?? null,
+            isVerified: o.verification_status === "verified",
+          },
+        ]),
+      );
+
+      const photosByGal = new Map<string, HomeOrganiserPostPhoto[]>();
+      for (const row of photosRes.data ?? []) {
+        const gid = row.gallery_id as string;
+        const url =
+          resolveVariantUrl(
+            {
+              storage_path: row.storage_path as string | null,
+              thumbnail_path: row.thumbnail_path as string | null,
+              medium_path: row.medium_path as string | null,
+            },
+            "medium",
+          ) ?? mediaUrl((row.storage_path as string | null) ?? null);
+        const list = photosByGal.get(gid) ?? [];
+        list.push({
+          id: row.id as string,
+          url,
+          caption: (row.caption as string | null) ?? null,
+        });
+        photosByGal.set(gid, list);
+      }
+
+      const assembled: HomeOrganiserPostItem[] = rawGals
+        .map((gal) => {
+          const yatraInfo = yatraMap.get(gal.yatra_id);
+          const orgInfo = orgMap.get(gal.organiser_id);
+          const photos = photosByGal.get(gal.id) ?? [];
+          return {
+            id: gal.id,
+            yatraId: gal.yatra_id,
+            yatraName: yatraInfo?.name ?? "Completed Yatra",
+            destinationName: yatraInfo?.destinationName ?? "",
+            organiserId: gal.organiser_id,
+            organiserName: orgInfo?.organiserName ?? "Organiser",
+            organiserLogoPath: orgInfo?.logoPath ?? null,
+            isVerified: orgInfo?.isVerified ?? false,
+            caption: gal.caption ?? null,
+            publishedAt: gal.published_at ?? null,
+            photos,
+          };
+        })
+        .filter((item) => item.photos.length > 0);
+
+      setOrganiserPosts(assembled);
+    } catch (err) {
+      setOrganiserPostsError(err instanceof Error ? err.message : "Could not load organiser posts.");
+      setOrganiserPosts([]);
+    } finally {
+      setOrganiserPostsLoading(false);
+    }
+  }, []);
+
+  const loadCityYatras = useCallback(async () => {
+    if (!homeCityId) {
+      setHomeCityName(null);
+      setCityYatras([]);
+      setCityYatrasError(null);
+      setCityYatrasLoading(false);
+      return;
+    }
+
+    setCityYatrasLoading(true);
+    setCityYatrasError(null);
+    const today = new Date().toISOString().slice(0, 10);
+
+    const [cityRes, yatrasRes] = await Promise.all([
+      supabase.from("cities").select("name").eq("id", homeCityId).maybeSingle(),
+      supabase
+        .from("yatra_cards")
+        .select(
+          "id, organiser_id, name, destination_name, starting_city_name, departure_date, return_date, package_price, cover_path, seats_remaining, status",
+        )
+        .eq("status", "published")
+        .eq("starting_city_id", homeCityId)
+        .gte("departure_date", today)
+        .order("departure_date", { ascending: true })
+        .limit(10),
+    ]);
+
+    const resolvedCityName = (cityRes.data as { name?: string } | null)?.name ?? null;
+    setHomeCityName(resolvedCityName);
+
+    if (yatrasRes.error) {
+      setCityYatrasError(yatrasRes.error.message);
+      setCityYatras([]);
+    } else {
+      setCityYatras((yatrasRes.data ?? []) as HomeYatraCardItem[]);
+    }
+    setCityYatrasLoading(false);
+  }, [homeCityId]);
+
   const loadAll = useCallback(async () => {
     await Promise.all([
       refreshUnreadNotifications(),
-      loadYatras(),
+      loadCityYatras(),
       loadDestinations(),
       loadOrganisers(),
+      loadOrganiserPosts(),
     ]);
-  }, [refreshUnreadNotifications, loadYatras, loadDestinations, loadOrganisers]);
+  }, [
+    refreshUnreadNotifications,
+    loadCityYatras,
+    loadDestinations,
+    loadOrganisers,
+    loadOrganiserPosts,
+  ]);
 
   useEffect(() => {
     void loadAll();
@@ -157,9 +310,13 @@ export function TravellerHomeScreen() {
     [destinations],
   );
 
-  function openSearch(params?: { destinationId?: string | null }) {
+  function openSearch(params?: { destinationId?: string | null; cityId?: string | null }) {
     if (params?.destinationId) {
       router.push({ pathname: "/user/search", params: { destinationId: params.destinationId } });
+      return;
+    }
+    if (params?.cityId) {
+      router.push({ pathname: "/user/search", params: { cityId: params.cityId } });
       return;
     }
     router.push("/user/search");
@@ -196,32 +353,46 @@ export function TravellerHomeScreen() {
 
         <HomeSearchBar onPress={() => openSearch()} />
 
-        <HomeQuickActions
-          onDestinations={() => setSheetMode("destinations")}
-          onUpcoming={() => openSearch()}
-          onOrganisers={() => setSheetMode("organisers")}
-          onMyBookings={() => router.push("/user/profile")}
+        {homeCityId && homeCityName ? (
+          <FeaturedYatrasSection
+            title={`Upcoming Yatras from ${homeCityName}`}
+            emptyTitle={`No upcoming Yatras from ${homeCityName} yet`}
+            emptyBody={`Published Yatras departing from ${homeCityName} will appear here when scheduled.`}
+            yatras={cityYatras}
+            loading={cityYatrasLoading}
+            error={cityYatrasError}
+            failedImages={failedImages}
+            onImageError={(yatraId) =>
+              setFailedImages((prev) => (prev[yatraId] ? prev : { ...prev, [yatraId]: true }))
+            }
+            onRetry={() => void loadCityYatras()}
+            onViewAll={() => openSearch({ cityId: homeCityId })}
+            onSelectYatra={(yatraId) =>
+              router.push({ pathname: "/yatra/[id]", params: { id: yatraId } })
+            }
+          />
+        ) : null}
+
+        <OrganiserPostsSection
+          posts={organiserPosts}
+          loading={organiserPostsLoading}
+          error={organiserPostsError}
+          onRetry={() => void loadOrganiserPosts()}
+          onSelectPost={(galleryId) =>
+            router.push({ pathname: "/user/gallery/[galleryId]", params: { galleryId } })
+          }
+          onSelectOrganiser={(organiserId) =>
+            router.push({ pathname: "/user/organiser/[id]", params: { id: organiserId } })
+          }
         />
 
-        <FeaturedYatrasSection
-          yatras={yatras}
-          loading={yatrasLoading}
-          error={yatrasError}
-          failedImages={failedImages}
-          onImageError={(yatraId) =>
-            setFailedImages((prev) => (prev[yatraId] ? prev : { ...prev, [yatraId]: true }))
+        <PopularOrganisersSection
+          organisers={organisers}
+          loading={organisersLoading}
+          onViewAll={() => setSheetMode("organisers")}
+          onSelectOrganiser={(organiserId) =>
+            router.push({ pathname: "/user/organiser/[id]", params: { id: organiserId } })
           }
-          onRetry={() => void loadYatras()}
-          onViewAll={() => openSearch()}
-          onSelectYatra={(yatraId) =>
-            router.push({ pathname: "/yatra/[id]", params: { id: yatraId } })
-          }
-        />
-
-        <DestinationSection
-          destinations={popularDestinations}
-          onViewAll={() => setSheetMode("destinations")}
-          onSelectDestination={handleSelectPopularDestination}
         />
       </Animated.ScrollView>
 
@@ -394,7 +565,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   modalTitle: {
-    fontSize: 18,
+    fontSize: 15.5,
     fontFamily: homeTheme.fonts.semibold,
     fontWeight: "600",
     color: homeTheme.colors.PRIMARY_TEXT,
@@ -410,9 +581,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   modalEmpty: {
-    paddingVertical: 24,
+    paddingVertical: 20,
     textAlign: "center",
-    fontSize: 13.5,
+    fontSize: 12,
     fontFamily: homeTheme.fonts.regular,
     color: homeTheme.colors.SECONDARY_TEXT,
   },
@@ -453,13 +624,13 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   sheetRowTitle: {
-    fontSize: 15,
+    fontSize: 13.5,
     fontFamily: homeTheme.fonts.semibold,
     fontWeight: "600",
     color: homeTheme.colors.PRIMARY_TEXT,
   },
   sheetRowSub: {
-    fontSize: 12.5,
+    fontSize: 11.5,
     fontFamily: homeTheme.fonts.regular,
     color: homeTheme.colors.SECONDARY_TEXT,
   },
@@ -477,7 +648,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   modalSearchCtaText: {
-    fontSize: 14,
+    fontSize: 13,
     fontFamily: homeTheme.fonts.semibold,
     fontWeight: "600",
     color: homeTheme.colors.PRIMARY_PURPLE,

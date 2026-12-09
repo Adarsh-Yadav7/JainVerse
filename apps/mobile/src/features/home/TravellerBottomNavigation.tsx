@@ -9,8 +9,8 @@ type TravellerTabBarProps = Parameters<
   NonNullable<ComponentProps<typeof Tabs>["tabBar"]>
 >[0];
 
-export const TRAVELLER_TAB_BAR_HEIGHT = 66;
-export const TRAVELLER_TAB_BOTTOM_MARGIN = 10;
+export const TRAVELLER_TAB_BAR_HEIGHT = 50;
+export const TRAVELLER_TAB_BOTTOM_MARGIN = 2;
 
 type TabKey = "home" | "search" | "chats" | "profile";
 
@@ -26,7 +26,7 @@ function renderTabIcon(name: TabKey, active: boolean) {
     ? homeTheme.colors.PRIMARY_PURPLE
     : homeTheme.colors.SECONDARY_TEXT;
   const strokeWidth = active ? 2.15 : 1.85;
-  const size = 22;
+  const size = 19;
 
   switch (name) {
     case "home":
@@ -41,7 +41,7 @@ function renderTabIcon(name: TabKey, active: boolean) {
 }
 
 export function getTravellerBottomClearance(bottomInset: number): number {
-  return TRAVELLER_TAB_BAR_HEIGHT + Math.max(bottomInset, TRAVELLER_TAB_BOTTOM_MARGIN);
+  return TRAVELLER_TAB_BAR_HEIGHT + Math.max(bottomInset - 12, 6);
 }
 
 /**
@@ -50,7 +50,7 @@ export function getTravellerBottomClearance(bottomInset: number): number {
  */
 export function TravellerBottomNavigation({ state, descriptors, navigation }: TravellerTabBarProps) {
   const insets = useSafeAreaInsets();
-  const bottomOffset = Math.max(insets.bottom, TRAVELLER_TAB_BOTTOM_MARGIN);
+  const bottomOffset = Math.max(insets.bottom - 12, 6);
 
   const visibleRoutes = state.routes.filter(
     (route): route is typeof route & { name: TabKey } =>
@@ -67,52 +67,52 @@ export function TravellerBottomNavigation({ state, descriptors, navigation }: Tr
     >
       <View style={styles.capsule}>
         {visibleRoutes.map((route) => {
-          const isFocused = state.routes[state.index]?.key === route.key;
-          const label = TAB_CONFIG[route.name].label;
-          const options = descriptors[route.key]?.options;
+            const isFocused = state.routes[state.index]?.key === route.key;
+            const label = TAB_CONFIG[route.name].label;
+            const options = descriptors[route.key]?.options;
 
-          const onPress = () => {
-            const event = navigation.emit({
-              type: "tabPress",
-              target: route.key,
-              canPreventDefault: true,
-            });
-            if (!isFocused && !event.defaultPrevented) {
-              navigation.navigate(route.name);
-            }
-          };
+            const onPress = () => {
+              const event = navigation.emit({
+                type: "tabPress",
+                target: route.key,
+                canPreventDefault: true,
+              });
+              if (!isFocused && !event.defaultPrevented) {
+                navigation.navigate(route.name);
+              }
+            };
 
-          const onLongPress = () => {
-            navigation.emit({
-              type: "tabLongPress",
-              target: route.key,
-            });
-          };
+            const onLongPress = () => {
+              navigation.emit({
+                type: "tabLongPress",
+                target: route.key,
+              });
+            };
 
-          return (
-            <Pressable
-              key={route.key}
-              accessibilityRole="tab"
-              accessibilityState={isFocused ? { selected: true } : {}}
-              accessibilityLabel={options?.tabBarAccessibilityLabel ?? label}
-              onPress={onPress}
-              onLongPress={onLongPress}
-              style={({ pressed }) => [
-                styles.tabItem,
-                isFocused && styles.tabItemActive,
-                pressed && styles.tabPressed,
-              ]}
-            >
-              {renderTabIcon(route.name, isFocused)}
-              <Text
-                style={[styles.tabLabel, isFocused ? styles.tabLabelActive : styles.tabLabelInactive]}
-                numberOfLines={1}
+            return (
+              <Pressable
+                key={route.key}
+                accessibilityRole="tab"
+                accessibilityState={isFocused ? { selected: true } : {}}
+                accessibilityLabel={options?.tabBarAccessibilityLabel ?? label}
+                onPress={onPress}
+                onLongPress={onLongPress}
+                style={({ pressed }) => [
+                  styles.tabItem,
+                  isFocused && styles.tabItemActive,
+                  pressed && styles.tabPressed,
+                ]}
               >
-                {label}
-              </Text>
-            </Pressable>
-          );
-        })}
+                {renderTabIcon(route.name, isFocused)}
+                <Text
+                  style={[styles.tabLabel, isFocused ? styles.tabLabelActive : styles.tabLabelInactive]}
+                  numberOfLines={1}
+                >
+                  {label}
+                </Text>
+              </Pressable>
+            );
+          })}
       </View>
     </View>
   );
@@ -121,13 +121,13 @@ export function TravellerBottomNavigation({ state, descriptors, navigation }: Tr
 const styles = StyleSheet.create({
   wrapper: {
     position: "absolute",
-    left: 18,
-    right: 18,
+    left: 20,
+    right: 20,
     zIndex: 30,
   },
   capsule: {
     height: TRAVELLER_TAB_BAR_HEIGHT,
-    borderRadius: 33,
+    borderRadius: 28,
     backgroundColor: homeTheme.colors.WHITE,
     borderWidth: 1,
     borderColor: homeTheme.colors.BORDER,
@@ -143,8 +143,8 @@ const styles = StyleSheet.create({
   },
   tabItem: {
     flex: 1,
-    height: 52,
-    borderRadius: 26,
+    height: 44,
+    borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
     gap: 2,
@@ -156,8 +156,8 @@ const styles = StyleSheet.create({
     opacity: 0.8,
   },
   tabLabel: {
-    fontSize: 11.5,
-    lineHeight: 14,
+    fontSize: 11,
+    lineHeight: 13,
   },
   tabLabelActive: {
     fontFamily: homeTheme.fonts.semibold,

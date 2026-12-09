@@ -15,7 +15,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { JainVerseMark } from "@/src/components/JainVerseMark";
 import { homeTheme } from "@/src/theme";
 
-export const NAVBAR_INNER_HEIGHT = 54;
+export const NAVBAR_INNER_HEIGHT = 48;
+const NAVBAR_TOP_OFFSET = 8;
 const SCROLL_THRESHOLD_PX = 12;
 
 /**
@@ -66,11 +67,11 @@ type Props = {
  */
 export function TravellerHomeNavbar({ backdropOpacity, unreadCount }: Props) {
   const insets = useSafeAreaInsets();
-  const totalHeight = insets.top + NAVBAR_INNER_HEIGHT;
+  const totalHeight = insets.top + NAVBAR_TOP_OFFSET + NAVBAR_INNER_HEIGHT;
 
   return (
     <View style={[styles.container, { height: totalHeight }]} pointerEvents="box-none">
-      {/* Animated white surface + hairline border + subtle drop shadow */}
+      {/* Transparent at scroll 0 so hero background shows through; turns solid white on scroll */}
       <Animated.View
         pointerEvents="none"
         style={[
@@ -87,8 +88,8 @@ export function TravellerHomeNavbar({ backdropOpacity, unreadCount }: Props) {
       </Animated.View>
 
       {/* Fixed foreground content */}
-      <View style={[styles.innerRow, { paddingTop: insets.top, height: totalHeight }]}>
-        <JainVerseMark size={28} />
+      <View style={[styles.innerRow, { paddingTop: insets.top + NAVBAR_TOP_OFFSET, height: totalHeight }]}>
+        <JainVerseMark size={24} />
 
         <Pressable
           onPress={() => router.push("/user/notifications")}
@@ -98,7 +99,7 @@ export function TravellerHomeNavbar({ backdropOpacity, unreadCount }: Props) {
           accessibilityLabel={`Open notifications${unreadCount > 0 ? `, ${unreadCount} unread` : ""}`}
         >
           <Bell
-            size={23}
+            size={19}
             strokeWidth={1.9}
             color={homeTheme.colors.DEEP_PURPLE}
           />
@@ -145,9 +146,12 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   bellButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "rgba(255, 255, 255, 0.52)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(104, 69, 184, 0.14)",
     alignItems: "center",
     justifyContent: "center",
     position: "relative",
@@ -157,11 +161,11 @@ const styles = StyleSheet.create({
   },
   unreadDot: {
     position: "absolute",
-    top: 7,
-    right: 8,
-    width: 8.5,
-    height: 8.5,
-    borderRadius: 4.25,
+    top: 5,
+    right: 6,
+    width: 7.5,
+    height: 7.5,
+    borderRadius: 3.75,
     backgroundColor: homeTheme.colors.NOTIFICATION_DOT,
     borderWidth: 1.5,
     borderColor: homeTheme.colors.WHITE,

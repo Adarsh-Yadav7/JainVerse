@@ -18,6 +18,9 @@ import { homeTheme } from "@/src/theme";
 const CARD_GAP = 12;
 
 type Props = {
+  title?: string;
+  emptyTitle?: string;
+  emptyBody?: string;
   yatras: HomeYatraCardItem[];
   loading: boolean;
   error: string | null;
@@ -29,10 +32,13 @@ type Props = {
 };
 
 /**
- * Horizontal swipeable Featured Yatras section backed by Supabase `yatra_cards`,
+ * Horizontal swipeable Yatras section backed by Supabase `yatra_cards`,
  * with pagination dots and loading/empty/error states.
  */
 export function FeaturedYatrasSection({
+  title = "Featured Yatras",
+  emptyTitle = "No upcoming Yatras available yet",
+  emptyBody = "Published Jain Yatras from verified organisers will appear here shortly.",
   yatras,
   loading,
   error,
@@ -58,7 +64,9 @@ export function FeaturedYatrasSection({
   return (
     <View style={styles.section}>
       <View style={styles.headerRow}>
-        <Text style={styles.sectionTitle}>Featured Yatras</Text>
+        <Text style={styles.sectionTitle} numberOfLines={1}>
+          {title}
+        </Text>
         <Pressable
           onPress={onViewAll}
           hitSlop={10}
@@ -101,10 +109,8 @@ export function FeaturedYatrasSection({
       ) : yatras.length === 0 ? (
         <View style={styles.carouselPad}>
           <View style={styles.stateCard}>
-            <Text style={styles.stateTitle}>No upcoming Yatras available yet</Text>
-            <Text style={styles.stateCopy}>
-              Published Jain Yatras from verified organisers will appear here shortly.
-            </Text>
+            <Text style={styles.stateTitle}>{emptyTitle}</Text>
+            <Text style={styles.stateCopy}>{emptyBody}</Text>
             <Pressable onPress={onViewAll} style={styles.retryBtn}>
               <Text style={styles.retryBtnText}>Browse Search</Text>
             </Pressable>
@@ -156,7 +162,7 @@ export function FeaturedYatrasSection({
 
 const styles = StyleSheet.create({
   section: {
-    marginTop: 18,
+    marginTop: 14,
   },
   headerRow: {
     paddingHorizontal: 18,
@@ -166,8 +172,8 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   sectionTitle: {
-    fontSize: 20.5,
-    lineHeight: 26,
+    fontSize: 14,
+    lineHeight: 19,
     fontFamily: homeTheme.fonts.semibold,
     fontWeight: "600",
     color: homeTheme.colors.PRIMARY_TEXT,
@@ -178,8 +184,8 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   viewAllText: {
-    fontSize: 13.5,
-    lineHeight: 18,
+    fontSize: 11.5,
+    lineHeight: 15,
     fontFamily: homeTheme.fonts.medium,
     fontWeight: "500",
     color: homeTheme.colors.PRIMARY_PURPLE,
@@ -192,7 +198,7 @@ const styles = StyleSheet.create({
     gap: CARD_GAP,
   },
   dotsRow: {
-    marginTop: 12,
+    marginTop: 10,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -218,7 +224,7 @@ const styles = StyleSheet.create({
   },
   skeletonImage: {
     width: "100%",
-    aspectRatio: 16 / 9,
+    aspectRatio: 16 / 7.4,
     backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     alignItems: "center",
     justifyContent: "center",
@@ -241,28 +247,28 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   stateTitle: {
-    fontSize: 15.5,
+    fontSize: 13,
     fontFamily: homeTheme.fonts.semibold,
     fontWeight: "600",
     color: homeTheme.colors.PRIMARY_TEXT,
     textAlign: "center",
   },
   stateCopy: {
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 11.5,
+    lineHeight: 16,
     fontFamily: homeTheme.fonts.regular,
     color: homeTheme.colors.SECONDARY_TEXT,
     textAlign: "center",
   },
   retryBtn: {
     marginTop: 6,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
     borderRadius: 999,
     backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
   },
   retryBtnText: {
-    fontSize: 13,
+    fontSize: 11.5,
     fontFamily: homeTheme.fonts.medium,
     fontWeight: "600",
     color: homeTheme.colors.PRIMARY_PURPLE,

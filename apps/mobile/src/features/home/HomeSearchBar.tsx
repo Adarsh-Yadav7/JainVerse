@@ -1,3 +1,4 @@
+import { LinearGradient } from "expo-linear-gradient";
 import { Search } from "lucide-react-native";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { homeTheme } from "@/src/theme";
@@ -19,8 +20,14 @@ export function HomeSearchBar({ onPress }: Props) {
         accessibilityRole="search"
         accessibilityLabel="Search Yatra, destination, or organiser"
       >
+        <LinearGradient
+          colors={["rgba(255, 255, 255, 0.92)", "rgba(246, 242, 252, 0.72)"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
         <Search
-          size={19}
+          size={17}
           strokeWidth={1.9}
           color={homeTheme.colors.SECONDARY_TEXT}
         />
@@ -34,23 +41,24 @@ export function HomeSearchBar({ onPress }: Props) {
 
 const styles = StyleSheet.create({
   wrapper: {
-    marginTop: -24,
+    marginTop: -20,
     paddingHorizontal: 18,
     zIndex: 10,
   },
   pill: {
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: homeTheme.colors.WHITE,
+    height: 44,
+    borderRadius: 22,
+    overflow: "hidden",
+    backgroundColor: "rgba(255, 255, 255, 0.76)",
     borderWidth: 1,
-    borderColor: homeTheme.colors.BORDER,
+    borderColor: "rgba(255, 255, 255, 0.9)",
     paddingHorizontal: 16,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    shadowColor: "#25212D",
-    shadowOpacity: 0.06,
-    shadowRadius: 12,
+    shadowColor: homeTheme.colors.DEEP_PURPLE,
+    shadowOpacity: 0.08,
+    shadowRadius: 14,
     shadowOffset: { width: 0, height: 4 },
     elevation: 3,
   },
@@ -60,8 +68,8 @@ const styles = StyleSheet.create({
   },
   placeholder: {
     flex: 1,
-    fontSize: 14,
-    lineHeight: 19,
+    fontSize: 13.5,
+    lineHeight: 18,
     fontFamily: homeTheme.fonts.regular,
     fontWeight: "400",
     color: homeTheme.colors.SECONDARY_TEXT,
