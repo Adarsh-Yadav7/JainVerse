@@ -1,4 +1,5 @@
-export type PdfRgbColor = unknown;
+// deno-lint-ignore no-explicit-any
+export type PdfRgbColor = any;
 
 export type PdfFontLike = {
   widthOfTextAtSize: (text: string, size: number) => number;
@@ -28,10 +29,12 @@ export type PdfPageLike = {
   }) => void;
   drawText: (
     text: string,
-    opts: { x: number; y: number; size: number; font: PdfFontLike; color?: PdfRgbColor },
+    // deno-lint-ignore no-explicit-any
+    opts: { x: number; y: number; size: number; font: any; color?: PdfRgbColor },
   ) => void;
   drawImage: (
-    image: PdfImageLike,
+    // deno-lint-ignore no-explicit-any
+    image: any,
     opts: { x: number; y: number; width: number; height: number },
   ) => void;
 };

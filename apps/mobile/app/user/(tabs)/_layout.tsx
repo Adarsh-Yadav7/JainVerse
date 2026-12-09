@@ -1,29 +1,39 @@
 import { Tabs } from "expo-router";
-import { ChatIcon, HomeIcon, SearchIcon, UserIcon } from "@/src/components/Icons";
-import { tabScreenOptions } from "@/src/theme";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  getTravellerBottomClearance,
+  TravellerBottomNavigation,
+} from "@/src/features/home/TravellerBottomNavigation";
+import { homeTheme } from "@/src/theme";
 
 export default function UserTabs() {
+  const insets = useSafeAreaInsets();
+  const tabClearance = getTravellerBottomClearance(insets.bottom);
+
   return (
-    <Tabs screenOptions={tabScreenOptions}>
+    <Tabs
+      tabBar={(props) => <TravellerBottomNavigation {...props} />}
+      screenOptions={{ headerShown: false }}
+    >
       <Tabs.Screen
         name="home"
         options={{
           title: "Home",
-          tabBarIcon: ({ color }) => <HomeIcon color={color} />,
+          sceneStyle: { backgroundColor: homeTheme.colors.SOFT_BACKGROUND },
         }}
       />
       <Tabs.Screen
         name="search"
         options={{
           title: "Search",
-          tabBarIcon: ({ color }) => <SearchIcon color={color} />,
+          sceneStyle: { backgroundColor: homeTheme.colors.WHITE, paddingBottom: tabClearance },
         }}
       />
       <Tabs.Screen
         name="chats"
         options={{
           title: "Chats",
-          tabBarIcon: ({ color }) => <ChatIcon color={color} />,
+          sceneStyle: { backgroundColor: homeTheme.colors.WHITE, paddingBottom: tabClearance },
         }}
       />
       <Tabs.Screen
@@ -31,13 +41,14 @@ export default function UserTabs() {
         options={{
           title: "Notifications",
           href: null,
+          sceneStyle: { backgroundColor: homeTheme.colors.WHITE, paddingBottom: tabClearance },
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
           title: "Profile",
-          tabBarIcon: ({ color }) => <UserIcon color={color} />,
+          sceneStyle: { backgroundColor: homeTheme.colors.WHITE, paddingBottom: tabClearance },
         }}
       />
     </Tabs>

@@ -21,5 +21,10 @@
   },
   "engines": {
     "node": ">=20"
+  },
+  "dependencies": {
+    "@expo-google-fonts/poppins": "^0.4.1",
+    "lucide-react-native": "^1.89.0",
+    "react-native-svg": "15.15.4"
   }
 }
