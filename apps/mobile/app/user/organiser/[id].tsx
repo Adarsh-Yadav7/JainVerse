@@ -13,17 +13,20 @@ import {
   MapPin,
   MessageSquareText,
   Star,
+  X,
 } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
   Linking,
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -54,16 +57,29 @@ type Organiser = {
   public_city_id: string | null;
 };
 
+type GalleryPhoto = {
+  id: string;
+  url: string | null;
+  fullUrl: string | null;
+};
+
 type Gallery = {
   id: string;
   yatra_id: string;
   caption: string | null;
   published_at: string | null;
   yatra_name: string;
-  photos: { id: string; url: string | null }[];
+  photos: GalleryPhoto[];
 };
 
-type Review = { id: string; rating: number; body: string | null; created_at: string };
+type Review = {
+  id: string;
+  user_id?: string | null;
+  reviewer_name?: string;
+  rating: number;
+  body: string | null;
+  created_at: string;
+};
 
 type SectionTab = "all" | "yatras" | "galleries" | "reviews";
 
@@ -85,6 +101,7 @@ export default function OrganiserPublicProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { unreadNotificationsCount, refreshUnreadNotifications } = useSession();
   const insets = useSafeAreaInsets();
+  const { width: screenWidth } = useWindowDimensions();
   const { backdropOpacity, onScroll } = useTravellerHomeNavbarScroll();
 
   const [org, setOrg] = useState<Organiser | null>(null);
@@ -98,6 +115,11 @@ export default function OrganiserPublicProfileScreen() {
   const [activeTab, setActiveTab] = useState<SectionTab>("all");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [lightbox, setLightbox] = useState<{
+    title: string;
+    photos: GalleryPhoto[];
+    index: number;
+  } | null>(null);
 
   const load = useCallback(async () => {
     if (!id) {
@@ -139,7 +161,7 @@ export default function OrganiserPublicProfileScreen() {
           .limit(12),
         supabase
           .from("reviews")
-          .select("id, rating, body, created_at")
+          .select("id, user_id, rating, body, created_at")
           .eq("organiser_id", id)
           .eq("status", "published")
           .order("created_at", { ascending: false })
@@ -152,7 +174,29 @@ export default function OrganiserPublicProfileScreen() {
     setReviewCount(Number(countVal ?? 0));
     setCompletedCount(completedRes.count ?? 0);
     setUpcoming((upcomingRes.data ?? []) as YatraCardData[]);
-    setReviews((revRes.data ?? []) as Review[]);
+
+    const rawReviews = (revRes.data ?? []) as Review[];
+    const uniqueReviewerIds = Array.from(
+      new Set(rawReviews.map((r) => r.user_id).filter((uid): uid is string => Boolean(uid))),
+    );
+    const reviewerMap = new Map<string, string>();
+    if (uniqueReviewerIds.length > 0) {
+      await Promise.all(
+        uniqueReviewerIds.map(async (uid) => {
+          const { data } = await supabase.rpc("get_public_traveller_profile", {
+            p_user_id: uid,
+          });
+          const pubName = (data as { full_name?: string | null } | null)?.full_name?.trim();
+          reviewerMap.set(uid, pubName || "JainVerse Traveller");
+        }),
+      );
+    }
+    setReviews(
+      rawReviews.map((r) => ({
+        ...r,
+        reviewer_name: (r.user_id && reviewerMap.get(r.user_id)) || "JainVerse Traveller",
+      })),
+    );
 
     if (orgData?.public_city_id) {
       const { data: city } = await supabase
@@ -187,7 +231,7 @@ export default function OrganiserPublicProfileScreen() {
       const [photosRes, yatrasRes] = await Promise.all([
         supabase
           .from("organiser_yatra_photos")
-          .select("id, gallery_id, storage_path, thumbnail_path, medium_path, sort_order")
+          .select("id, gallery_id, storage_path, thumbnail_path, medium_path, large_path, sort_order")
           .in("gallery_id", galIds)
           .order("sort_order"),
         supabase.from("yatras").select("id, name").in("id", yatraIds),
@@ -196,20 +240,22 @@ export default function OrganiserPublicProfileScreen() {
       const nameByYatra = new Map(
         (yatrasRes.data ?? []).map((y) => [y.id as string, y.name as string]),
       );
-      const photosByGal = new Map<string, { id: string; url: string | null }[]>();
+      const photosByGal = new Map<string, GalleryPhoto[]>();
       for (const p of photosRes.data ?? []) {
         const gid = p.gallery_id as string;
         const list = photosByGal.get(gid) ?? [];
+        const variantInput = {
+          storage_path: p.storage_path as string | null,
+          thumbnail_path: p.thumbnail_path as string | null,
+          medium_path: p.medium_path as string | null,
+          large_path: p.large_path as string | null,
+        };
+        const thumbUrl = resolveVariantUrl(variantInput, "medium");
+        const fullUrl = resolveVariantUrl(variantInput, "large") ?? thumbUrl;
         list.push({
           id: p.id as string,
-          url: resolveVariantUrl(
-            {
-              storage_path: p.storage_path as string | null,
-              thumbnail_path: p.thumbnail_path as string | null,
-              medium_path: p.medium_path as string | null,
-            },
-            "medium",
-          ),
+          url: thumbUrl,
+          fullUrl,
         });
         photosByGal.set(gid, list);
       }
@@ -550,16 +596,7 @@ export default function OrganiserPublicProfileScreen() {
                     const dateLabel = formatShortDate(gal.published_at);
 
                     return (
-                      <Pressable
-                        key={gal.id}
-                        onPress={() =>
-                          router.push({
-                            pathname: "/user/gallery/[galleryId]",
-                            params: { galleryId: gal.id },
-                          })
-                        }
-                        style={({ pressed }) => [s.galleryCard, pressed && { opacity: 0.93 }]}
-                      >
+                      <View key={gal.id} style={s.galleryCard}>
                         <View style={s.galleryCardHead}>
                           <View style={{ flex: 1, gap: 2 }}>
                             <Text style={s.galleryTitle} numberOfLines={1}>
@@ -587,41 +624,55 @@ export default function OrganiserPublicProfileScreen() {
                         ) : null}
 
                         {photoCount === 1 && gal.photos[0]?.url ? (
-                          <Image
-                            source={{ uri: gal.photos[0].url }}
-                            style={s.gallerySingleImg}
-                            contentFit="cover"
-                            cachePolicy="memory-disk"
-                          />
+                          <Pressable
+                            onPress={() =>
+                              setLightbox({
+                                title: gal.yatra_name,
+                                photos: gal.photos,
+                                index: 0,
+                              })
+                            }
+                            style={({ pressed }) => [pressed && { opacity: 0.92 }]}
+                          >
+                            <Image
+                              source={{ uri: gal.photos[0].url }}
+                              style={s.gallerySingleImg}
+                              contentFit="cover"
+                              cachePolicy="memory-disk"
+                            />
+                          </Pressable>
                         ) : photoCount > 1 ? (
                           <ScrollView
                             horizontal
+                            nestedScrollEnabled
                             showsHorizontalScrollIndicator={false}
                             contentContainerStyle={s.galleryStripContent}
                           >
-                            {gal.photos.map((photo) =>
+                            {gal.photos.map((photo, idx) =>
                               photo.url ? (
-                                <Image
+                                <Pressable
                                   key={photo.id}
-                                  source={{ uri: photo.url }}
-                                  style={s.galleryStripImg}
-                                  contentFit="cover"
-                                  cachePolicy="memory-disk"
-                                />
+                                  onPress={() =>
+                                    setLightbox({
+                                      title: gal.yatra_name,
+                                      photos: gal.photos,
+                                      index: idx,
+                                    })
+                                  }
+                                  style={({ pressed }) => [pressed && { opacity: 0.9 }]}
+                                >
+                                  <Image
+                                    source={{ uri: photo.url }}
+                                    style={s.galleryStripImg}
+                                    contentFit="cover"
+                                    cachePolicy="memory-disk"
+                                  />
+                                </Pressable>
                               ) : null,
                             )}
                           </ScrollView>
                         ) : null}
-
-                        <View style={s.galleryFooter}>
-                          <Text style={s.galleryFooterText}>Open trip gallery</Text>
-                          <ChevronRight
-                            size={14}
-                            strokeWidth={2}
-                            color={homeTheme.colors.PRIMARY_PURPLE}
-                          />
-                        </View>
-                      </Pressable>
+                      </View>
                     );
                   })}
                 </View>
@@ -653,9 +704,19 @@ export default function OrganiserPublicProfileScreen() {
                 <View style={s.cardsList}>
                   {reviews.map((rev) => {
                     const revDate = formatShortDate(rev.created_at);
+                    const reviewerName = rev.reviewer_name || "JainVerse Traveller";
                     return (
                       <View key={rev.id} style={s.reviewCard}>
-                        <View style={s.reviewTopRow}>
+                        <View style={s.reviewAuthorRow}>
+                          <View style={s.reviewAvatar}>
+                            <Text style={s.reviewAvatarText}>{initialsFor(reviewerName)}</Text>
+                          </View>
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text style={s.reviewerName} numberOfLines={1}>
+                              {reviewerName}
+                            </Text>
+                            {revDate ? <Text style={s.reviewDate}>{revDate}</Text> : null}
+                          </View>
                           <View style={s.starsRow}>
                             {Array.from({ length: 5 }).map((_, idx) => (
                               <Star
@@ -674,7 +735,6 @@ export default function OrganiserPublicProfileScreen() {
                             ))}
                             <Text style={s.reviewScore}>{rev.rating}.0</Text>
                           </View>
-                          {revDate ? <Text style={s.reviewDate}>{revDate}</Text> : null}
                         </View>
                         {rev.body ? <Text style={s.reviewBody}>{rev.body}</Text> : null}
                       </View>
@@ -692,6 +752,71 @@ export default function OrganiserPublicProfileScreen() {
         unreadCount={unreadNotificationsCount}
         showBack
       />
+
+      {/* Full-Screen Photo Lightbox Modal */}
+      <Modal
+        visible={lightbox !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setLightbox(null)}
+      >
+        <View style={s.lightboxBackdrop}>
+          <View style={[s.lightboxTopBar, { top: Math.max(insets.top, 16) + 8 }]}>
+            <View style={s.lightboxMetaPill}>
+              <Text style={s.lightboxTitle} numberOfLines={1}>
+                {lightbox?.title ?? "Yatra Photos"}
+              </Text>
+              {lightbox && lightbox.photos.length > 1 ? (
+                <Text style={s.lightboxCounter}>
+                  {lightbox.index + 1} / {lightbox.photos.length}
+                </Text>
+              ) : null}
+            </View>
+            <Pressable
+              onPress={() => setLightbox(null)}
+              style={s.lightboxCloseBtn}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Close photo"
+            >
+              <X size={20} strokeWidth={2.2} color={homeTheme.colors.WHITE} />
+            </Pressable>
+          </View>
+
+          {lightbox ? (
+            <ScrollView
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              contentOffset={{ x: lightbox.index * screenWidth, y: 0 }}
+              onMomentumScrollEnd={(e) => {
+                const nextIdx = Math.max(
+                  0,
+                  Math.min(
+                    Math.round(e.nativeEvent.contentOffset.x / screenWidth),
+                    lightbox.photos.length - 1,
+                  ),
+                );
+                if (nextIdx !== lightbox.index) {
+                  setLightbox((prev) => (prev ? { ...prev, index: nextIdx } : prev));
+                }
+              }}
+            >
+              {lightbox.photos.map((photo) => (
+                <View key={photo.id} style={[s.lightboxSlide, { width: screenWidth }]}>
+                  {photo.fullUrl || photo.url ? (
+                    <Image
+                      source={{ uri: (photo.fullUrl || photo.url)! }}
+                      style={s.lightboxImage}
+                      contentFit="contain"
+                    />
+                  ) : null}
+                </View>
+              ))}
+            </ScrollView>
+          ) : null}
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -1072,19 +1197,58 @@ const s = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
   },
-  galleryFooter: {
-    paddingTop: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: homeTheme.colors.BORDER,
+  lightboxBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(18, 13, 28, 0.95)",
+    justifyContent: "center",
+  },
+  lightboxTopBar: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    zIndex: 10,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 12,
   },
-  galleryFooterText: {
-    fontSize: 12,
+  lightboxMetaPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: "rgba(255, 255, 255, 0.14)",
+    maxWidth: "80%",
+  },
+  lightboxTitle: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 12.5,
+    color: homeTheme.colors.WHITE,
+    flexShrink: 1,
+  },
+  lightboxCounter: {
     fontFamily: homeTheme.fonts.medium,
-    fontWeight: "500",
-    color: homeTheme.colors.PRIMARY_PURPLE,
+    fontSize: 11.5,
+    color: "rgba(255, 255, 255, 0.8)",
+  },
+  lightboxCloseBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: "rgba(255, 255, 255, 0.16)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  lightboxSlide: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  lightboxImage: {
+    width: "100%",
+    height: "78%",
   },
 
   reviewCard: {
@@ -1093,12 +1257,34 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderColor: homeTheme.colors.BORDER,
     padding: 13,
-    gap: 6,
+    gap: 8,
   },
-  reviewTopRow: {
+  reviewAuthorRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    gap: 9,
+  },
+  reviewAvatar: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  reviewAvatarText: {
+    fontSize: 11,
+    fontFamily: homeTheme.fonts.bold,
+    fontWeight: "700",
+    color: homeTheme.colors.PRIMARY_PURPLE,
+  },
+  reviewerName: {
+    fontSize: 12.5,
+    lineHeight: 16,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
   },
   starsRow: {
     flexDirection: "row",

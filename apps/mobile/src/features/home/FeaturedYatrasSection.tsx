@@ -11,11 +11,11 @@ import {
   type NativeSyntheticEvent,
 } from "react-native";
 import { FeaturedYatraCard } from "@/src/features/home/FeaturedYatraCard";
-import { HomeFeedCardSkeleton } from "@/src/features/home/UserLoader";
+import { CompactYatrasStripSkeleton } from "@/src/features/home/UserLoader";
 import type { HomeYatraCardItem } from "@/src/features/home/homeDataHelpers";
 import { homeTheme } from "@/src/theme";
 
-const CARD_GAP = 12;
+const CARD_GAP = 10;
 
 type Props = {
   title?: string;
@@ -49,7 +49,7 @@ export function FeaturedYatrasSection({
   onSelectYatra,
 }: Props) {
   const { width: screenWidth } = useWindowDimensions();
-  const cardWidth = Math.max(screenWidth - 36, 260);
+  const cardWidth = Math.max(Math.round((screenWidth - 18 - CARD_GAP * 2) / 2.45), 132);
   const snapStride = cardWidth + CARD_GAP;
   const [activeIndex, setActiveIndex] = useState(0);
 
@@ -85,7 +85,7 @@ export function FeaturedYatrasSection({
 
       {loading ? (
         <View style={styles.carouselPad}>
-          <HomeFeedCardSkeleton width={cardWidth} />
+          <CompactYatrasStripSkeleton cardWidth={cardWidth} />
         </View>
       ) : error ? (
         <View style={styles.carouselPad}>

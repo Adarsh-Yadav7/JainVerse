@@ -39,17 +39,14 @@ export function FeaturedYatraCard({
       ? Number(item.package_price)
       : NaN;
   const hasPrice = Number.isFinite(numericPrice) && numericPrice > 0;
-  const locationLabel =
-    item.starting_city_name && item.destination_name
-      ? `${item.destination_name} · from ${item.starting_city_name}`
-      : item.destination_name;
+  const destinationLabel = item.destination_name || item.starting_city_name;
 
   return (
     <Pressable
       onPress={onPress}
       style={({ pressed }) => [styles.card, { width }, pressed && styles.pressed]}
       accessibilityRole="button"
-      accessibilityLabel={`${item.name}, ${locationLabel}`}
+      accessibilityLabel={`${item.name}, ${destinationLabel}`}
     >
       <View style={styles.imageWrap}>
         <Image
@@ -63,7 +60,7 @@ export function FeaturedYatraCard({
 
         <View style={styles.upcomingBadge}>
           <CalendarDays
-            size={12.5}
+            size={10}
             strokeWidth={2}
             color={homeTheme.colors.DEEP_PURPLE}
           />
@@ -79,18 +76,18 @@ export function FeaturedYatraCard({
 
           <View style={styles.metaRow}>
             <MapPin
-              size={13.5}
+              size={11}
               strokeWidth={1.9}
               color={homeTheme.colors.SECONDARY_TEXT}
             />
             <Text style={styles.metaText} numberOfLines={1}>
-              {locationLabel}
+              {destinationLabel}
             </Text>
           </View>
 
           <View style={styles.metaRow}>
             <CalendarDays
-              size={13.5}
+              size={11}
               strokeWidth={1.9}
               color={homeTheme.colors.SECONDARY_TEXT}
             />
@@ -114,15 +111,15 @@ export function FeaturedYatraCard({
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 16,
+    borderRadius: 14,
     backgroundColor: homeTheme.colors.WHITE,
     borderWidth: 1,
     borderColor: homeTheme.colors.BORDER,
     overflow: "hidden",
     shadowColor: "#25212D",
-    shadowOpacity: 0.06,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
     elevation: 2,
   },
   pressed: {
@@ -131,46 +128,42 @@ const styles = StyleSheet.create({
   },
   imageWrap: {
     width: "100%",
-    aspectRatio: 16 / 7.4,
+    height: 92,
     backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     position: "relative",
   },
   upcomingBadge: {
     position: "absolute",
-    top: 12,
-    left: 12,
+    top: 7,
+    left: 7,
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    gap: 3.5,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
     borderRadius: 999,
     backgroundColor: "rgba(255, 255, 255, 0.92)",
     borderWidth: 1,
     borderColor: "rgba(233, 230, 237, 0.9)",
   },
   upcomingText: {
-    fontSize: 11,
-    lineHeight: 14,
+    fontSize: 9.5,
+    lineHeight: 12,
     fontFamily: homeTheme.fonts.medium,
     fontWeight: "600",
     color: homeTheme.colors.DEEP_PURPLE,
   },
   body: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    gap: 7,
   },
   detailsCol: {
-    flex: 1,
-    gap: 4,
+    gap: 3,
   },
   title: {
-    fontSize: 13,
-    lineHeight: 17,
+    fontSize: 12.5,
+    lineHeight: 16,
     fontFamily: homeTheme.fonts.semibold,
     fontWeight: "600",
     color: homeTheme.colors.PRIMARY_TEXT,
@@ -179,26 +172,26 @@ const styles = StyleSheet.create({
   metaRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+    gap: 4,
   },
   metaText: {
     flex: 1,
-    fontSize: 11.5,
-    lineHeight: 15,
+    fontSize: 10.5,
+    lineHeight: 14,
     fontFamily: homeTheme.fonts.regular,
     fontWeight: "400",
     color: homeTheme.colors.SECONDARY_TEXT,
   },
   pricePill: {
+    alignSelf: "flex-start",
     backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 10,
-    alignSelf: "center",
+    paddingHorizontal: 8,
+    paddingVertical: 3.5,
+    borderRadius: 8,
   },
   priceText: {
-    fontSize: 12,
-    lineHeight: 15,
+    fontSize: 11,
+    lineHeight: 14,
     fontFamily: homeTheme.fonts.bold,
     fontWeight: "700",
     color: homeTheme.colors.PRIMARY_PURPLE,

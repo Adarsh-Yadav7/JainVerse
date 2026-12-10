@@ -6,7 +6,6 @@ import {
   AlertCircle,
   AtSign,
   Calendar,
-  ChevronRight,
   ExternalLink,
   Eye,
   Globe,
@@ -27,6 +26,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -59,6 +59,7 @@ type GalleryPhoto = {
   storage_path: string | null;
   thumbnail_path: string | null;
   medium_path: string | null;
+  large_path: string | null;
   caption: string | null;
 };
 
@@ -72,7 +73,14 @@ type Gallery = {
   photos: GalleryPhoto[];
 };
 
-type Review = { id: string; rating: number; body: string | null; created_at: string };
+type Review = {
+  id: string;
+  user_id?: string | null;
+  reviewer_name?: string;
+  rating: number;
+  body: string | null;
+  created_at: string;
+};
 
 type Props = {
   organiserId: string | null | undefined;
@@ -82,6 +90,7 @@ type Props = {
 
 export function OrganiserPublicProfileView({ organiserId, previewMode = false, onBack }: Props) {
   const insets = useSafeAreaInsets();
+  const { width: screenWidth } = useWindowDimensions();
   const navbarHeight = getTravellerNavbarHeight(insets.top);
   const { backdropOpacity, onScroll } = useTravellerHomeNavbarScroll();
 
@@ -92,7 +101,11 @@ export function OrganiserPublicProfileView({ organiserId, previewMode = false, o
   const [upcoming, setUpcoming] = useState<YatraCardData[]>([]);
   const [galleries, setGalleries] = useState<Gallery[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
-  const [activeGallery, setActiveGallery] = useState<Gallery | null>(null);
+  const [lightbox, setLightbox] = useState<{
+    title: string;
+    photos: GalleryPhoto[];
+    index: number;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -133,7 +146,7 @@ export function OrganiserPublicProfileView({ organiserId, previewMode = false, o
           .limit(12),
         supabase
           .from("reviews")
-          .select("id, rating, body, created_at")
+          .select("id, user_id, rating, body, created_at")
           .eq("organiser_id", organiserId)
           .eq("status", "published")
           .order("created_at", { ascending: false })
@@ -146,7 +159,29 @@ export function OrganiserPublicProfileView({ organiserId, previewMode = false, o
       setRating(Number(ratingVal ?? 0));
       setReviewCount(Number(countVal ?? 0));
       setUpcoming((upcomingRes.data ?? []) as YatraCardData[]);
-      setReviews((revRes.data ?? []) as Review[]);
+
+      const rawReviews = (revRes.data ?? []) as Review[];
+      const uniqueIds = Array.from(
+        new Set(rawReviews.map((r) => r.user_id).filter((uid): uid is string => Boolean(uid))),
+      );
+      const reviewerMap = new Map<string, string>();
+      if (uniqueIds.length > 0) {
+        await Promise.all(
+          uniqueIds.map(async (uid) => {
+            const { data } = await supabase.rpc("get_public_traveller_profile", {
+              p_user_id: uid,
+            });
+            const pubName = (data as { full_name?: string | null } | null)?.full_name?.trim();
+            reviewerMap.set(uid, pubName || "JainVerse Traveller");
+          }),
+        );
+      }
+      setReviews(
+        rawReviews.map((r) => ({
+          ...r,
+          reviewer_name: (r.user_id && reviewerMap.get(r.user_id)) || "JainVerse Traveller",
+        })),
+      );
 
       if (orgData?.public_city_id) {
         const { data: city } = await supabase
@@ -175,7 +210,7 @@ export function OrganiserPublicProfileView({ organiserId, previewMode = false, o
         const [photosRes, yatrasRes] = await Promise.all([
           supabase
             .from("organiser_yatra_photos")
-            .select("id, gallery_id, storage_path, thumbnail_path, medium_path, caption, sort_order")
+            .select("id, gallery_id, storage_path, thumbnail_path, medium_path, large_path, caption, sort_order")
             .in("gallery_id", galIds)
             .order("sort_order"),
           supabase.from("yatras").select("id, name").in("id", yatraIds),
@@ -194,6 +229,7 @@ export function OrganiserPublicProfileView({ organiserId, previewMode = false, o
             storage_path: (row.storage_path as string | null) ?? null,
             thumbnail_path: (row.thumbnail_path as string | null) ?? null,
             medium_path: (row.medium_path as string | null) ?? null,
+            large_path: (row.large_path as string | null) ?? null,
             caption: (row.caption as string | null) ?? null,
           });
           photosByGal.set(gid, list);
@@ -443,28 +479,8 @@ export function OrganiserPublicProfileView({ organiserId, previewMode = false, o
                   </View>
                 ) : (
                   galleries.map((gal) => (
-                    <Pressable
-                      key={gal.id}
-                      onPress={() => {
-                        if (previewMode) {
-                          setActiveGallery(gal);
-                        } else {
-                          router.push({
-                            pathname: "/user/gallery/[galleryId]",
-                            params: { galleryId: gal.id },
-                          });
-                        }
-                      }}
-                      style={({ pressed }) => [styles.galCard, pressed && { opacity: 0.92 }]}
-                    >
-                      {gal.cover_thumb ? (
-                        <Image
-                          source={{ uri: gal.cover_thumb }}
-                          style={styles.galThumb}
-                          contentFit="cover"
-                        />
-                      ) : null}
-                      <View style={styles.galFooter}>
+                    <View key={gal.id} style={styles.galCard}>
+                      <View style={styles.galHeader}>
                         <View style={{ flex: 1, gap: 2 }}>
                           <Text style={styles.galTitle}>{gal.yatra_name}</Text>
                           {gal.caption ? (
@@ -472,13 +488,46 @@ export function OrganiserPublicProfileView({ organiserId, previewMode = false, o
                               {gal.caption}
                             </Text>
                           ) : null}
-                          <Text style={styles.galMeta}>
-                            {gal.photos.length} {gal.photos.length === 1 ? "photo" : "photos"}
-                          </Text>
                         </View>
-                        <ChevronRight size={18} color={homeTheme.colors.PRIMARY_PURPLE} />
+                        <Text style={styles.galMeta}>
+                          {gal.photos.length} {gal.photos.length === 1 ? "photo" : "photos"}
+                        </Text>
                       </View>
-                    </Pressable>
+
+                      {gal.photos.length > 0 ? (
+                        <ScrollView
+                          horizontal
+                          nestedScrollEnabled
+                          showsHorizontalScrollIndicator={false}
+                          contentContainerStyle={styles.galStripContent}
+                        >
+                          {gal.photos.map((photo, idx) => {
+                            const thumbUri = resolveVariantUrl(photo, "medium");
+                            if (!thumbUri) return null;
+                            return (
+                              <Pressable
+                                key={photo.id}
+                                onPress={() =>
+                                  setLightbox({
+                                    title: gal.yatra_name ?? "Yatra Photos",
+                                    photos: gal.photos,
+                                    index: idx,
+                                  })
+                                }
+                                style={({ pressed }) => [pressed && { opacity: 0.9 }]}
+                              >
+                                <Image
+                                  source={{ uri: thumbUri }}
+                                  style={styles.galStripImg}
+                                  contentFit="cover"
+                                  cachePolicy="memory-disk"
+                                />
+                              </Pressable>
+                            );
+                          })}
+                        </ScrollView>
+                      ) : null}
+                    </View>
                   ))
                 )}
               </View>
@@ -492,25 +541,53 @@ export function OrganiserPublicProfileView({ organiserId, previewMode = false, o
                     </Text>
                   </View>
                 ) : (
-                  reviews.map((rev) => (
-                    <View key={rev.id} style={styles.reviewCard}>
-                      <View style={styles.reviewHeader}>
-                        <View style={styles.starsRow}>
-                          {[1, 2, 3, 4, 5].map((idx) => (
-                            <Star
-                              key={idx}
-                              size={14}
-                              color={idx <= rev.rating ? "#D97706" : "#D5CEDF"}
-                              fill={idx <= rev.rating ? "#F59E0B" : "transparent"}
-                              strokeWidth={1.8}
-                            />
-                          ))}
+                  reviews.map((rev) => {
+                    const reviewerName = rev.reviewer_name || "JainVerse Traveller";
+                    const revInitials = reviewerName
+                      .split(/\s+/)
+                      .filter(Boolean)
+                      .slice(0, 2)
+                      .map((p) => p[0] ?? "")
+                      .join("")
+                      .toUpperCase() || "JV";
+                    return (
+                      <View key={rev.id} style={styles.reviewCard}>
+                        <View style={styles.reviewHeader}>
+                          <View style={styles.reviewAuthorLeft}>
+                            <View style={styles.reviewAvatar}>
+                              <Text style={styles.reviewAvatarText}>{revInitials}</Text>
+                            </View>
+                            <View style={{ flex: 1, minWidth: 0 }}>
+                              <Text style={styles.reviewerName} numberOfLines={1}>
+                                {reviewerName}
+                              </Text>
+                              <Text style={styles.reviewDate}>{rev.created_at.slice(0, 10)}</Text>
+                            </View>
+                          </View>
+                          <View style={styles.starsRow}>
+                            {[1, 2, 3, 4, 5].map((idx) => (
+                              <Star
+                                key={idx}
+                                size={13}
+                                color={
+                                  idx <= rev.rating
+                                    ? homeTheme.colors.PRIMARY_PURPLE
+                                    : "#D5CEDF"
+                                }
+                                fill={
+                                  idx <= rev.rating
+                                    ? homeTheme.colors.PRIMARY_PURPLE
+                                    : "transparent"
+                                }
+                                strokeWidth={1.8}
+                              />
+                            ))}
+                          </View>
                         </View>
-                        <Text style={styles.reviewDate}>{rev.created_at.slice(0, 10)}</Text>
+                        {rev.body ? <Text style={styles.reviewBody}>{rev.body}</Text> : null}
                       </View>
-                      {rev.body ? <Text style={styles.reviewBody}>{rev.body}</Text> : null}
-                    </View>
-                  ))
+                    );
+                  })
                 )}
               </View>
             </>
@@ -525,48 +602,63 @@ export function OrganiserPublicProfileView({ organiserId, previewMode = false, o
       />
 
       <Modal
-        visible={Boolean(activeGallery)}
-        animationType="slide"
+        visible={Boolean(lightbox)}
+        animationType="fade"
         transparent
-        onRequestClose={() => setActiveGallery(null)}
+        onRequestClose={() => setLightbox(null)}
       >
-        <View style={styles.modalBackdrop}>
-          <View
-            style={[
-              styles.modalSheet,
-              { paddingBottom: Math.max(insets.bottom, 16) + 12 },
-            ]}
-          >
-            <View style={styles.modalHeader}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.modalTitle}>
-                  {activeGallery?.yatra_name ?? "Yatra Photos"}
+        <View style={styles.lightboxBackdrop}>
+          <View style={[styles.lightboxTopBar, { top: Math.max(insets.top, 16) + 8 }]}>
+            <View style={styles.lightboxMetaPill}>
+              <Text style={styles.lightboxTitle} numberOfLines={1}>
+                {lightbox?.title ?? "Yatra Photos"}
+              </Text>
+              {lightbox && lightbox.photos.length > 1 ? (
+                <Text style={styles.lightboxCounter}>
+                  {lightbox.index + 1} / {lightbox.photos.length}
                 </Text>
-                {activeGallery?.caption ? (
-                  <Text style={styles.modalSub}>{activeGallery.caption}</Text>
-                ) : null}
-              </View>
-              <Pressable
-                onPress={() => setActiveGallery(null)}
-                hitSlop={10}
-                style={styles.modalCloseBtn}
-              >
-                <X size={18} color={homeTheme.colors.DEEP_PURPLE} />
-              </Pressable>
+              ) : null}
             </View>
-            <ScrollView contentContainerStyle={{ gap: 12 }} showsVerticalScrollIndicator={false}>
-              {(activeGallery?.photos ?? []).map((photo) => {
-                const uri = resolveVariantUrl(photo, "medium");
+            <Pressable
+              onPress={() => setLightbox(null)}
+              hitSlop={10}
+              style={styles.lightboxCloseBtn}
+            >
+              <X size={20} color={homeTheme.colors.WHITE} />
+            </Pressable>
+          </View>
+          {lightbox ? (
+            <ScrollView
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              contentOffset={{ x: lightbox.index * screenWidth, y: 0 }}
+              onMomentumScrollEnd={(e) => {
+                const nextIdx = Math.max(
+                  0,
+                  Math.min(
+                    Math.round(e.nativeEvent.contentOffset.x / screenWidth),
+                    lightbox.photos.length - 1,
+                  ),
+                );
+                if (nextIdx !== lightbox.index) {
+                  setLightbox((prev) => (prev ? { ...prev, index: nextIdx } : prev));
+                }
+              }}
+            >
+              {lightbox.photos.map((photo) => {
+                const uri =
+                  resolveVariantUrl(photo, "large") ?? resolveVariantUrl(photo, "medium");
                 if (!uri) return null;
                 return (
-                  <View key={photo.id} style={styles.modalPhotoWrap}>
-                    <Image source={{ uri }} style={styles.modalPhoto} contentFit="cover" />
-                    {photo.caption ? <Text style={styles.photoCaption}>{photo.caption}</Text> : null}
+                  <View key={photo.id} style={[styles.lightboxSlide, { width: screenWidth }]}>
+                    <Image source={{ uri }} style={styles.lightboxImage} contentFit="contain" />
+                    {photo.caption ? <Text style={styles.lightboxCaption}>{photo.caption}</Text> : null}
                   </View>
                 );
               })}
             </ScrollView>
-          </View>
+          ) : null}
         </View>
       </Modal>
     </View>
@@ -846,20 +938,25 @@ const styles = StyleSheet.create({
   galCard: {
     backgroundColor: homeTheme.colors.WHITE,
     borderRadius: 16,
-    overflow: "hidden",
     borderWidth: 1,
     borderColor: homeTheme.colors.BORDER,
-  },
-  galThumb: {
-    height: 140,
-    width: "100%",
-    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
-  },
-  galFooter: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
     padding: 13,
+    gap: 10,
+  },
+  galHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  galStripContent: {
+    gap: 8,
+  },
+  galStripImg: {
+    width: 180,
+    height: 122,
+    borderRadius: 12,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
   },
   galTitle: {
     fontFamily: homeTheme.fonts.semibold,
@@ -877,11 +974,72 @@ const styles = StyleSheet.create({
     color: homeTheme.colors.PRIMARY_PURPLE,
     marginTop: 2,
   },
+  lightboxBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(18, 13, 28, 0.95)",
+    justifyContent: "center",
+  },
+  lightboxTopBar: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    zIndex: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  lightboxMetaPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: "rgba(255, 255, 255, 0.14)",
+    maxWidth: "80%",
+  },
+  lightboxTitle: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 12.5,
+    color: homeTheme.colors.WHITE,
+    flexShrink: 1,
+  },
+  lightboxCounter: {
+    fontFamily: homeTheme.fonts.medium,
+    fontSize: 11.5,
+    color: "rgba(255, 255, 255, 0.8)",
+  },
+  lightboxCloseBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: "rgba(255, 255, 255, 0.16)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  lightboxSlide: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 10,
+  },
+  lightboxImage: {
+    width: "100%",
+    height: "76%",
+  },
+  lightboxCaption: {
+    paddingHorizontal: 20,
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 13,
+    color: homeTheme.colors.WHITE,
+    textAlign: "center",
+  },
   reviewCard: {
     backgroundColor: homeTheme.colors.WHITE,
     borderRadius: 16,
     padding: 13,
-    gap: 5,
+    gap: 8,
     borderWidth: 1,
     borderColor: homeTheme.colors.BORDER,
   },
@@ -889,6 +1047,32 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 8,
+  },
+  reviewAuthorLeft: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 9,
+  },
+  reviewAvatar: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  reviewAvatarText: {
+    fontFamily: homeTheme.fonts.bold,
+    fontSize: 11,
+    color: homeTheme.colors.PRIMARY_PURPLE,
+  },
+  reviewerName: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 12.5,
+    color: homeTheme.colors.PRIMARY_TEXT,
   },
   starsRow: {
     flexDirection: "row",

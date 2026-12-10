@@ -1,8 +1,16 @@
 import { useEffect, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { Button } from "@/src/components/ui";
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { rpc } from "@/src/services/api";
-import { colors } from "@/src/theme";
+import { homeTheme } from "@/src/theme";
 
 const REPORT_REASONS = [
   "Misconduct or harassment",
@@ -104,7 +112,7 @@ export function ReportTravellerModal({
                 value={description}
                 onChangeText={setDescription}
                 placeholder="Provide details, chat dates, or payment proof references..."
-                placeholderTextColor={colors.muted}
+                placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
                 multiline
                 editable={!busy}
                 style={styles.input}
@@ -114,12 +122,27 @@ export function ReportTravellerModal({
             {error ? <Text style={styles.error}>{error}</Text> : null}
 
             <View style={styles.actions}>
-              <View style={{ flex: 1 }}>
-                <Button label="Cancel" tone="ghost" onPress={onCancel} busy={false} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Button label="Submit report" tone="danger" busy={busy} onPress={() => void submit()} />
-              </View>
+              <Pressable
+                onPress={onCancel}
+                style={({ pressed }) => [styles.cancelBtn, pressed && { opacity: 0.85 }]}
+              >
+                <Text style={styles.cancelBtnText}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => void submit()}
+                disabled={busy}
+                style={({ pressed }) => [
+                  styles.submitBtn,
+                  busy && { opacity: 0.65 },
+                  pressed && !busy && { opacity: 0.9 },
+                ]}
+              >
+                {busy ? (
+                  <ActivityIndicator size="small" color={homeTheme.colors.WHITE} />
+                ) : (
+                  <Text style={styles.submitBtnText}>Submit report</Text>
+                )}
+              </Pressable>
             </View>
           </ScrollView>
         </Pressable>
@@ -131,45 +154,102 @@ export function ReportTravellerModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(24, 14, 36, 0.52)",
+    backgroundColor: "rgba(31, 22, 54, 0.5)",
     justifyContent: "center",
     padding: 18,
   },
   card: {
-    backgroundColor: colors.white,
+    backgroundColor: homeTheme.colors.WHITE,
     borderRadius: 18,
     padding: 18,
     maxHeight: "86%",
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: homeTheme.colors.BORDER,
   },
-  title: { fontSize: 18, fontWeight: "700", color: colors.ink },
-  subtitle: { fontSize: 13, lineHeight: 18, color: colors.muted },
-  label: { fontSize: 13, fontWeight: "600", color: colors.ink },
+  title: {
+    fontFamily: homeTheme.fonts.bold,
+    fontSize: 17,
+    fontWeight: "700",
+    color: homeTheme.colors.DEEP_PURPLE,
+  },
+  subtitle: {
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: homeTheme.colors.SECONDARY_TEXT,
+  },
+  label: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 12.5,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
+  },
   chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
     paddingHorizontal: 11,
     paddingVertical: 7,
     borderRadius: 999,
-    backgroundColor: colors.bgSoft,
+    backgroundColor: "#FAF9FD",
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: homeTheme.colors.BORDER,
   },
-  chipActive: { backgroundColor: colors.purple, borderColor: colors.purple },
-  chipText: { fontSize: 12.5, fontWeight: "600", color: colors.ink },
-  chipTextActive: { color: colors.white },
+  chipActive: {
+    backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
+    borderColor: homeTheme.colors.PRIMARY_PURPLE,
+  },
+  chipText: {
+    fontFamily: homeTheme.fonts.medium,
+    fontSize: 12,
+    fontWeight: "500",
+    color: homeTheme.colors.PRIMARY_TEXT,
+  },
+  chipTextActive: { color: homeTheme.colors.WHITE },
   input: {
-    backgroundColor: colors.bgSoft,
+    backgroundColor: "#FAF9FD",
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: homeTheme.colors.BORDER,
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
     minHeight: 84,
-    color: colors.ink,
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 13,
+    color: homeTheme.colors.PRIMARY_TEXT,
     textAlignVertical: "top",
   },
-  error: { color: colors.danger, fontSize: 13 },
+  error: {
+    fontFamily: homeTheme.fonts.medium,
+    color: "#B42318",
+    fontSize: 12.5,
+  },
   actions: { flexDirection: "row", gap: 10 },
+  cancelBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cancelBtnText: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 13,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_PURPLE,
+  },
+  submitBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: "#B42318",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  submitBtnText: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 13,
+    fontWeight: "600",
+    color: homeTheme.colors.WHITE,
+  },
 });
 

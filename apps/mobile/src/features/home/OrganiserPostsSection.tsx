@@ -1,42 +1,32 @@
 import { Image } from "expo-image";
-import { BadgeCheck, Camera, ChevronRight, MapPin } from "lucide-react-native";
+import { BadgeCheck, ChevronRight, MapPin } from "lucide-react-native";
+import { useState } from "react";
 import {
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from "react-native";
+import type { HomeOrganiserPostItem } from "@/src/features/home/homeDataHelpers";
 import { HomeFeedCardSkeleton } from "@/src/features/home/UserLoader";
 import { mediaUrl } from "@/src/lib/env";
 import { homeTheme } from "@/src/theme";
 
-export type HomeOrganiserPostPhoto = {
-  id: string;
-  url: string | null;
-  caption: string | null;
-};
-
-export type HomeOrganiserPostItem = {
-  id: string;
-  yatraId: string;
-  yatraName: string;
-  destinationName: string;
-  organiserId: string;
-  organiserName: string;
-  organiserLogoPath: string | null;
-  isVerified: boolean;
-  caption: string | null;
-  publishedAt: string | null;
-  photos: HomeOrganiserPostPhoto[];
-};
+export type {
+  HomeOrganiserPostItem,
+  HomeOrganiserPostPhoto,
+} from "@/src/features/home/homeDataHelpers";
 
 type Props = {
   posts: HomeOrganiserPostItem[];
   loading: boolean;
   error: string | null;
   onRetry: () => void;
-  onSelectPost: (galleryId: string) => void;
+  onViewAll: () => void;
   onSelectOrganiser: (organiserId: string) => void;
 };
 
@@ -59,15 +49,172 @@ function formatPublishedDate(value: string | null): string | null {
 }
 
 /**
- * Completed Yatra photo posts published by organisers, displayed as read-only
- * trip memory cards on the Traveller Home screen.
+ * Instagram-style post card for completed Yatra memories with horizontal
+ * swipeable photo carousel and middle-bottom sliding pagination dots.
+ */
+export function OrganiserPostCard({
+  post,
+  onSelectOrganiser,
+}: {
+  post: HomeOrganiserPostItem;
+  onSelectOrganiser: (organiserId: string) => void;
+}) {
+  const { width: screenWidth } = useWindowDimensions();
+  const [carouselWidth, setCarouselWidth] = useState(
+    Math.max(screenWidth - 38, 280),
+  );
+  const [activeSlide, setActiveSlide] = useState(0);
+
+  const logoUrl = mediaUrl(post.organiserLogoPath);
+  const dateLabel = formatPublishedDate(post.publishedAt);
+  const photoCount = post.photos.length;
+  const mediaHeight = Math.round(carouselWidth * 0.76);
+
+  function handleSlideScroll(event: NativeSyntheticEvent<NativeScrollEvent>) {
+    if (carouselWidth <= 0 || photoCount <= 1) return;
+    const x = event.nativeEvent.contentOffset.x;
+    const nextIdx = Math.max(
+      0,
+      Math.min(Math.round(x / carouselWidth), photoCount - 1),
+    );
+    if (nextIdx !== activeSlide) {
+      setActiveSlide(nextIdx);
+    }
+  }
+
+  return (
+    <View style={styles.card}>
+      {/* Post Header — taps open the organiser profile */}
+      <Pressable
+        onPress={() => onSelectOrganiser(post.organiserId)}
+        hitSlop={6}
+        style={({ pressed }) => [styles.cardHeader, pressed && { opacity: 0.75 }]}
+        accessibilityRole="button"
+        accessibilityLabel={`View organiser ${post.organiserName}`}
+      >
+        {logoUrl ? (
+          <Image source={{ uri: logoUrl }} style={styles.avatar} contentFit="cover" />
+        ) : (
+          <View style={styles.avatarFallback}>
+            <Text style={styles.avatarInitials}>{initialsFor(post.organiserName)}</Text>
+          </View>
+        )}
+
+        <View style={styles.orgMeta}>
+          <View style={styles.orgNameRow}>
+            <Text style={styles.orgName} numberOfLines={1}>
+              {post.organiserName}
+            </Text>
+            {post.isVerified ? (
+              <BadgeCheck
+                size={14}
+                strokeWidth={2.2}
+                color={homeTheme.colors.PRIMARY_PURPLE}
+              />
+            ) : null}
+          </View>
+          {dateLabel ? <Text style={styles.dateText}>{dateLabel}</Text> : null}
+        </View>
+      </Pressable>
+
+      {/* Swipeable Instagram-style Photo Carousel */}
+      <View
+        style={[styles.mediaViewport, { height: mediaHeight }]}
+        onLayout={(e) => {
+          const w = Math.round(e.nativeEvent.layout.width);
+          if (w > 0 && w !== carouselWidth) setCarouselWidth(w);
+        }}
+      >
+        <ScrollView
+          horizontal
+          pagingEnabled
+          nestedScrollEnabled
+          showsHorizontalScrollIndicator={false}
+          decelerationRate="fast"
+          scrollEventThrottle={16}
+          onScroll={handleSlideScroll}
+          onMomentumScrollEnd={handleSlideScroll}
+        >
+          {post.photos.map((photo) =>
+            photo.url ? (
+              <Image
+                key={photo.id}
+                source={{ uri: photo.url }}
+                style={{
+                  width: carouselWidth,
+                  height: mediaHeight,
+                  backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+                }}
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                transition={180}
+              />
+            ) : (
+              <View
+                key={photo.id}
+                style={{
+                  width: carouselWidth,
+                  height: mediaHeight,
+                  backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+                }}
+              />
+            ),
+          )}
+        </ScrollView>
+
+        {photoCount > 1 ? (
+          <View style={styles.dotsOverlay} pointerEvents="none">
+            <View style={styles.dotsPill}>
+              {post.photos.map((photo, idx) => {
+                const active = idx === activeSlide;
+                return (
+                  <View
+                    key={photo.id}
+                    style={[
+                      styles.dot,
+                      active ? styles.dotActive : styles.dotInactive,
+                    ]}
+                  />
+                );
+              })}
+            </View>
+          </View>
+        ) : null}
+      </View>
+
+      {/* Post Caption & Yatra Info */}
+      <View style={styles.yatraBlock}>
+        <Text style={styles.yatraTitle} numberOfLines={1}>
+          {post.yatraName}
+        </Text>
+        {post.destinationName ? (
+          <View style={styles.locationRow}>
+            <MapPin size={12} strokeWidth={2} color={homeTheme.colors.SECONDARY_TEXT} />
+            <Text style={styles.locationText} numberOfLines={1}>
+              {post.destinationName}
+            </Text>
+          </View>
+        ) : null}
+        {post.caption ? (
+          <Text style={styles.caption} numberOfLines={3}>
+            {post.caption}
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+/**
+ * Completed Yatra photo posts published by organisers, displayed as Instagram-style
+ * carousel cards on the Traveller Home screen (latest 3 shown, rest under View all).
  */
 export function OrganiserPostsSection({
   posts,
   loading,
   error,
   onRetry,
-  onSelectPost,
+  onViewAll,
   onSelectOrganiser,
 }: Props) {
   return (
@@ -77,6 +224,20 @@ export function OrganiserPostsSection({
           <Text style={styles.sectionTitle}>Organiser Posts</Text>
           <Text style={styles.sectionSubtitle}>Memories from completed Yatras</Text>
         </View>
+        <Pressable
+          onPress={onViewAll}
+          hitSlop={10}
+          style={({ pressed }) => [styles.viewAllBtn, pressed && { opacity: 0.7 }]}
+          accessibilityRole="button"
+          accessibilityLabel="View all organiser posts"
+        >
+          <Text style={styles.viewAllText}>View all</Text>
+          <ChevronRight
+            size={16}
+            strokeWidth={2}
+            color={homeTheme.colors.PRIMARY_PURPLE}
+          />
+        </Pressable>
       </View>
 
       {loading ? (
@@ -107,123 +268,13 @@ export function OrganiserPostsSection({
         </View>
       ) : (
         <View style={styles.list}>
-          {posts.map((post) => {
-            const logoUrl = mediaUrl(post.organiserLogoPath);
-            const dateLabel = formatPublishedDate(post.publishedAt);
-            const photoCount = post.photos.length;
-
-            return (
-              <Pressable
-                key={post.id}
-                onPress={() => onSelectPost(post.id)}
-                style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
-                accessibilityRole="button"
-                accessibilityLabel={`Open photos from ${post.yatraName} by ${post.organiserName}`}
-              >
-                <Pressable
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    onSelectOrganiser(post.organiserId);
-                  }}
-                  hitSlop={6}
-                  style={({ pressed }) => [styles.cardHeader, pressed && { opacity: 0.75 }]}
-                  accessibilityRole="button"
-                  accessibilityLabel={`View organiser ${post.organiserName}`}
-                >
-                  {logoUrl ? (
-                    <Image source={{ uri: logoUrl }} style={styles.avatar} contentFit="cover" />
-                  ) : (
-                    <View style={styles.avatarFallback}>
-                      <Text style={styles.avatarInitials}>{initialsFor(post.organiserName)}</Text>
-                    </View>
-                  )}
-
-                  <View style={styles.orgMeta}>
-                    <View style={styles.orgNameRow}>
-                      <Text style={styles.orgName} numberOfLines={1}>
-                        {post.organiserName}
-                      </Text>
-                      {post.isVerified ? (
-                        <BadgeCheck
-                          size={14}
-                          strokeWidth={2.2}
-                          color={homeTheme.colors.PRIMARY_PURPLE}
-                        />
-                      ) : null}
-                    </View>
-                    {dateLabel ? <Text style={styles.dateText}>{dateLabel}</Text> : null}
-                  </View>
-
-                  <View style={styles.photoCountPill}>
-                    <Camera size={12} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
-                    <Text style={styles.photoCountText}>
-                      {photoCount} {photoCount === 1 ? "photo" : "photos"}
-                    </Text>
-                  </View>
-                </Pressable>
-
-                <View style={styles.yatraBlock}>
-                  <Text style={styles.yatraTitle} numberOfLines={1}>
-                    {post.yatraName}
-                  </Text>
-                  {post.destinationName ? (
-                    <View style={styles.locationRow}>
-                      <MapPin size={12} strokeWidth={2} color={homeTheme.colors.SECONDARY_TEXT} />
-                      <Text style={styles.locationText} numberOfLines={1}>
-                        {post.destinationName}
-                      </Text>
-                    </View>
-                  ) : null}
-                  {post.caption ? (
-                    <Text style={styles.caption} numberOfLines={2}>
-                      {post.caption}
-                    </Text>
-                  ) : null}
-                </View>
-
-                {photoCount === 1 ? (
-                  <View style={styles.singlePhotoWrap}>
-                    {post.photos[0]?.url ? (
-                      <Image
-                        source={{ uri: post.photos[0].url }}
-                        style={styles.singlePhoto}
-                        contentFit="cover"
-                        transition={200}
-                      />
-                    ) : null}
-                  </View>
-                ) : (
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.photoStripContent}
-                    style={styles.photoStrip}
-                  >
-                    {post.photos.map((photo) =>
-                      photo.url ? (
-                        <Image
-                          key={photo.id}
-                          source={{ uri: photo.url }}
-                          style={styles.stripPhoto}
-                          contentFit="cover"
-                          transition={200}
-                        />
-                      ) : null,
-                    )}
-                  </ScrollView>
-                )}
-
-                <View style={styles.cardFooter}>
-                  <Text style={styles.viewGalleryText}>View trip gallery</Text>
-                  <ChevronRight
-                    size={15}
-                    strokeWidth={2}
-                    color={homeTheme.colors.PRIMARY_PURPLE}
-                  />
-                </View>
-              </Pressable>
-            );
-          })}
+          {posts.map((post) => (
+            <OrganiserPostCard
+              key={post.id}
+              post={post}
+              onSelectOrganiser={onSelectOrganiser}
+            />
+          ))}
         </View>
       )}
     </View>
@@ -243,6 +294,7 @@ const styles = StyleSheet.create({
   },
   headerTextCol: {
     gap: 1,
+    flex: 1,
   },
   sectionTitle: {
     fontSize: 14,
@@ -258,27 +310,37 @@ const styles = StyleSheet.create({
     fontFamily: homeTheme.fonts.regular,
     color: homeTheme.colors.SECONDARY_TEXT,
   },
+  viewAllBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+  },
+  viewAllText: {
+    fontSize: 11.5,
+    lineHeight: 15,
+    fontFamily: homeTheme.fonts.medium,
+    fontWeight: "500",
+    color: homeTheme.colors.PRIMARY_PURPLE,
+  },
   list: {
     paddingHorizontal: 18,
-    gap: 12,
+    gap: 14,
   },
   card: {
     backgroundColor: homeTheme.colors.WHITE,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: homeTheme.colors.BORDER,
-    paddingVertical: 12,
+    overflow: "hidden",
     shadowColor: homeTheme.colors.DEEP_PURPLE,
     shadowOpacity: 0.05,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 3 },
     elevation: 2,
   },
-  cardPressed: {
-    opacity: 0.94,
-  },
   cardHeader: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
@@ -326,25 +388,45 @@ const styles = StyleSheet.create({
     fontFamily: homeTheme.fonts.regular,
     color: homeTheme.colors.SECONDARY_TEXT,
   },
-  photoCountPill: {
+  mediaViewport: {
+    width: "100%",
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    position: "relative",
+  },
+  dotsOverlay: {
+    position: "absolute",
+    bottom: 10,
+    left: 0,
+    right: 0,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  dotsPill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 10,
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: "rgba(22, 16, 36, 0.42)",
   },
-  photoCountText: {
-    fontSize: 11.5,
-    lineHeight: 14,
-    fontFamily: homeTheme.fonts.medium,
-    fontWeight: "500",
-    color: homeTheme.colors.PRIMARY_PURPLE,
+  dot: {
+    borderRadius: 4,
+  },
+  dotActive: {
+    width: 7,
+    height: 7,
+    backgroundColor: homeTheme.colors.WHITE,
+  },
+  dotInactive: {
+    width: 5.5,
+    height: 5.5,
+    backgroundColor: "rgba(255, 255, 255, 0.5)",
   },
   yatraBlock: {
-    paddingHorizontal: 12,
-    marginTop: 10,
+    paddingHorizontal: 13,
+    paddingTop: 11,
+    paddingBottom: 13,
     gap: 3,
   },
   yatraTitle: {
@@ -367,51 +449,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   caption: {
-    marginTop: 2,
+    marginTop: 3,
     fontSize: 11.5,
-    lineHeight: 15.5,
+    lineHeight: 16,
     fontFamily: homeTheme.fonts.regular,
     color: homeTheme.colors.SECONDARY_TEXT,
-  },
-  singlePhotoWrap: {
-    marginTop: 10,
-    paddingHorizontal: 12,
-  },
-  singlePhoto: {
-    width: "100%",
-    aspectRatio: 16 / 8.5,
-    borderRadius: 12,
-    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
-  },
-  photoStrip: {
-    marginTop: 10,
-  },
-  photoStripContent: {
-    paddingHorizontal: 12,
-    gap: 8,
-  },
-  stripPhoto: {
-    width: 200,
-    height: 132,
-    borderRadius: 12,
-    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
-  },
-  cardFooter: {
-    marginTop: 10,
-    paddingHorizontal: 12,
-    paddingTop: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: homeTheme.colors.BORDER,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  viewGalleryText: {
-    fontSize: 11.5,
-    lineHeight: 15,
-    fontFamily: homeTheme.fonts.medium,
-    fontWeight: "500",
-    color: homeTheme.colors.PRIMARY_PURPLE,
   },
   statePad: {
     paddingHorizontal: 18,
@@ -450,44 +492,5 @@ const styles = StyleSheet.create({
     fontFamily: homeTheme.fonts.semibold,
     fontWeight: "600",
     color: homeTheme.colors.PRIMARY_PURPLE,
-  },
-  skeletonCard: {
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: homeTheme.colors.BORDER,
-    backgroundColor: homeTheme.colors.WHITE,
-    overflow: "hidden",
-    padding: 12,
-    gap: 10,
-  },
-  skeletonHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  skeletonAvatar: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
-  },
-  skeletonHeaderLines: {
-    flex: 1,
-    gap: 6,
-  },
-  skeletonImage: {
-    width: "100%",
-    aspectRatio: 16 / 8,
-    borderRadius: 12,
-    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  skeletonFooter: {
-    gap: 6,
-  },
-  skeletonLine: {
-    borderRadius: 6,
-    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
   },
 });

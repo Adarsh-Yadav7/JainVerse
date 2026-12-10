@@ -362,6 +362,29 @@ export function HomeFeedCardSkeleton({ width }: { width?: number }) {
   );
 }
 
+export function CompactYatrasStripSkeleton({ cardWidth }: { cardWidth: number }) {
+  const progress = useShimmerProgress();
+
+  return (
+    <View style={{ flexDirection: "row", gap: 10 }}>
+      {[0, 1, 2].map((idx) => (
+        <View
+          key={idx}
+          style={[s.card, { width: cardWidth, padding: 0, overflow: "hidden", gap: 0 }]}
+        >
+          <ShimmerBone width="100%" height={92} radius={0} progress={progress} />
+          <View style={{ padding: 10, gap: 6 }}>
+            <ShimmerBone width="82%" height={12} radius={5} progress={progress} />
+            <ShimmerBone width="64%" height={10} radius={5} progress={progress} />
+            <ShimmerBone width="72%" height={10} radius={5} progress={progress} />
+            <ShimmerBone width={58} height={20} radius={8} progress={progress} />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 export function HomeModalRowsSkeleton({ count = 4 }: { count?: number }) {
   const progress = useShimmerProgress();
 

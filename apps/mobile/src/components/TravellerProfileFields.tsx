@@ -1,12 +1,19 @@
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
+import { Camera } from "lucide-react-native";
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { OCCUPATION_CATEGORIES, type OccupationCategory } from "@jain-yatra/shared";
-import { Button, Field, Muted } from "@/src/components/ui";
 import { mediaUrl } from "@/src/lib/env";
 import { prepareImageForUpload, uploadImage } from "@/src/services/api";
-import { colors } from "@/src/theme";
+import { homeTheme } from "@/src/theme";
 
 export type CityOption = { id: string; name: string };
 
@@ -80,18 +87,32 @@ export function TravellerProfileFields({
           <Image source={{ uri: previewUrl }} style={styles.avatar} contentFit="cover" />
         ) : (
           <View style={styles.avatarPlaceholder}>
-            <Text style={styles.avatarPlaceholderText}>Photo{"\n"}Required</Text>
+            <Camera size={18} strokeWidth={1.9} color={homeTheme.colors.PRIMARY_PURPLE} />
+            <Text style={styles.avatarPlaceholderText}>Required</Text>
           </View>
         )}
         <View style={{ flex: 1, gap: 6 }}>
           <Text style={styles.label}>Profile photo *</Text>
-          <Muted>Required so fellow group travellers and organisers can identify you.</Muted>
-          <Button
-            label={photoPath ? "Change photo" : "Upload photo"}
-            tone="ghost"
-            busy={uploading}
+          <Text style={styles.hint}>
+            Required so fellow group travellers and organisers can identify you.
+          </Text>
+          <Pressable
             onPress={() => void pickPhoto()}
-          />
+            disabled={uploading}
+            style={({ pressed }) => [
+              styles.uploadBtn,
+              uploading && { opacity: 0.65 },
+              pressed && !uploading && { opacity: 0.85 },
+            ]}
+          >
+            {uploading ? (
+              <ActivityIndicator size="small" color={homeTheme.colors.PRIMARY_PURPLE} />
+            ) : (
+              <Text style={styles.uploadBtnText}>
+                {photoPath ? "Change photo" : "Upload photo"}
+              </Text>
+            )}
+          </Pressable>
         </View>
       </View>
 
@@ -135,12 +156,18 @@ export function TravellerProfileFields({
       </View>
 
       {selectedCategory && selectedCategory.key !== "prefer_not_to_say" ? (
-        <Field
-          label={selectedCategory.requiresDetail ? "Occupation details *" : "Occupation details (optional)"}
-          placeholder={selectedCategory.prompt}
-          value={occupationDetail}
-          onChangeText={onChangeOccupationDetail}
-        />
+        <View style={styles.section}>
+          <Text style={styles.label}>
+            {selectedCategory.requiresDetail ? "Occupation details *" : "Occupation details (optional)"}
+          </Text>
+          <TextInput
+            placeholder={selectedCategory.prompt}
+            placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
+            value={occupationDetail}
+            onChangeText={onChangeOccupationDetail}
+            style={styles.input}
+          />
+        </View>
       ) : null}
     </View>
   );
@@ -150,44 +177,91 @@ const styles = StyleSheet.create({
   container: { gap: 14 },
   photoRow: { flexDirection: "row", alignItems: "center", gap: 14 },
   avatar: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    backgroundColor: colors.purpleSoft,
+    width: 74,
+    height: 74,
+    borderRadius: 37,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: homeTheme.colors.BORDER,
   },
   avatarPlaceholder: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    backgroundColor: colors.purpleSoft,
+    width: 74,
+    height: 74,
+    borderRadius: 37,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: "#DECFF6",
     alignItems: "center",
     justifyContent: "center",
+    gap: 2,
   },
   avatarPlaceholderText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: colors.purpleDark,
-    textAlign: "center",
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 10.5,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_PURPLE,
+  },
+  label: {
+    fontFamily: homeTheme.fonts.semibold,
+    color: homeTheme.colors.PRIMARY_TEXT,
+    fontWeight: "600",
+    fontSize: 13,
+  },
+  hint: {
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: homeTheme.colors.SECONDARY_TEXT,
+  },
+  uploadBtn: {
+    alignSelf: "flex-start",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    minWidth: 112,
+    alignItems: "center",
+  },
+  uploadBtnText: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 12,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_PURPLE,
   },
   section: { gap: 8 },
-  label: { color: colors.ink, fontWeight: "600", fontSize: 14 },
   chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingVertical: 7,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.white,
+    borderColor: homeTheme.colors.BORDER,
+    backgroundColor: homeTheme.colors.WHITE,
   },
   chipActive: {
-    backgroundColor: colors.purpleSoft,
-    borderColor: colors.purple,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    borderColor: homeTheme.colors.PRIMARY_PURPLE,
   },
-  chipText: { fontSize: 13, color: colors.ink, fontWeight: "500" },
-  chipTextActive: { color: colors.purpleDark, fontWeight: "700" },
+  chipText: {
+    fontFamily: homeTheme.fonts.medium,
+    fontSize: 12,
+    color: homeTheme.colors.PRIMARY_TEXT,
+    fontWeight: "500",
+  },
+  chipTextActive: {
+    fontFamily: homeTheme.fonts.semibold,
+    color: homeTheme.colors.DEEP_PURPLE,
+    fontWeight: "600",
+  },
+  input: {
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+    backgroundColor: "#FAF9FD",
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 13.5,
+    color: homeTheme.colors.PRIMARY_TEXT,
+  },
 });

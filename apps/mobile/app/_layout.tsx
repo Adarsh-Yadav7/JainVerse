@@ -14,7 +14,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { BrandSplash } from "@/src/features/launch/BrandSplash";
 import { SessionProvider } from "@/src/features/auth/SessionProvider";
 import { hasSupabaseKey } from "@/src/lib/env";
-import { colors } from "@/src/theme";
+import { homeTheme } from "@/src/theme";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -29,9 +29,9 @@ export default function RootLayout() {
   if (!hasSupabaseKey) {
     return (
       <SafeAreaProvider>
-        <View style={{ flex: 1, backgroundColor: colors.bg, padding: 24, justifyContent: "center", gap: 12 }}>
-          <Text style={{ fontSize: 28, fontWeight: "700", color: colors.ink }}>Connect Supabase</Text>
-          <Text style={{ color: colors.muted, lineHeight: 22 }}>
+        <View style={{ flex: 1, backgroundColor: homeTheme.colors.SOFT_BACKGROUND, padding: 24, justifyContent: "center", gap: 12 }}>
+          <Text style={{ fontFamily: homeTheme.fonts.bold, fontSize: 24, fontWeight: "700", color: homeTheme.colors.DEEP_PURPLE }}>Connect Supabase</Text>
+          <Text style={{ fontFamily: homeTheme.fonts.regular, color: homeTheme.colors.SECONDARY_TEXT, lineHeight: 21 }}>
             Add EXPO_PUBLIC_SUPABASE_ANON_KEY to the repo root .env, then restart Expo. The project URL is already set.
           </Text>
         </View>
@@ -43,7 +43,7 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <SessionProvider>
         <StatusBar style="dark" />
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }} />
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: homeTheme.colors.SOFT_BACKGROUND } }} />
         <LaunchSplash />
       </SessionProvider>
     </SafeAreaProvider>

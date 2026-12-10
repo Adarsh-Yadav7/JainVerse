@@ -71,11 +71,11 @@ import { homeTheme } from "@/src/theme";
 
 const YATRA_FILTER_CHIPS: { key: MyYatraStatusFilter; label: string }[] = [
   { key: "all", label: "All" },
+  { key: "completed", label: "Completed" },
   { key: "interested", label: "Interested" },
   { key: "approved", label: "Approved" },
   { key: "confirmed", label: "Confirmed" },
   { key: "waitlisted", label: "Waitlisted" },
-  { key: "completed", label: "Completed" },
   { key: "cancelled", label: "Cancelled" },
 ];
 
