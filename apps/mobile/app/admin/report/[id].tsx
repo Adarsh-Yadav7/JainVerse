@@ -194,23 +194,27 @@ export default function AdminTravellerReportDetailScreen() {
     <AdminScreen
       refreshing={refreshing}
       onRefresh={() => void load(true)}
-      topBar={{
-        title: "Traveller report",
-        right: detail ? <AdminStatusBadge label={detail.report.status} /> : undefined,
-      }}
+      topBar={{ title: "Traveller report" }}
+      header={
+        <AdminPageHeader
+          title="Traveller report"
+          subtitle={
+            detail
+              ? `Submitted ${detail.report.created_at.slice(0, 16).replace("T", " ")}${
+                  detail.report.reviewed_at
+                    ? ` · Reviewed ${detail.report.reviewed_at.slice(0, 10)}${
+                        detail.report.reviewed_by_name
+                          ? ` by ${detail.report.reviewed_by_name}`
+                          : ""
+                      }`
+                    : ""
+                }`
+              : "Loading report..."
+          }
+          right={detail ? <AdminStatusBadge label={detail.report.status} /> : undefined}
+        />
+      }
     >
-      {detail ? (
-        <Text style={adminType.supporting}>
-          Submitted {detail.report.created_at.slice(0, 16).replace("T", " ")}
-          {detail.report.reviewed_at
-            ? ` · Reviewed ${detail.report.reviewed_at.slice(0, 10)}${
-                detail.report.reviewed_by_name
-                  ? ` by ${detail.report.reviewed_by_name}`
-                  : ""
-              }`
-            : ""}
-        </Text>
-      ) : null}
 
       <AdminBanner tone="success" message={message} onDismiss={() => setMessage(null)} />
       {error && detail ? (
@@ -218,7 +222,7 @@ export default function AdminTravellerReportDetailScreen() {
       ) : null}
 
       {loading && !detail ? (
-        <AdminSkeleton rows={4} />
+        <AdminSkeleton variant="detail" />
       ) : !detail ? (
         <AdminErrorState message={error ?? "Report not found."} onRetry={() => void load()} />
       ) : (
@@ -423,33 +427,34 @@ export default function AdminTravellerReportDetailScreen() {
 
 const s = StyleSheet.create({
   reasonTitle: {
-    fontFamily: adminFonts.heading,
-    fontSize: 16,
-    fontWeight: "700",
+    fontFamily: adminFonts.semibold,
+    fontSize: 14,
+    fontWeight: "600",
     color: adminColors.destructive,
   },
   chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
     paddingHorizontal: 11,
     paddingVertical: 6.5,
-    borderRadius: 10,
-    backgroundColor: adminColors.muted,
+    borderRadius: 999,
+    backgroundColor: adminColors.background,
     borderWidth: 1,
     borderColor: adminColors.border,
   },
   chipActive: {
-    backgroundColor: adminColors.secondary,
+    backgroundColor: adminColors.primary,
     borderColor: adminColors.primary,
   },
   chipText: {
-    fontFamily: adminFonts.body,
-    fontSize: 13,
+    fontFamily: adminFonts.medium,
+    fontSize: 12,
     fontWeight: "500",
     color: adminColors.foreground,
   },
   chipTextActive: {
+    fontFamily: adminFonts.semibold,
     fontWeight: "600",
-    color: adminColors.deepPurple,
+    color: adminColors.primaryForeground,
   },
   profileTop: { flexDirection: "row", alignItems: "center", gap: 12 },
   actionsRow: { flexDirection: "row", gap: 8 },

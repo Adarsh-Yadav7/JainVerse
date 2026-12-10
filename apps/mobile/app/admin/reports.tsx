@@ -102,10 +102,13 @@ export default function AdminTravellerReportsScreen() {
       refreshing={refreshing}
       onRefresh={() => void load(true)}
       topBar={{ title: "Traveller reports", showUtilityActions: true }}
+      header={
+        <AdminPageHeader
+          title="Traveller reports"
+          subtitle={`${pendingCount} pending · ${rows.length} total reports submitted by organisers`}
+        />
+      }
     >
-      <Text style={adminType.supporting}>
-        {pendingCount} pending · {rows.length} total reports submitted by organisers
-      </Text>
 
       <AdminSearchBar
         value={query}
@@ -211,8 +214,8 @@ const s = StyleSheet.create({
   topRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   badgeRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   reasonText: {
-    fontFamily: adminFonts.heading,
-    fontSize: 14,
+    fontFamily: adminFonts.semibold,
+    fontSize: 13,
     fontWeight: "600",
     color: adminColors.destructive,
   },
@@ -220,14 +223,14 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    borderTopWidth: 1,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: adminColors.border,
-    paddingTop: 10,
+    paddingTop: 9,
     marginTop: 2,
   },
   inspectText: {
-    fontFamily: adminFonts.body,
-    fontSize: 13.5,
+    fontFamily: adminFonts.semibold,
+    fontSize: 12.5,
     fontWeight: "600",
     color: adminColors.primary,
   },

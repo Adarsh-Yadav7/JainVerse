@@ -204,10 +204,13 @@ export default function AdminGalleriesScreen() {
       refreshing={refreshing}
       onRefresh={() => void load(true)}
       topBar={{ title: "Photo galleries", showUtilityActions: true }}
+      header={
+        <AdminPageHeader
+          title="Photo galleries"
+          subtitle={`${visible.length} galleries · Tap any photo to inspect full-size`}
+        />
+      }
     >
-      <Text style={adminType.supporting}>
-        {visible.length} galleries · Tap any photo to inspect full-size
-      </Text>
 
       <AdminFilterBar
         value={filter}
@@ -261,6 +264,7 @@ export default function AdminGalleriesScreen() {
                   <ScrollView
                     horizontal
                     showsHorizontalScrollIndicator={false}
+                    style={{ flexGrow: 0 }}
                     contentContainerStyle={s.thumbRow}
                   >
                     {item.photos.map((photo) => (
@@ -459,10 +463,10 @@ const s = StyleSheet.create({
     justifyContent: "flex-end",
   },
   sheet: {
-    backgroundColor: adminColors.background,
+    backgroundColor: adminColors.surface,
     borderTopLeftRadius: adminRadii.sheet,
     borderTopRightRadius: adminRadii.sheet,
-    paddingHorizontal: 20,
+    paddingHorizontal: 18,
     paddingTop: 10,
     paddingBottom: 18,
     gap: 12,

@@ -111,10 +111,13 @@ export default function AdminAuditLogsScreen() {
       refreshing={refreshing}
       onRefresh={() => void load(true)}
       topBar={{ title: "Audit logs", showUtilityActions: true }}
+      header={
+        <AdminPageHeader
+          title="Audit logs"
+          subtitle={`${visible.length} immutable records · Logs cannot be edited or deleted`}
+        />
+      }
     >
-      <Text style={adminType.supporting}>
-        {visible.length} immutable records · Logs cannot be edited or deleted
-      </Text>
 
       <AdminSearchBar
         value={query}
@@ -138,7 +141,7 @@ export default function AdminAuditLogsScreen() {
       />
 
       {loading && rows.length === 0 ? (
-        <AdminSkeleton rows={5} />
+        <AdminSkeleton variant="rows" rows={5} />
       ) : error && rows.length === 0 ? (
         <AdminErrorState message={error} onRetry={() => void load()} />
       ) : visible.length === 0 ? (
@@ -249,12 +252,12 @@ const s = StyleSheet.create({
   },
   monoMeta: {
     fontFamily: adminFonts.mono,
-    fontSize: 11.5,
+    fontSize: 11,
     color: adminColors.mutedForeground,
   },
   reasonText: {
-    fontFamily: adminFonts.body,
-    fontSize: 13,
+    fontFamily: adminFonts.semibold,
+    fontSize: 12,
     fontWeight: "600",
     color: adminColors.deepPurple,
   },

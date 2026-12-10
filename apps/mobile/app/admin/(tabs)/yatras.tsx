@@ -237,12 +237,17 @@ export default function AdminYatrasScreen() {
   }
 
   return (
-    <AdminScreen inTabs refreshing={refreshing} onRefresh={() => void load(true)}>
-      <AdminPageHeader
-        kicker="Moderation & catalog"
-        title="Yatras"
-        subtitle="Inspect listings, monitor bookings & complaints, and moderate visibility."
-      />
+    <AdminScreen
+      inTabs
+      refreshing={refreshing}
+      onRefresh={() => void load(true)}
+      header={
+        <AdminPageHeader
+          title="Yatras"
+          subtitle="Inspect listings, monitor bookings & complaints, and moderate visibility."
+        />
+      }
+    >
 
       <AdminSearchBar
         value={query}

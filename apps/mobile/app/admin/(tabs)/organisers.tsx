@@ -225,20 +225,25 @@ export default function AdminOrganisersScreen() {
   }
 
   return (
-    <AdminScreen inTabs refreshing={refreshing} onRefresh={() => void load(true)}>
-      <AdminPageHeader
-        kicker="Directory"
-        title="Organisers"
-        subtitle={`${rows.length} provisioned organiser ${rows.length === 1 ? "account" : "accounts"}`}
-        right={
-          <AdminButton
-            label="Create"
-            size="sm"
-            icon={<PlusIcon color={adminColors.primaryForeground} size={14} />}
-            onPress={() => router.push("/admin/organiser-form")}
-          />
-        }
-      />
+    <AdminScreen
+      inTabs
+      refreshing={refreshing}
+      onRefresh={() => void load(true)}
+      header={
+        <AdminPageHeader
+          title="Organisers"
+          subtitle={`${rows.length} provisioned organiser ${rows.length === 1 ? "account" : "accounts"}`}
+          right={
+            <AdminButton
+              label="Create"
+              size="sm"
+              icon={<PlusIcon color={adminColors.primaryForeground} size={14} />}
+              onPress={() => router.push("/admin/organiser-form")}
+            />
+          }
+        />
+      }
+    >
 
       <AdminSearchBar
         value={query}

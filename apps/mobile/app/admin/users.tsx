@@ -166,10 +166,13 @@ export default function AdminTravellersScreen() {
       refreshing={refreshing}
       onRefresh={() => void load(true)}
       topBar={{ title: "Travellers", showUtilityActions: true }}
+      header={
+        <AdminPageHeader
+          title="Travellers"
+          subtitle={`${visible.length} of ${rows.length} registered traveller accounts`}
+        />
+      }
     >
-      <Text style={adminType.supporting}>
-        {visible.length} of {rows.length} registered traveller accounts
-      </Text>
 
       <AdminSearchBar
         value={query}
@@ -367,10 +370,10 @@ const s = StyleSheet.create({
     gap: 12,
   },
   menuBtn: {
-    width: 34,
-    height: 34,
+    width: 32,
+    height: 32,
     borderRadius: 10,
-    backgroundColor: adminColors.muted,
+    backgroundColor: adminColors.background,
     borderWidth: 1,
     borderColor: adminColors.border,
     alignItems: "center",
@@ -378,15 +381,15 @@ const s = StyleSheet.create({
   },
   badgeRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   blockNote: {
-    fontFamily: adminFonts.body,
-    fontSize: 12.5,
+    fontFamily: adminFonts.medium,
+    fontSize: 11.5,
     color: adminColors.destructive,
     fontWeight: "500",
   },
   footer: {
-    borderTopWidth: 1,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: adminColors.border,
-    paddingTop: 10,
+    paddingTop: 9,
     marginTop: 2,
   },
   inspectBtn: {
@@ -395,8 +398,8 @@ const s = StyleSheet.create({
     justifyContent: "space-between",
   },
   inspectText: {
-    fontFamily: adminFonts.body,
-    fontSize: 13.5,
+    fontFamily: adminFonts.semibold,
+    fontSize: 12.5,
     fontWeight: "600",
     color: adminColors.primary,
   },

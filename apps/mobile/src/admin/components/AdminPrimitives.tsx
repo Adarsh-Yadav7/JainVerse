@@ -1,12 +1,13 @@
+import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { type ReactNode, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -15,9 +16,10 @@ import {
   type TextInputProps,
   type ViewStyle,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StorageImage } from "@/src/components/StorageImage";
 import { ChevronLeftIcon, CloseIcon, SearchOutlineIcon } from "@/src/admin/components/AdminIcons";
+import { getAdminBottomClearance } from "@/src/admin/components/AdminNavigation";
 import { AdminTopBar } from "@/src/admin/components/AdminTopBar";
 import {
   adminColors,
@@ -27,6 +29,11 @@ import {
   adminSpacing,
   adminType,
 } from "@/src/admin/theme";
+import {
+  getTravellerNavbarHeight,
+  useTravellerHomeNavbarScroll,
+} from "@/src/features/home/TravellerHomeNavbar";
+import { homeTheme } from "@/src/theme";
 
 export function AdminScreen({
   children,
@@ -35,6 +42,7 @@ export function AdminScreen({
   onRefresh,
   inTabs = false,
   topBar,
+  header,
   footer,
 }: {
   children: ReactNode;
@@ -48,14 +56,47 @@ export function AdminScreen({
     right?: ReactNode;
     showUtilityActions?: boolean;
   };
+  header?: ReactNode;
   footer?: ReactNode;
 }) {
-  const bottomPad = inTabs ? 24 : adminSpacing.pageBottom;
+  const insets = useSafeAreaInsets();
+  const navbarHeight = getTravellerNavbarHeight(insets.top);
+  const { backdropOpacity, onScroll } = useTravellerHomeNavbarScroll();
+  const bottomPad = inTabs
+    ? getAdminBottomClearance(insets.bottom)
+    : Math.max(insets.bottom, 16) + 24;
+
+  const headerBlock = header ? (
+    <LinearGradient
+      colors={["#F6F2FC", "#EFE8FA", homeTheme.colors.SOFT_BACKGROUND]}
+      start={{ x: 0.5, y: 0 }}
+      end={{ x: 0.5, y: 1 }}
+      style={[s.heroGradient, { paddingTop: navbarHeight + 10 }]}
+    >
+      {header}
+    </LinearGradient>
+  ) : (
+    <LinearGradient
+      colors={["#F6F2FC", "#EFE8FA", homeTheme.colors.SOFT_BACKGROUND]}
+      start={{ x: 0.5, y: 0 }}
+      end={{ x: 0.5, y: 1 }}
+      style={{ height: navbarHeight + 8 }}
+    />
+  );
+
+  const innerContent = (
+    <>
+      {headerBlock}
+      <View style={s.bodyContainer}>{children}</View>
+    </>
+  );
 
   const content = scroll ? (
-    <ScrollView
+    <Animated.ScrollView
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
+      onScroll={onScroll}
+      scrollEventThrottle={16}
       contentContainerStyle={[s.scrollContent, { paddingBottom: bottomPad }]}
       refreshControl={
         onRefresh ? (
@@ -64,33 +105,19 @@ export function AdminScreen({
             onRefresh={onRefresh}
             tintColor={adminColors.primary}
             colors={[adminColors.primary]}
+            progressViewOffset={navbarHeight}
           />
         ) : undefined
       }
     >
-      {children}
-    </ScrollView>
+      {innerContent}
+    </Animated.ScrollView>
   ) : (
-    <View style={[s.scrollContent, { flex: 1, paddingBottom: bottomPad }]}>{children}</View>
+    <View style={[s.scrollContent, { flex: 1, paddingBottom: bottomPad }]}>{innerContent}</View>
   );
 
-  const safeEdges: ("top" | "bottom" | "left" | "right")[] = inTabs
-    ? ["left", "right"]
-    : topBar
-      ? ["left", "right", "bottom"]
-      : ["top", "left", "right", "bottom"];
-
   return (
-    <SafeAreaView style={s.safe} edges={safeEdges}>
-      {topBar ? (
-        <AdminTopBar
-          variant="detail"
-          title={topBar.title}
-          onBack={topBar.onBack}
-          right={topBar.right}
-          showUtilityActions={topBar.showUtilityActions}
-        />
-      ) : null}
+    <View style={s.root}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -98,19 +125,26 @@ export function AdminScreen({
         {content}
         {footer}
       </KeyboardAvoidingView>
-    </SafeAreaView>
+
+      <AdminTopBar
+        variant={topBar ? "detail" : "main"}
+        title={topBar?.title}
+        onBack={topBar?.onBack}
+        right={topBar?.right}
+        showUtilityActions={topBar?.showUtilityActions ?? true}
+        backdropOpacity={backdropOpacity}
+      />
+    </View>
   );
 }
 
 export function AdminPageHeader({
-  kicker,
   title,
   subtitle,
   showBack = false,
   onBack,
   right,
 }: {
-  kicker?: string;
   title: string;
   subtitle?: string;
   showBack?: boolean;
@@ -119,37 +153,36 @@ export function AdminPageHeader({
 }) {
   return (
     <View style={s.headerWrap}>
-      {(showBack || kicker || right) ? (
+      {showBack ? (
         <View style={s.headerTopRow}>
           <View style={s.headerLeftTop}>
-            {showBack ? (
-              <Pressable
-                onPress={() => {
-                  if (onBack) onBack();
-                  else if (router.canGoBack()) router.back();
-                  else router.replace("/admin/home");
-                }}
-                style={({ pressed }) => [s.backBtn, pressed && s.pressed]}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel="Go back"
-              >
-                <ChevronLeftIcon color={adminColors.foreground} size={17} />
-                <Text style={s.backText}>Back</Text>
-              </Pressable>
-            ) : kicker ? (
-              <Text style={adminType.kicker}>{kicker}</Text>
-            ) : null}
+            <Pressable
+              onPress={() => {
+                if (onBack) onBack();
+                else if (router.canGoBack()) router.back();
+                else router.replace("/admin/home");
+              }}
+              style={({ pressed }) => [s.backBtn, pressed && s.pressed]}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+            >
+              <ChevronLeftIcon color={adminColors.deepPurple} size={16} />
+              <Text style={s.backText}>Back</Text>
+            </Pressable>
           </View>
-          {right ? <View style={s.headerRight}>{right}</View> : null}
         </View>
       ) : null}
 
-      {showBack && kicker ? <Text style={[adminType.kicker, { marginTop: 4 }]}>{kicker}</Text> : null}
-      <Text style={adminType.pageTitle} numberOfLines={2}>
-        {title}
-      </Text>
-      {subtitle ? <Text style={s.subtitle}>{subtitle}</Text> : null}
+      <View style={s.titleRow}>
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <Text style={adminType.pageTitle} numberOfLines={2}>
+            {title}
+          </Text>
+          {subtitle ? <Text style={s.subtitle}>{subtitle}</Text> : null}
+        </View>
+        {right ? <View style={s.headerRight}>{right}</View> : null}
+      </View>
     </View>
   );
 }
@@ -172,7 +205,7 @@ export function AdminSectionHeader({
           {title}
         </Text>
         {subtitle ? (
-          <Text style={[adminType.supporting, { marginTop: 2 }]} numberOfLines={2}>
+          <Text style={[adminType.supporting, { marginTop: 1 }]} numberOfLines={2}>
             {subtitle}
           </Text>
         ) : null}
@@ -228,8 +261,8 @@ export function AdminMetricCard({
   accent?: boolean;
   onPress?: () => void;
 }) {
-  const inner = (
-    <View style={[s.metricCard, accent && s.metricCardAccent]}>
+  const cardBody = (
+    <>
       <Text style={[s.metricValue, accent && s.metricValueAccent]} numberOfLines={1} adjustsFontSizeToFit>
         {String(value)}
       </Text>
@@ -241,10 +274,13 @@ export function AdminMetricCard({
           {hint}
         </Text>
       ) : null}
-    </View>
+    </>
   );
 
-  if (!onPress) return inner;
+  if (!onPress) {
+    return <View style={[s.metricCard, accent && s.metricCardAccent]}>{cardBody}</View>;
+  }
+
   return (
     <Pressable
       onPress={onPress}
@@ -253,17 +289,7 @@ export function AdminMetricCard({
       accessibilityLabel={`${label}: ${value}`}
     >
       <View style={[s.metricCard, { width: "100%" }, accent && s.metricCardAccent]}>
-        <Text style={[s.metricValue, accent && s.metricValueAccent]} numberOfLines={1} adjustsFontSizeToFit>
-          {String(value)}
-        </Text>
-        <Text style={s.metricLabel} numberOfLines={2}>
-          {label}
-        </Text>
-        {hint ? (
-          <Text style={s.metricHint} numberOfLines={1}>
-            {hint}
-          </Text>
-        ) : null}
+        {cardBody}
       </View>
     </Pressable>
   );
@@ -292,11 +318,13 @@ export function AdminButton({
 }) {
   const isDisabled = busy || disabled;
   const textColor =
-    variant === "primary" || variant === "destructive"
+    variant === "primary"
       ? adminColors.primaryForeground
-      : variant === "secondary"
-        ? adminColors.deepPurple
-        : adminColors.foreground;
+      : variant === "destructive"
+        ? adminColors.destructive
+        : variant === "secondary" || variant === "outline"
+          ? adminColors.primary
+          : adminColors.foreground;
 
   return (
     <Pressable
@@ -385,7 +413,7 @@ export function AdminInput({
 export function AdminSearchBar({
   value,
   onChangeText,
-  placeholder = "Search…",
+  placeholder = "Search...",
 }: {
   value: string;
   onChangeText: (text: string) => void;
@@ -395,7 +423,7 @@ export function AdminSearchBar({
 
   return (
     <View style={[s.searchWrap, focused && s.inputFocused]}>
-      <SearchOutlineIcon color={adminColors.mutedForeground} size={17} />
+      <SearchOutlineIcon color={adminColors.mutedForeground} size={16} />
       <TextInput
         value={value}
         onChangeText={onChangeText}
@@ -444,7 +472,7 @@ export function inferStatusTone(status: string): BadgeTone {
 
 const BADGE_STYLES: Record<BadgeTone, { bg: string; border: string; text: string }> = {
   neutral: { bg: adminColors.muted, border: adminColors.border, text: adminColors.mutedForeground },
-  primary: { bg: adminColors.secondary, border: "#DCD0F2", text: adminColors.deepPurple },
+  primary: { bg: adminColors.secondary, border: "#DFD3F7", text: adminColors.primary },
   success: { bg: adminColors.successSoft, border: adminColors.successBorder, text: adminColors.success },
   warning: { bg: adminColors.warningSoft, border: adminColors.warningBorder, text: adminColors.warning },
   destructive: {
@@ -498,7 +526,7 @@ export function AdminAvatar({
         { width: size, height: size, borderRadius: size / 2 },
       ]}
     >
-      <Text style={[s.avatarText, { fontSize: Math.max(12, Math.round(size * 0.36)) }]}>
+      <Text style={[s.avatarText, { fontSize: Math.max(11, Math.round(size * 0.36)) }]}>
         {initials}
       </Text>
     </View>
@@ -515,6 +543,8 @@ export function AdminAvatar({
         height: size,
         borderRadius: size / 2,
         backgroundColor: adminColors.secondary,
+        borderWidth: 1,
+        borderColor: "#E0D4F7",
       }}
       contentFit="cover"
       fallback={fallback}
@@ -547,126 +577,138 @@ export function AdminBanner({
 }
 
 const s = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: adminColors.background },
+  root: { flex: 1, backgroundColor: adminColors.background },
   scrollContent: {
-    paddingHorizontal: adminSpacing.pageX,
-    paddingTop: adminSpacing.pageTop,
-    gap: 14,
+    flexGrow: 1,
   },
-  headerWrap: { gap: 4, marginBottom: 2 },
+  heroGradient: {
+    paddingHorizontal: adminSpacing.pageX,
+    paddingBottom: 12,
+  },
+  bodyContainer: {
+    paddingHorizontal: adminSpacing.pageX,
+    gap: 11,
+  },
+  headerWrap: { gap: 4 },
   headerTopRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 12,
-    minHeight: 36,
+    gap: 10,
   },
   headerLeftTop: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },
-  headerRight: { flexDirection: "row", alignItems: "center", gap: 8 },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  headerRight: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 2 },
   backBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: adminRadii.button,
-    backgroundColor: adminColors.muted,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 10,
+    backgroundColor: adminColors.surface,
     borderWidth: 1,
     borderColor: adminColors.border,
   },
   backText: {
-    fontFamily: adminFonts.body,
-    fontSize: 13.5,
+    fontFamily: adminFonts.semibold,
+    fontSize: 12,
     fontWeight: "600",
-    color: adminColors.foreground,
+    color: adminColors.deepPurple,
   },
   subtitle: {
     ...adminType.supporting,
-    fontSize: 13.5,
-    lineHeight: 19,
+    fontSize: 12,
+    lineHeight: 16,
   },
   sectionHeader: {
     flexDirection: "row",
     alignItems: "flex-end",
     justifyContent: "space-between",
     gap: 12,
-    marginTop: 6,
+    marginTop: 4,
   },
-  sectionLinkBtn: { paddingVertical: 4, paddingHorizontal: 2 },
+  sectionLinkBtn: { paddingVertical: 2, paddingHorizontal: 2 },
   sectionLinkText: {
-    fontFamily: adminFonts.body,
-    fontSize: 13,
+    fontFamily: adminFonts.semibold,
+    fontSize: 12,
     fontWeight: "600",
     color: adminColors.primary,
   },
   card: {
-    backgroundColor: adminColors.background,
+    backgroundColor: adminColors.surface,
     borderRadius: adminRadii.card,
     padding: adminSpacing.cardPadding,
     borderWidth: 1,
     borderColor: adminColors.border,
-    gap: 10,
+    gap: 9,
     ...adminShadows.card,
   },
   cardTinted: {
-    backgroundColor: adminColors.secondary,
+    backgroundColor: "#F6F2FC",
     borderColor: "#DFD4F3",
   },
   cardMuted: {
-    backgroundColor: adminColors.muted,
+    backgroundColor: adminColors.surface,
     borderColor: adminColors.border,
   },
   metricCard: {
     width: "48.3%",
-    backgroundColor: adminColors.background,
-    borderRadius: adminRadii.card,
-    padding: 14,
+    backgroundColor: adminColors.surface,
+    borderRadius: 14,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
     borderWidth: 1,
     borderColor: adminColors.border,
-    gap: 4,
+    gap: 3,
     ...adminShadows.card,
   },
   metricCardAccent: {
     backgroundColor: adminColors.secondary,
-    borderColor: "#DFD4F3",
+    borderColor: "rgba(104, 69, 184, 0.22)",
   },
   metricValue: {
     fontFamily: adminFonts.heading,
-    fontSize: 22,
-    lineHeight: 28,
+    fontSize: 18,
+    lineHeight: 23,
     fontWeight: "700",
     color: adminColors.foreground,
     fontVariant: ["tabular-nums"],
   },
   metricValueAccent: {
-    color: adminColors.deepPurple,
+    color: adminColors.primary,
   },
   metricLabel: {
-    fontFamily: adminFonts.body,
-    fontSize: 12.5,
-    lineHeight: 16.5,
+    fontFamily: adminFonts.medium,
+    fontSize: 11,
+    lineHeight: 14.5,
     fontWeight: "500",
     color: adminColors.mutedForeground,
   },
   metricHint: {
-    fontFamily: adminFonts.body,
-    fontSize: 11.5,
+    fontFamily: adminFonts.semibold,
+    fontSize: 10.5,
     color: adminColors.primary,
     fontWeight: "600",
-    marginTop: 2,
+    marginTop: 1,
   },
   btnBase: {
-    minHeight: 44,
+    minHeight: 42,
     borderRadius: adminRadii.button,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
     alignItems: "center",
     justifyContent: "center",
   },
   btnSm: {
     minHeight: 36,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
     borderRadius: 10,
   },
   btnPrimary: {
@@ -678,7 +720,7 @@ const s = StyleSheet.create({
     borderColor: "#DFD4F3",
   },
   btnOutline: {
-    backgroundColor: adminColors.background,
+    backgroundColor: adminColors.surface,
     borderWidth: 1,
     borderColor: adminColors.borderStrong,
   },
@@ -686,7 +728,9 @@ const s = StyleSheet.create({
     backgroundColor: "transparent",
   },
   btnDestructive: {
-    backgroundColor: adminColors.destructive,
+    backgroundColor: adminColors.destructiveSoft,
+    borderWidth: 1,
+    borderColor: adminColors.destructiveBorder,
   },
   btnDisabled: {
     opacity: 0.5,
@@ -698,29 +742,30 @@ const s = StyleSheet.create({
     gap: 6,
   },
   btnText: {
-    fontFamily: adminFonts.body,
-    fontSize: 14.5,
+    fontFamily: adminFonts.semibold,
+    fontSize: 13,
     fontWeight: "600",
   },
   btnTextSm: {
-    fontSize: 13,
+    fontSize: 12,
   },
-  fieldWrap: { gap: 6 },
+  fieldWrap: { gap: 4 },
   input: {
     fontFamily: adminFonts.body,
-    fontSize: 14.5,
+    fontSize: 13,
+    lineHeight: 17,
     color: adminColors.foreground,
     backgroundColor: adminColors.background,
     borderWidth: 1,
     borderColor: adminColors.border,
     borderRadius: adminRadii.input,
-    paddingHorizontal: 13,
-    paddingVertical: 11,
-    minHeight: 44,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+    minHeight: 42,
   },
   inputMultiline: {
-    minHeight: 88,
-    paddingTop: 11,
+    minHeight: 78,
+    paddingTop: 10,
   },
   inputFocused: {
     borderColor: adminColors.primary,
@@ -729,8 +774,8 @@ const s = StyleSheet.create({
     borderColor: adminColors.destructive,
   },
   fieldError: {
-    fontFamily: adminFonts.body,
-    fontSize: 12.5,
+    fontFamily: adminFonts.medium,
+    fontSize: 11.5,
     color: adminColors.destructive,
     fontWeight: "500",
   },
@@ -738,19 +783,20 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: adminColors.muted,
+    backgroundColor: adminColors.surface,
     borderWidth: 1,
     borderColor: adminColors.border,
-    borderRadius: adminRadii.input,
+    borderRadius: 14,
     paddingHorizontal: 12,
-    minHeight: 44,
+    minHeight: 42,
+    ...adminShadows.card,
   },
   searchInput: {
     flex: 1,
     fontFamily: adminFonts.body,
-    fontSize: 14.5,
+    fontSize: 12.5,
     color: adminColors.foreground,
-    paddingVertical: 9,
+    paddingVertical: 8,
   },
   clearBtn: {
     padding: 4,
@@ -758,15 +804,15 @@ const s = StyleSheet.create({
   },
   badge: {
     paddingHorizontal: 8,
-    paddingVertical: 3.5,
-    borderRadius: adminRadii.badge,
+    paddingVertical: 3,
+    borderRadius: 999,
     borderWidth: 1,
     alignSelf: "flex-start",
   },
   badgeText: {
-    fontFamily: adminFonts.body,
-    fontSize: 11.5,
-    lineHeight: 15,
+    fontFamily: adminFonts.semibold,
+    fontSize: 10.5,
+    lineHeight: 14,
     fontWeight: "600",
     textTransform: "capitalize",
   },
@@ -785,17 +831,17 @@ const s = StyleSheet.create({
   banner: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 8,
     borderRadius: adminRadii.input,
     borderWidth: 1,
-    paddingHorizontal: 13,
-    paddingVertical: 11,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
   },
   bannerText: {
     flex: 1,
-    fontFamily: adminFonts.body,
-    fontSize: 13.5,
-    lineHeight: 19,
+    fontFamily: adminFonts.medium,
+    fontSize: 12,
+    lineHeight: 17,
     fontWeight: "500",
   },
   pressed: { opacity: 0.78 },

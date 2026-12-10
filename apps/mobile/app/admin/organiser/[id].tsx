@@ -308,18 +308,24 @@ export default function AdminOrganiserDetailScreen() {
       refreshing={refreshing}
       onRefresh={() => void load(true)}
       topBar={{ title: org?.organiser_name ?? "Organiser details" }}
+      header={
+        <AdminPageHeader
+          title={org?.organiser_name ?? "Organiser details"}
+          subtitle={
+            org
+              ? `${org.city_name || "No city"} · ${
+                  org.review_count > 0
+                    ? `${Number(org.average_rating).toFixed(1)} ★ (${org.review_count} reviews)`
+                    : "No reviews yet"
+                }`
+              : "Loading organiser details..."
+          }
+        />
+      }
     >
-      {org ? (
-        <Text style={adminType.supporting}>
-          {org.city_name || "No city"} ·{" "}
-          {org.review_count > 0
-            ? `${Number(org.average_rating).toFixed(1)} ★ (${org.review_count} reviews)`
-            : "No reviews yet"}
-        </Text>
-      ) : null}
 
       {loading && !detail ? (
-        <AdminSkeleton rows={4} />
+        <AdminSkeleton variant="detail" />
       ) : !org ? (
         <AdminErrorState message={error ?? "Organiser not found."} onRetry={() => void load()} />
       ) : (
@@ -590,24 +596,25 @@ const s = StyleSheet.create({
   chip: {
     paddingHorizontal: 11,
     paddingVertical: 6.5,
-    borderRadius: 10,
-    backgroundColor: adminColors.muted,
+    borderRadius: 999,
+    backgroundColor: adminColors.background,
     borderWidth: 1,
     borderColor: adminColors.border,
   },
   chipActive: {
-    backgroundColor: adminColors.secondary,
+    backgroundColor: adminColors.primary,
     borderColor: adminColors.primary,
   },
   chipText: {
-    fontFamily: adminFonts.body,
-    fontSize: 13,
+    fontFamily: adminFonts.medium,
+    fontSize: 12,
     fontWeight: "500",
     color: adminColors.foreground,
   },
   chipTextActive: {
+    fontFamily: adminFonts.semibold,
     fontWeight: "600",
-    color: adminColors.deepPurple,
+    color: adminColors.primaryForeground,
   },
   rowBetween: {
     flexDirection: "row",

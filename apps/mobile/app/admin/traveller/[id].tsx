@@ -145,15 +145,20 @@ export default function AdminTravellerDetailScreen() {
       refreshing={refreshing}
       onRefresh={() => void load(true)}
       topBar={{ title: user?.full_name || "Traveller profile" }}
+      header={
+        <AdminPageHeader
+          title={user?.full_name || "Traveller profile"}
+          subtitle={
+            user
+              ? `${user.home_city || "No city"} · Joined ${user.created_at.slice(0, 10)}`
+              : "Loading traveller record..."
+          }
+        />
+      }
     >
-      {user ? (
-        <Text style={adminType.supporting}>
-          {user.home_city || "No city"} · Joined {user.created_at.slice(0, 10)}
-        </Text>
-      ) : null}
 
       {loading && !detail ? (
-        <AdminSkeleton rows={4} />
+        <AdminSkeleton variant="detail" />
       ) : !user ? (
         <AdminErrorState message={error ?? "Traveller not found."} onRetry={() => void load()} />
       ) : (

@@ -1,6 +1,7 @@
-import { type ReactNode, useEffect, useRef } from "react";
-import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
+import { type ReactNode } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { ChevronRightIcon } from "@/src/admin/components/AdminIcons";
+export { AdminSkeleton, type AdminSkeletonVariant } from "@/src/admin/components/AdminLoader";
 import { AdminButton, AdminCard, AdminStatusBadge, type BadgeTone } from "@/src/admin/components/AdminPrimitives";
 import { adminColors, adminFonts, adminType } from "@/src/admin/theme";
 
@@ -80,10 +81,10 @@ export function AdminEmptyState({
   return (
     <AdminCard variant="muted" style={s.stateCard}>
       {icon ? <View style={s.stateIcon}>{icon}</View> : null}
-      <Text style={[adminType.cardHeading, s.centered]}>{title}</Text>
+      <Text style={[s.emptyTitle, s.centered]}>{title}</Text>
       <Text style={[adminType.supporting, s.centered]}>{message}</Text>
       {actionLabel && onAction ? (
-        <AdminButton label={actionLabel} variant="outline" size="sm" onPress={onAction} />
+        <AdminButton label={actionLabel} variant="secondary" size="sm" onPress={onAction} />
       ) : null}
     </AdminCard>
   );
@@ -100,58 +101,12 @@ export function AdminErrorState({
 }) {
   return (
     <AdminCard style={[s.stateCard, { borderColor: adminColors.destructiveBorder }]}>
-      <Text style={[adminType.cardHeading, { color: adminColors.destructive }]}>{title}</Text>
+      <Text style={[s.emptyTitle, { color: adminColors.destructive }]}>{title}</Text>
       <Text style={[adminType.supporting, s.centered]}>{message}</Text>
       {onRetry ? (
-        <AdminButton label="Try again" variant="outline" size="sm" onPress={onRetry} />
+        <AdminButton label="Try again" variant="secondary" size="sm" onPress={onRetry} />
       ) : null}
     </AdminCard>
-  );
-}
-
-export function AdminSkeleton({
-  rows = 3,
-  grid = false,
-}: {
-  rows?: number;
-  grid?: boolean;
-}) {
-  const pulse = useRef(new Animated.Value(0.45)).current;
-
-  useEffect(() => {
-    const anim = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, { toValue: 0.9, duration: 700, useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 0.45, duration: 700, useNativeDriver: true }),
-      ]),
-    );
-    anim.start();
-    return () => anim.stop();
-  }, [pulse]);
-
-  if (grid) {
-    return (
-      <View style={s.skelGrid}>
-        {Array.from({ length: rows }).map((_, i) => (
-          <Animated.View key={i} style={[s.skelMetric, { opacity: pulse }]}>
-            <View style={[s.skelBar, { width: "45%", height: 22 }]} />
-            <View style={[s.skelBar, { width: "75%", height: 12 }]} />
-          </Animated.View>
-        ))}
-      </View>
-    );
-  }
-
-  return (
-    <View style={{ gap: 10 }}>
-      {Array.from({ length: rows }).map((_, i) => (
-        <Animated.View key={i} style={[s.skelCard, { opacity: pulse }]}>
-          <View style={[s.skelBar, { width: "55%", height: 15 }]} />
-          <View style={[s.skelBar, { width: "85%", height: 12 }]} />
-          <View style={[s.skelBar, { width: "40%", height: 12 }]} />
-        </Animated.View>
-      ))}
-    </View>
   );
 }
 
@@ -159,62 +114,49 @@ const s = StyleSheet.create({
   listRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    paddingVertical: 11,
+    gap: 11,
+    paddingVertical: 10,
   },
   listRowDivider: {
-    borderBottomWidth: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: adminColors.border,
   },
-  leading: { flexShrink: 0 },
+  leading: {
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
   listBody: { flex: 1, minWidth: 0, gap: 2 },
   metaText: {
     fontFamily: adminFonts.body,
-    fontSize: 11.5,
+    fontSize: 11,
     color: adminColors.mutedForeground,
   },
   trailingWrap: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 7,
     flexShrink: 0,
   },
   stateCard: {
     alignItems: "center",
-    paddingVertical: 24,
-    paddingHorizontal: 20,
+    paddingVertical: 20,
+    paddingHorizontal: 18,
     gap: 8,
   },
   stateIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     backgroundColor: adminColors.secondary,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 2,
   },
+  emptyTitle: {
+    fontFamily: adminFonts.semibold,
+    fontSize: 14,
+    color: adminColors.foreground,
+  },
   centered: { textAlign: "center" },
-  skelGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  skelMetric: {
-    width: "48.3%",
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: adminColors.border,
-    backgroundColor: adminColors.muted,
-    padding: 14,
-    gap: 8,
-  },
-  skelCard: {
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: adminColors.border,
-    backgroundColor: adminColors.muted,
-    padding: 16,
-    gap: 10,
-  },
-  skelBar: {
-    borderRadius: 6,
-    backgroundColor: "#E4E0EB",
-  },
 });

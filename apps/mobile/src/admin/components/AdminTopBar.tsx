@@ -1,9 +1,10 @@
-import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
+import { ArrowLeft, Bell, FileText, LogOut, Settings, X } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import {
+  Animated,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,18 +12,9 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { AdminEmptyState, AdminSkeleton } from "@/src/admin/components/AdminFeedback";
-import {
-  BellOutlineIcon,
-  ChevronLeftIcon,
-  CloseIcon,
-} from "@/src/admin/components/AdminIcons";
-import {
-  AdminAvatar,
-  AdminButton,
-  AdminCard,
-  AdminStatusBadge,
-} from "@/src/admin/components/AdminPrimitives";
+import { AdminSkeleton } from "@/src/admin/components/AdminLoader";
+import { JainVerseMark } from "@/src/components/JainVerseMark";
+import { StorageImage } from "@/src/components/StorageImage";
 import {
   adminColors,
   adminFonts,
@@ -31,9 +23,12 @@ import {
   adminType,
 } from "@/src/admin/theme";
 import { useSession } from "@/src/features/auth/SessionProvider";
+import {
+  getTravellerNavbarHeight,
+  NAVBAR_TOP_OFFSET,
+} from "@/src/features/home/TravellerHomeNavbar";
 import { supabase } from "@/src/lib/supabase";
-
-const BRAND_MARK = require("@/assets/brand-mark.png");
+import { homeTheme } from "@/src/theme";
 
 type AdminNotification = {
   id: string;
@@ -49,16 +44,69 @@ type AdminTopBarProps = {
   onBack?: () => void;
   showUtilityActions?: boolean;
   right?: ReactNode;
+  backdropOpacity?: Animated.Value;
 };
+
+function getInitials(name?: string | null) {
+  const clean = (name || "JV").trim();
+  const parts = clean.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
+  }
+  return clean.slice(0, 2).toUpperCase();
+}
+
+function TopBarAvatar({
+  name,
+  path,
+  size = 32,
+}: {
+  name?: string | null;
+  path?: string | null;
+  size?: number;
+}) {
+  const fallback = (
+    <View
+      style={[
+        s.avatarFallback,
+        { width: size, height: size, borderRadius: size / 2 },
+      ]}
+    >
+      <Text style={[s.avatarText, { fontSize: Math.max(11, Math.round(size * 0.36)) }]}>
+        {getInitials(name)}
+      </Text>
+    </View>
+  );
+
+  if (!path) return fallback;
+
+  return (
+    <StorageImage
+      bucket="yatra-media"
+      path={path}
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: adminColors.secondary,
+        borderWidth: 1,
+        borderColor: "#D8CCF0",
+      }}
+      contentFit="cover"
+      fallback={fallback}
+    />
+  );
+}
 
 export function AdminTopBar({
   variant = "main",
-  title,
   onBack,
-  showUtilityActions = variant === "main",
+  showUtilityActions = true,
   right,
+  backdropOpacity,
 }: AdminTopBarProps) {
   const insets = useSafeAreaInsets();
+  const totalHeight = getTravellerNavbarHeight(insets.top);
   const {
     profile,
     signOut,
@@ -110,48 +158,52 @@ export function AdminTopBar({
     }
   }
 
-  const badgeLabel =
-    unreadNotificationsCount > 9 ? "9+" : String(unreadNotificationsCount);
-
   return (
     <>
-      <View style={[s.wrapper, { paddingTop: insets.top }]}>
-        <View style={s.bar}>
-          {variant === "detail" ? (
-            <View style={s.detailLeft}>
+      <View style={[s.container, { height: totalHeight }]} pointerEvents="box-none">
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            s.backdropLayer,
+            { height: totalHeight, opacity: backdropOpacity ?? 1 },
+          ]}
+        >
+          <View style={s.whiteFill} />
+          <View style={s.bottomHairline} />
+          <LinearGradient
+            colors={["rgba(56, 36, 95, 0.06)", "rgba(56, 36, 95, 0)"]}
+            style={s.bottomShadowGradient}
+          />
+        </Animated.View>
+
+        <View
+          style={[
+            s.innerRow,
+            { paddingTop: insets.top + NAVBAR_TOP_OFFSET, height: totalHeight },
+          ]}
+        >
+          <View style={s.leftGroup}>
+            {variant === "detail" ? (
               <Pressable
                 onPress={handleBack}
-                hitSlop={8}
+                hitSlop={10}
                 accessibilityRole="button"
                 accessibilityLabel="Go back"
-                style={({ pressed }) => [s.backIconBtn, pressed && s.pressed]}
+                style={({ pressed }) => [s.iconBtn, pressed && s.pressed]}
               >
-                <ChevronLeftIcon color={adminColors.foreground} size={19} />
+                <ArrowLeft size={18} strokeWidth={2} color={homeTheme.colors.DEEP_PURPLE} />
               </Pressable>
-              <Text style={s.detailTitle} numberOfLines={1}>
-                {title || "Admin"}
-              </Text>
-            </View>
-          ) : (
+            ) : null}
+
             <Pressable
               onPress={() => router.replace("/admin/home")}
-              style={({ pressed }) => [s.brandRow, pressed && s.pressed]}
+              style={({ pressed }) => [s.brandPress, pressed && s.pressed]}
               accessibilityRole="button"
-              accessibilityLabel="JainVerse Admin Overview"
+              accessibilityLabel="JainVerse Overview"
             >
-              <View style={s.logoFrame}>
-                <Image source={BRAND_MARK} style={s.logoImg} contentFit="contain" />
-              </View>
-              <View style={s.brandIdentity}>
-                <Text style={s.brandTitle} numberOfLines={1}>
-                  JainVerse
-                </Text>
-                <View style={s.adminTag}>
-                  <Text style={s.adminTagText}>Admin</Text>
-                </View>
-              </View>
+              <JainVerseMark size={24} />
             </Pressable>
-          )}
+          </View>
 
           <View style={s.rightGroup}>
             {right}
@@ -159,34 +211,30 @@ export function AdminTopBar({
               <>
                 <Pressable
                   onPress={() => void openNotifications()}
-                  hitSlop={6}
+                  hitSlop={10}
                   accessibilityRole="button"
                   accessibilityLabel={`Notifications${
                     unreadNotificationsCount > 0
                       ? `, ${unreadNotificationsCount} unread`
                       : ""
                   }`}
-                  style={({ pressed }) => [s.bellBtn, pressed && s.pressed]}
+                  style={({ pressed }) => [s.iconBtn, pressed && s.pressed]}
                 >
-                  <BellOutlineIcon color={adminColors.foreground} size={19} />
-                  {unreadNotificationsCount > 0 ? (
-                    <View style={s.unreadBadge}>
-                      <Text style={s.unreadBadgeText}>{badgeLabel}</Text>
-                    </View>
-                  ) : null}
+                  <Bell size={19} strokeWidth={1.9} color={homeTheme.colors.DEEP_PURPLE} />
+                  {unreadNotificationsCount > 0 ? <View style={s.unreadDot} /> : null}
                 </Pressable>
 
                 <Pressable
                   onPress={() => setProfileMenuOpen(true)}
-                  hitSlop={6}
+                  hitSlop={8}
                   accessibilityRole="button"
                   accessibilityLabel="Open Admin profile menu"
                   style={({ pressed }) => [s.avatarBtn, pressed && s.pressed]}
                 >
-                  <AdminAvatar
+                  <TopBarAvatar
                     name={profile?.fullName || "Admin"}
                     path={profile?.photoPath}
-                    size={36}
+                    size={30}
                   />
                 </Pressable>
               </>
@@ -207,28 +255,42 @@ export function AdminTopBar({
           <SafeAreaView edges={["bottom"]} style={s.sheet}>
             <View style={s.sheetHandle} />
             <View style={s.sheetHeader}>
-              <Text style={adminType.sectionHeading}>Admin notifications</Text>
-              <Pressable onPress={() => setNotifOpen(false)} hitSlop={8}>
-                <CloseIcon color={adminColors.mutedForeground} size={18} />
+              <Text style={adminType.sectionHeading}>Admin Notifications</Text>
+              <Pressable
+                onPress={() => setNotifOpen(false)}
+                hitSlop={8}
+                style={s.sheetCloseBtn}
+                accessibilityLabel="Close notifications"
+              >
+                <X color={adminColors.deepPurple} size={16} strokeWidth={2.2} />
               </Pressable>
             </View>
-            <ScrollView style={{ maxHeight: 380 }} contentContainerStyle={{ gap: 10 }}>
+            <ScrollView
+              style={{ maxHeight: 380 }}
+              contentContainerStyle={{ gap: 9 }}
+              showsVerticalScrollIndicator={false}
+            >
               {notifLoading ? (
-                <AdminSkeleton rows={3} />
+                <AdminSkeleton variant="rows" rows={3} />
               ) : notifications.length === 0 ? (
-                <AdminEmptyState
-                  title="All caught up"
-                  message="No notifications have been delivered to your Admin account yet."
-                />
+                <View style={s.sheetState}>
+                  <Bell size={20} color={adminColors.primary} strokeWidth={1.9} />
+                  <Text style={adminType.cardHeading}>All caught up</Text>
+                  <Text style={[adminType.supporting, { textAlign: "center" }]}>
+                    No notifications have been delivered to your Admin account yet.
+                  </Text>
+                </View>
               ) : (
                 notifications.map((n) => (
-                  <AdminCard key={n.id} variant={n.read_at ? "default" : "tinted"}>
+                  <View key={n.id} style={[s.notifCard, !n.read_at && s.notifCardUnread]}>
                     <View style={s.notifTop}>
-                      <Text style={adminType.cardHeading}>{n.title}</Text>
-                      <Text style={adminType.supporting}>{n.created_at.slice(0, 10)}</Text>
+                      <Text style={[adminType.cardHeading, { flex: 1 }]} numberOfLines={2}>
+                        {n.title}
+                      </Text>
+                      <Text style={s.notifDate}>{n.created_at.slice(0, 10)}</Text>
                     </View>
                     <Text style={adminType.supporting}>{n.body}</Text>
-                  </AdminCard>
+                  </View>
                 ))
               )}
             </ScrollView>
@@ -251,12 +313,12 @@ export function AdminTopBar({
           <SafeAreaView edges={["bottom"]} style={s.sheet}>
             <View style={s.sheetHandle} />
             <View style={s.profileSheetHead}>
-              <AdminAvatar
+              <TopBarAvatar
                 name={profile?.fullName || "Admin"}
                 path={profile?.photoPath}
-                size={46}
+                size={44}
               />
-              <View style={{ flex: 1, minWidth: 0 }}>
+              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                 <Text style={adminType.cardHeading} numberOfLines={1}>
                   {profile?.fullName || "JainVerse Admin"}
                 </Text>
@@ -264,34 +326,42 @@ export function AdminTopBar({
                   {profile?.email || profile?.phone || "Authorised administrator"}
                 </Text>
               </View>
-              <AdminStatusBadge label="Admin" tone="primary" />
+              <View style={s.adminBadge}>
+                <Text style={s.adminBadgeText}>Admin</Text>
+              </View>
             </View>
 
             <View style={{ gap: 8 }}>
-              <AdminButton
-                label="Platform settings"
-                variant="outline"
+              <Pressable
                 onPress={() => {
                   setProfileMenuOpen(false);
                   router.push("/admin/settings");
                 }}
-              />
-              <AdminButton
-                label="Audit logs"
-                variant="outline"
+                style={({ pressed }) => [s.menuBtn, pressed && s.pressed]}
+              >
+                <Settings size={16} color={adminColors.primary} strokeWidth={2} />
+                <Text style={s.menuBtnText}>Platform settings</Text>
+              </Pressable>
+              <Pressable
                 onPress={() => {
                   setProfileMenuOpen(false);
                   router.push("/admin/audit-logs");
                 }}
-              />
-              <AdminButton
-                label="Log out"
-                variant="destructive"
+                style={({ pressed }) => [s.menuBtn, pressed && s.pressed]}
+              >
+                <FileText size={16} color={adminColors.primary} strokeWidth={2} />
+                <Text style={s.menuBtnText}>Audit logs</Text>
+              </Pressable>
+              <Pressable
                 onPress={() => {
                   setProfileMenuOpen(false);
                   void signOut().then(() => router.replace("/login"));
                 }}
-              />
+                style={({ pressed }) => [s.logoutBtn, pressed && s.pressed]}
+              >
+                <LogOut size={16} color={adminColors.destructive} strokeWidth={2} />
+                <Text style={s.logoutBtnText}>Log out</Text>
+              </Pressable>
             </View>
           </SafeAreaView>
         </View>
@@ -301,156 +371,118 @@ export function AdminTopBar({
 }
 
 const s = StyleSheet.create({
-  wrapper: {
-    backgroundColor: adminColors.background,
-    borderBottomWidth: 1,
-    borderBottomColor: adminColors.border,
-    ...Platform.select({
-      ios: {
-        shadowColor: "#25212D",
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.03,
-        shadowRadius: 4,
-      },
-      android: { elevation: 1 },
-      default: {},
-    }),
+  container: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 25,
   },
-  bar: {
-    height: 56,
-    paddingHorizontal: adminSpacing.pageX,
+  backdropLayer: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+  },
+  whiteFill: {
+    flex: 1,
+    backgroundColor: homeTheme.colors.WHITE,
+  },
+  bottomHairline: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: "#EAE5EF",
+  },
+  bottomShadowGradient: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: -6,
+    height: 6,
+  },
+  innerRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 12,
+    paddingHorizontal: adminSpacing.pageX,
   },
-  brandRow: {
+  leftGroup: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 8,
     flexShrink: 1,
   },
-  logoFrame: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: adminColors.secondary,
-    borderWidth: 1,
-    borderColor: "#DFD4F3",
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-  },
-  logoImg: {
-    width: 24,
-    height: 24,
-  },
-  brandIdentity: {
+  brandPress: {
     flexDirection: "row",
     alignItems: "center",
     gap: 7,
-    flexShrink: 1,
   },
-  brandTitle: {
-    fontFamily: adminFonts.heading,
-    fontSize: 17,
-    fontWeight: "700",
-    color: adminColors.foreground,
-    letterSpacing: -0.3,
-  },
-  adminTag: {
-    paddingHorizontal: 7,
+  adminBadge: {
+    paddingHorizontal: 8,
     paddingVertical: 2.5,
-    borderRadius: 7,
-    backgroundColor: adminColors.secondary,
+    borderRadius: 999,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     borderWidth: 1,
-    borderColor: "#DFD4F3",
+    borderColor: "#E0D4F7",
   },
-  adminTagText: {
-    fontFamily: adminFonts.heading,
+  adminBadgeText: {
+    fontFamily: adminFonts.semibold,
     fontSize: 10.5,
-    fontWeight: "700",
-    color: adminColors.primary,
-    letterSpacing: 0.3,
-  },
-  detailLeft: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  backIconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
-    backgroundColor: adminColors.muted,
-    borderWidth: 1,
-    borderColor: adminColors.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  detailTitle: {
-    flex: 1,
-    fontFamily: adminFonts.heading,
-    fontSize: 17,
-    fontWeight: "700",
-    color: adminColors.foreground,
-    letterSpacing: -0.2,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_PURPLE,
   },
   rightGroup: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 6,
     flexShrink: 0,
   },
-  bellBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: adminColors.muted,
-    borderWidth: 1,
-    borderColor: adminColors.border,
+  iconBtn: {
+    width: 36,
+    height: 36,
     alignItems: "center",
     justifyContent: "center",
+    position: "relative",
   },
-  unreadBadge: {
+  unreadDot: {
     position: "absolute",
-    top: -3,
-    right: -3,
-    minWidth: 17,
-    height: 17,
-    borderRadius: 8.5,
-    paddingHorizontal: 4,
-    backgroundColor: adminColors.primary,
+    top: 7,
+    right: 7,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: homeTheme.colors.NOTIFICATION_DOT,
     borderWidth: 1.5,
-    borderColor: adminColors.background,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  unreadBadgeText: {
-    fontFamily: adminFonts.heading,
-    fontSize: 9.5,
-    fontWeight: "700",
-    color: adminColors.primaryForeground,
+    borderColor: homeTheme.colors.WHITE,
   },
   avatarBtn: {
-    borderRadius: 18,
+    marginLeft: 2,
   },
-  pressed: { opacity: 0.76 },
+  avatarFallback: {
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    borderWidth: 1,
+    borderColor: "#D8CCF0",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarText: {
+    fontFamily: adminFonts.heading,
+    fontWeight: "700",
+    color: adminColors.deepPurple,
+  },
+  pressed: { opacity: 0.72 },
   backdrop: {
     flex: 1,
     backgroundColor: adminColors.overlay,
     justifyContent: "flex-end",
   },
   sheet: {
-    backgroundColor: adminColors.background,
+    backgroundColor: adminColors.surface,
     borderTopLeftRadius: adminRadii.sheet,
     borderTopRightRadius: adminRadii.sheet,
-    paddingHorizontal: 20,
+    paddingHorizontal: 18,
     paddingTop: 10,
     paddingBottom: 18,
-    gap: 14,
+    gap: 12,
   },
   sheetHandle: {
     alignSelf: "center",
@@ -464,18 +496,84 @@ const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
   },
+  sheetCloseBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: adminColors.secondary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sheetState: {
+    backgroundColor: adminColors.background,
+    borderRadius: 16,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: adminColors.border,
+    alignItems: "center",
+    gap: 6,
+  },
+  notifCard: {
+    backgroundColor: adminColors.surface,
+    borderRadius: 16,
+    padding: 13,
+    borderWidth: 1,
+    borderColor: adminColors.border,
+    gap: 5,
+  },
+  notifCardUnread: {
+    borderColor: "#CAB7F3",
+    backgroundColor: "#F8F5FE",
+  },
   notifTop: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "center",
+    alignItems: "flex-start",
     gap: 8,
+  },
+  notifDate: {
+    fontFamily: adminFonts.body,
+    fontSize: 11,
+    color: adminColors.mutedForeground,
   },
   profileSheetHead: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    paddingBottom: 8,
+    paddingBottom: 10,
     borderBottomWidth: 1,
     borderBottomColor: adminColors.border,
+  },
+  menuBtn: {
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: adminColors.background,
+    borderWidth: 1,
+    borderColor: adminColors.border,
+    paddingHorizontal: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  menuBtnText: {
+    fontFamily: adminFonts.semibold,
+    fontSize: 13,
+    color: adminColors.foreground,
+  },
+  logoutBtn: {
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: adminColors.destructiveSoft,
+    borderWidth: 1,
+    borderColor: adminColors.destructiveBorder,
+    paddingHorizontal: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  logoutBtnText: {
+    fontFamily: adminFonts.semibold,
+    fontSize: 13,
+    color: adminColors.destructive,
   },
 });

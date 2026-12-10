@@ -40,6 +40,7 @@ export function AdminFilterBar<T extends string>({
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        style={{ flexGrow: 0, flexShrink: 1 }}
         contentContainerStyle={s.segmentTrack}
       >
         {options.map((opt) => {
@@ -53,7 +54,7 @@ export function AdminFilterBar<T extends string>({
               style={({ pressed }) => [
                 s.segmentItem,
                 active && s.segmentItemActive,
-                pressed && !active && { opacity: 0.75 },
+                pressed && !active && { opacity: 0.78 },
               ]}
             >
               <Text style={[s.segmentText, active && s.segmentTextActive]} numberOfLines={1}>
@@ -77,8 +78,8 @@ export function AdminFilterBar<T extends string>({
           ]}
         >
           <SlidersIcon
-            color={activeFilterCount > 0 ? adminColors.primary : adminColors.foreground}
-            size={15}
+            color={activeFilterCount > 0 ? adminColors.primary : adminColors.deepPurple}
+            size={14}
           />
           <Text
             style={[
@@ -136,8 +137,13 @@ export function AdminFilterSheet({
                   <Text style={s.resetLink}>Reset</Text>
                 </Pressable>
               ) : null}
-              <Pressable onPress={onClose} hitSlop={8} accessibilityLabel="Close filters">
-                <CloseIcon color={adminColors.mutedForeground} size={18} />
+              <Pressable
+                onPress={onClose}
+                hitSlop={8}
+                style={s.sheetCloseBtn}
+                accessibilityLabel="Close filters"
+              >
+                <CloseIcon color={adminColors.deepPurple} size={15} />
               </Pressable>
             </View>
           </View>
@@ -240,12 +246,17 @@ export function AdminActionMenu({
                 </Text>
               ) : null}
             </View>
-            <Pressable onPress={onClose} hitSlop={8} accessibilityLabel="Close menu">
-              <CloseIcon color={adminColors.mutedForeground} size={18} />
+            <Pressable
+              onPress={onClose}
+              hitSlop={8}
+              style={s.sheetCloseBtn}
+              accessibilityLabel="Close menu"
+            >
+              <CloseIcon color={adminColors.deepPurple} size={15} />
             </Pressable>
           </View>
 
-          <View style={{ gap: 6 }}>
+          <View style={{ gap: 7 }}>
             {actions.map((item) => {
               const color =
                 item.tone === "destructive"
@@ -397,43 +408,43 @@ const s = StyleSheet.create({
     gap: 8,
   },
   segmentTrack: {
-    backgroundColor: adminColors.muted,
-    borderRadius: adminRadii.button,
-    borderWidth: 1,
-    borderColor: adminColors.border,
-    padding: 3,
-    gap: 4,
+    gap: 7,
+    paddingVertical: 2,
     flexDirection: "row",
+    alignItems: "center",
   },
   segmentItem: {
-    paddingHorizontal: 11,
-    paddingVertical: 6.5,
-    borderRadius: 9,
-  },
-  segmentItemActive: {
-    backgroundColor: adminColors.background,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: adminColors.surface,
     borderWidth: 1,
     borderColor: adminColors.border,
   },
+  segmentItemActive: {
+    backgroundColor: adminColors.primary,
+    borderColor: adminColors.primary,
+  },
   segmentText: {
-    fontFamily: adminFonts.body,
-    fontSize: 13,
+    fontFamily: adminFonts.medium,
+    fontSize: 12,
+    lineHeight: 15,
     fontWeight: "500",
-    color: adminColors.mutedForeground,
+    color: adminColors.foreground,
   },
   segmentTextActive: {
-    fontFamily: adminFonts.heading,
+    fontFamily: adminFonts.semibold,
     fontWeight: "600",
-    color: adminColors.foreground,
+    color: adminColors.primaryForeground,
   },
   filterTrigger: {
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
     paddingHorizontal: 11,
-    paddingVertical: 8,
-    borderRadius: adminRadii.button,
-    backgroundColor: adminColors.background,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: adminColors.surface,
     borderWidth: 1,
     borderColor: adminColors.border,
   },
@@ -442,10 +453,10 @@ const s = StyleSheet.create({
     borderColor: "#DFD4F3",
   },
   filterTriggerText: {
-    fontFamily: adminFonts.body,
-    fontSize: 13,
+    fontFamily: adminFonts.semibold,
+    fontSize: 12,
     fontWeight: "600",
-    color: adminColors.foreground,
+    color: adminColors.deepPurple,
   },
   backdrop: {
     flex: 1,
@@ -453,13 +464,13 @@ const s = StyleSheet.create({
     justifyContent: "flex-end",
   },
   sheet: {
-    backgroundColor: adminColors.background,
+    backgroundColor: adminColors.surface,
     borderTopLeftRadius: adminRadii.sheet,
     borderTopRightRadius: adminRadii.sheet,
-    paddingHorizontal: 20,
+    paddingHorizontal: 18,
     paddingTop: 10,
     paddingBottom: 16,
-    gap: 14,
+    gap: 13,
   },
   sheetHandle: {
     alignSelf: "center",
@@ -478,48 +489,57 @@ const s = StyleSheet.create({
   sheetHeaderActions: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 14,
+    gap: 12,
+  },
+  sheetCloseBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: adminColors.secondary,
+    alignItems: "center",
+    justifyContent: "center",
   },
   resetLink: {
-    fontFamily: adminFonts.body,
-    fontSize: 13.5,
+    fontFamily: adminFonts.semibold,
+    fontSize: 12.5,
     fontWeight: "600",
     color: adminColors.primary,
   },
   sheetBody: {
-    gap: 16,
+    gap: 14,
     paddingBottom: 6,
   },
   filterGroup: { gap: 8 },
   optionWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   optionChip: {
     paddingHorizontal: 12,
-    paddingVertical: 7.5,
-    borderRadius: 10,
-    backgroundColor: adminColors.muted,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: adminColors.background,
     borderWidth: 1,
     borderColor: adminColors.border,
   },
   optionChipActive: {
-    backgroundColor: adminColors.secondary,
+    backgroundColor: adminColors.primary,
     borderColor: adminColors.primary,
   },
   optionChipText: {
-    fontFamily: adminFonts.body,
-    fontSize: 13,
+    fontFamily: adminFonts.medium,
+    fontSize: 12,
     fontWeight: "500",
     color: adminColors.foreground,
   },
   optionChipTextActive: {
+    fontFamily: adminFonts.semibold,
     fontWeight: "600",
-    color: adminColors.deepPurple,
+    color: adminColors.primaryForeground,
   },
   menuRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
     borderRadius: adminRadii.input,
     borderWidth: 1,
     borderColor: adminColors.border,
@@ -530,23 +550,23 @@ const s = StyleSheet.create({
     borderColor: adminColors.destructiveBorder,
   },
   menuLabel: {
-    fontFamily: adminFonts.body,
-    fontSize: 14.5,
+    fontFamily: adminFonts.semibold,
+    fontSize: 13,
     fontWeight: "600",
   },
   dialogBackdrop: {
     flex: 1,
     backgroundColor: adminColors.overlay,
     justifyContent: "center",
-    padding: 20,
+    padding: 18,
   },
   dialogCard: {
-    backgroundColor: adminColors.background,
+    backgroundColor: adminColors.surface,
     borderRadius: adminRadii.card,
-    padding: 20,
+    padding: 18,
     borderWidth: 1,
     borderColor: adminColors.border,
-    gap: 14,
+    gap: 12,
   },
   dialogActions: {
     flexDirection: "row",

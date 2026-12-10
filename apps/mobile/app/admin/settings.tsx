@@ -136,10 +136,15 @@ export default function AdminSettingsScreen() {
   }
 
   return (
-    <AdminScreen topBar={{ title: "Platform settings" }}>
-      <Text style={adminType.supporting}>
-        Support contacts, platform fees, legal policies, master lists & OTP controls.
-      </Text>
+    <AdminScreen
+      topBar={{ title: "Platform settings" }}
+      header={
+        <AdminPageHeader
+          title="Platform settings"
+          subtitle="Support contacts, platform fees, legal policies, master lists & OTP controls."
+        />
+      }
+    >
 
       <AdminBanner
         tone="success"

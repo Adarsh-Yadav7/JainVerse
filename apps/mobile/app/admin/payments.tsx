@@ -235,22 +235,23 @@ export default function AdminPaymentsScreen() {
     <AdminScreen
       refreshing={refreshing}
       onRefresh={() => void load(true)}
-      topBar={{
-        title: "Payments & refunds",
-        right: (
-          <AdminButton
-            label="Export CSV"
-            variant="outline"
-            size="sm"
-            disabled={visible.length === 0}
-            onPress={exportCsv}
-          />
-        ),
-      }}
+      topBar={{ title: "Payments & refunds" }}
+      header={
+        <AdminPageHeader
+          title="Payments & refunds"
+          subtitle="Refunds stay in initiated status until a confirmed provider reference is recorded."
+          right={
+            <AdminButton
+              label="Export CSV"
+              variant="secondary"
+              size="sm"
+              disabled={visible.length === 0}
+              onPress={exportCsv}
+            />
+          }
+        />
+      }
     >
-      <Text style={adminType.supporting}>
-        Refunds stay in initiated status until a confirmed provider reference is recorded.
-      </Text>
 
       <View style={s.kpiGrid}>
         <AdminMetricCard
@@ -275,7 +276,12 @@ export default function AdminPaymentsScreen() {
             actionLabel={selectedOrgId ? "Clear" : undefined}
             onAction={selectedOrgId ? () => setSelectedOrgId(null) : undefined}
           />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.orgStrip}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ flexGrow: 0 }}
+            contentContainerStyle={s.orgStrip}
+          >
             {organiserTotals.map((org) => {
               const active = selectedOrgId === org.id;
               return (
@@ -543,9 +549,9 @@ const s = StyleSheet.create({
   orgStrip: { gap: 8 },
   orgChip: {
     paddingHorizontal: 12,
-    paddingVertical: 9,
+    paddingVertical: 8,
     borderRadius: 12,
-    backgroundColor: adminColors.muted,
+    backgroundColor: adminColors.background,
     borderWidth: 1,
     borderColor: adminColors.border,
     minWidth: 120,
@@ -557,16 +563,16 @@ const s = StyleSheet.create({
     borderColor: adminColors.primary,
   },
   orgChipName: {
-    fontFamily: adminFonts.body,
-    fontSize: 12.5,
+    fontFamily: adminFonts.semibold,
+    fontSize: 12,
     fontWeight: "600",
     color: adminColors.foreground,
   },
   orgChipAmt: {
     fontFamily: adminFonts.heading,
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: "700",
-    color: adminColors.foreground,
+    color: adminColors.deepPurple,
     fontVariant: ["tabular-nums"],
   },
   backdrop: {
@@ -575,13 +581,13 @@ const s = StyleSheet.create({
     justifyContent: "flex-end",
   },
   sheet: {
-    backgroundColor: adminColors.background,
+    backgroundColor: adminColors.surface,
     borderTopLeftRadius: adminRadii.sheet,
     borderTopRightRadius: adminRadii.sheet,
-    paddingHorizontal: 20,
+    paddingHorizontal: 18,
     paddingTop: 10,
     paddingBottom: 18,
-    gap: 14,
+    gap: 12,
   },
   sheetHandle: {
     alignSelf: "center",
@@ -597,13 +603,13 @@ const s = StyleSheet.create({
   },
   detailAmount: {
     fontFamily: adminFonts.heading,
-    fontSize: 24,
+    fontSize: 20,
     fontWeight: "700",
-    color: adminColors.foreground,
+    color: adminColors.deepPurple,
   },
   mono: {
     fontFamily: adminFonts.mono,
-    fontSize: 12,
+    fontSize: 11.5,
     color: adminColors.mutedForeground,
   },
   detailActions: {

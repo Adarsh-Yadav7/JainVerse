@@ -3,10 +3,11 @@ import { StyleSheet, Text, View } from "react-native";
 import {
   DocumentOutlineIcon,
   FlagOutlineIcon,
+  ImagesOutlineIcon,
   OrganisersIcon,
+  SettingsOutlineIcon,
   ShieldOutlineIcon,
   WalletOutlineIcon,
-  YatrasIcon,
 } from "@/src/admin/components/AdminIcons";
 import { AdminListRow } from "@/src/admin/components/AdminFeedback";
 import {
@@ -21,21 +22,27 @@ import {
 import { adminColors, adminType } from "@/src/admin/theme";
 import { useSession } from "@/src/features/auth/SessionProvider";
 
+function IconBox({ children }: { children: React.ReactNode }) {
+  return <View style={s.iconBox}>{children}</View>;
+}
+
 export default function AdminMoreScreen() {
   const { profile, signOut } = useSession();
 
   return (
-    <AdminScreen inTabs>
-      <AdminPageHeader
-        kicker="JainVerse Admin"
-        title="More"
-        subtitle="Directory, moderation, finance, and platform configuration."
-      />
-
+    <AdminScreen
+      inTabs
+      header={
+        <AdminPageHeader
+          title="More"
+          subtitle="Directory, moderation, finance, and platform configuration."
+        />
+      }
+    >
       <AdminCard variant="tinted">
         <View style={s.accountRow}>
           <AdminAvatar name={profile?.fullName || "Admin"} path={profile?.photoPath} size={44} />
-          <View style={{ flex: 1, minWidth: 0 }}>
+          <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
             <Text style={adminType.cardHeading} numberOfLines={1}>
               {profile?.fullName || "JainVerse Admin"}
             </Text>
@@ -48,30 +55,46 @@ export default function AdminMoreScreen() {
       </AdminCard>
 
       <AdminSectionHeader title="Directory & safety" />
-      <AdminCard style={{ paddingVertical: 6 }}>
+      <AdminCard style={{ paddingVertical: 4 }}>
         <AdminListRow
-          leading={<OrganisersIcon color={adminColors.primary} size={18} />}
+          leading={
+            <IconBox>
+              <OrganisersIcon color={adminColors.primary} size={17} />
+            </IconBox>
+          }
           title="Travellers"
           subtitle="Profiles, participation history & account blocks"
           onPress={() => router.push("/admin/users")}
           showDivider
         />
         <AdminListRow
-          leading={<FlagOutlineIcon color={adminColors.warning} size={18} />}
+          leading={
+            <IconBox>
+              <FlagOutlineIcon color={adminColors.warning} size={17} />
+            </IconBox>
+          }
           title="Traveller reports"
           subtitle="Organiser reports against travellers & resolution"
           onPress={() => router.push("/admin/reports")}
           showDivider
         />
         <AdminListRow
-          leading={<ShieldOutlineIcon color={adminColors.primary} size={18} />}
+          leading={
+            <IconBox>
+              <ShieldOutlineIcon color={adminColors.primary} size={17} />
+            </IconBox>
+          }
           title="Complaints & moderation"
           subtitle="Complaints queue, review moderation & gallery links"
           onPress={() => router.push("/admin/complaints")}
           showDivider
         />
         <AdminListRow
-          leading={<YatrasIcon color={adminColors.primary} size={18} />}
+          leading={
+            <IconBox>
+              <ImagesOutlineIcon color={adminColors.primary} size={17} />
+            </IconBox>
+          }
           title="Photo galleries moderation"
           subtitle="Inspect post-Yatra albums and hide/restore photos"
           onPress={() => router.push("/admin/galleries")}
@@ -79,16 +102,24 @@ export default function AdminMoreScreen() {
       </AdminCard>
 
       <AdminSectionHeader title="Finance & compliance" />
-      <AdminCard style={{ paddingVertical: 6 }}>
+      <AdminCard style={{ paddingVertical: 4 }}>
         <AdminListRow
-          leading={<WalletOutlineIcon color={adminColors.primary} size={18} />}
+          leading={
+            <IconBox>
+              <WalletOutlineIcon color={adminColors.primary} size={17} />
+            </IconBox>
+          }
           title="Payments & refunds"
           subtitle="Collections, organiser totals, refunds & CSV export"
           onPress={() => router.push("/admin/payments")}
           showDivider
         />
         <AdminListRow
-          leading={<DocumentOutlineIcon color={adminColors.primary} size={18} />}
+          leading={
+            <IconBox>
+              <DocumentOutlineIcon color={adminColors.primary} size={17} />
+            </IconBox>
+          }
           title="Audit logs"
           subtitle="Immutable chronological record of platform actions"
           onPress={() => router.push("/admin/audit-logs")}
@@ -96,8 +127,13 @@ export default function AdminMoreScreen() {
       </AdminCard>
 
       <AdminSectionHeader title="Configuration" />
-      <AdminCard style={{ paddingVertical: 6 }}>
+      <AdminCard style={{ paddingVertical: 4 }}>
         <AdminListRow
+          leading={
+            <IconBox>
+              <SettingsOutlineIcon color={adminColors.primary} size={17} />
+            </IconBox>
+          }
           title="Platform settings"
           subtitle="Support details, fees, policies, master lists & dev OTP"
           onPress={() => router.push("/admin/settings")}
@@ -120,6 +156,14 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
+  },
+  iconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: adminColors.secondary,
+    alignItems: "center",
+    justifyContent: "center",
   },
   logoutWrap: {
     marginTop: 4,

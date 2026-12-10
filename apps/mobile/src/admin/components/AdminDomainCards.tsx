@@ -54,7 +54,7 @@ export function AdminOrganiserCard({
           accessibilityRole="button"
           accessibilityLabel={`Inspect ${organiserName}`}
         >
-          <AdminAvatar name={organiserName} path={logoPath} size={44} />
+          <AdminAvatar name={organiserName} path={logoPath} size={42} />
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <Text style={adminType.cardHeading} numberOfLines={1}>
               {organiserName}
@@ -73,7 +73,7 @@ export function AdminOrganiserCard({
           accessibilityRole="button"
           accessibilityLabel={`Actions for ${organiserName}`}
         >
-          <MoreDotsIcon color={adminColors.foreground} size={18} />
+          <MoreDotsIcon color={adminColors.deepPurple} size={17} />
         </Pressable>
       </View>
 
@@ -179,7 +179,7 @@ export function AdminYatraCard({
             accessibilityRole="button"
             accessibilityLabel={`Actions for ${name}`}
           >
-            <MoreDotsIcon color={adminColors.foreground} size={18} />
+            <MoreDotsIcon color={adminColors.deepPurple} size={17} />
           </Pressable>
         </View>
       </View>
@@ -282,7 +282,7 @@ export function AdminTransactionCard({
       <Pressable
         onPress={onInspect}
         disabled={!onInspect}
-        style={({ pressed }) => [{ gap: 6 }, pressed && onInspect && { opacity: 0.78 }]}
+        style={({ pressed }) => [{ gap: 5 }, pressed && onInspect && { opacity: 0.78 }]}
       >
         <View style={s.topRow}>
           <Text style={s.txAmount}>₹{Number(amount).toLocaleString("en-IN")}</Text>
@@ -360,7 +360,7 @@ const s = StyleSheet.create({
     minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: 11,
   },
   rightTopControls: {
     flexDirection: "row",
@@ -369,10 +369,10 @@ const s = StyleSheet.create({
     flexShrink: 0,
   },
   menuBtn: {
-    width: 34,
-    height: 34,
+    width: 32,
+    height: 32,
     borderRadius: 10,
-    backgroundColor: adminColors.muted,
+    backgroundColor: adminColors.background,
     borderWidth: 1,
     borderColor: adminColors.border,
     alignItems: "center",
@@ -381,21 +381,21 @@ const s = StyleSheet.create({
   badgeRow: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 6,
+    gap: 5,
   },
   metaBlock: {
-    gap: 3,
+    gap: 2,
   },
   warningNote: {
-    fontFamily: adminFonts.body,
-    fontSize: 12.5,
+    fontFamily: adminFonts.medium,
+    fontSize: 11.5,
     color: adminColors.destructive,
     fontWeight: "500",
   },
   footerRow: {
-    borderTopWidth: 1,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: adminColors.border,
-    paddingTop: 10,
+    paddingTop: 9,
     marginTop: 2,
   },
   inspectBtn: {
@@ -404,19 +404,19 @@ const s = StyleSheet.create({
     justifyContent: "space-between",
   },
   inspectText: {
-    fontFamily: adminFonts.body,
-    fontSize: 13.5,
+    fontFamily: adminFonts.semibold,
+    fontSize: 12.5,
     fontWeight: "600",
     color: adminColors.primary,
   },
   statsStrip: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: adminColors.muted,
+    backgroundColor: adminColors.background,
     borderRadius: 12,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: adminColors.border,
-    paddingVertical: 9,
+    paddingVertical: 8,
     paddingHorizontal: 6,
   },
   statCell: {
@@ -425,37 +425,37 @@ const s = StyleSheet.create({
     gap: 1,
   },
   statDivider: {
-    width: 1,
-    height: 24,
+    width: StyleSheet.hairlineWidth,
+    height: 22,
     backgroundColor: adminColors.border,
   },
   statVal: {
     fontFamily: adminFonts.heading,
-    fontSize: 13.5,
+    fontSize: 12.5,
     fontWeight: "700",
     color: adminColors.foreground,
     fontVariant: ["tabular-nums"],
   },
   statKey: {
     fontFamily: adminFonts.body,
-    fontSize: 11,
+    fontSize: 10.5,
     color: adminColors.mutedForeground,
   },
   txAmount: {
     fontFamily: adminFonts.heading,
-    fontSize: 19,
+    fontSize: 16,
     fontWeight: "700",
-    color: adminColors.foreground,
+    color: adminColors.deepPurple,
     fontVariant: ["tabular-nums"],
   },
   monoMeta: {
     fontFamily: adminFonts.mono,
-    fontSize: 11.5,
+    fontSize: 11,
     color: adminColors.mutedForeground,
   },
   txActions: {
     flexDirection: "row",
     gap: 8,
-    paddingTop: 4,
+    paddingTop: 3,
   },
 });

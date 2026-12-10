@@ -218,10 +218,13 @@ export default function AdminComplaintsAndModerationScreen() {
       refreshing={refreshing}
       onRefresh={() => void load(true)}
       topBar={{ title: "Complaints & moderation", showUtilityActions: true }}
+      header={
+        <AdminPageHeader
+          title="Complaints & moderation"
+          subtitle="Inspect complaints, moderate reviews, and audit gallery actions."
+        />
+      }
     >
-      <Text style={adminType.supporting}>
-        Inspect complaints, moderate reviews, and audit gallery actions.
-      </Text>
 
       <AdminFilterBar
         value={section}
@@ -611,8 +614,8 @@ const s = StyleSheet.create({
     gap: 8,
   },
   inspectLink: {
-    fontFamily: adminFonts.body,
-    fontSize: 13.5,
+    fontFamily: adminFonts.semibold,
+    fontSize: 12.5,
     fontWeight: "600",
     color: adminColors.primary,
     marginTop: 2,
@@ -628,10 +631,10 @@ const s = StyleSheet.create({
     justifyContent: "flex-end",
   },
   sheet: {
-    backgroundColor: adminColors.background,
+    backgroundColor: adminColors.surface,
     borderTopLeftRadius: adminRadii.sheet,
     borderTopRightRadius: adminRadii.sheet,
-    paddingHorizontal: 20,
+    paddingHorizontal: 18,
     paddingTop: 10,
     paddingBottom: 18,
     gap: 12,

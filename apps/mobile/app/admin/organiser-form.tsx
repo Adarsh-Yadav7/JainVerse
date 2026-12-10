@@ -110,10 +110,15 @@ export default function AdminOrganiserFormScreen() {
   }
 
   return (
-    <AdminScreen topBar={{ title: "New organiser" }}>
-      <Text style={adminType.supporting}>
-        Self-sign-up is disabled. Provision the account, attach default UPI / QR, and share the one-time setup link.
-      </Text>
+    <AdminScreen
+      topBar={{ title: "New organiser" }}
+      header={
+        <AdminPageHeader
+          title="New organiser"
+          subtitle="Provision an account, attach default UPI / QR, and generate a one-time setup link."
+        />
+      }
+    >
 
       <AdminBanner tone="destructive" message={error} onDismiss={() => setError(null)} />
 
@@ -239,23 +244,24 @@ const s = StyleSheet.create({
   chip: {
     paddingHorizontal: 11,
     paddingVertical: 6.5,
-    borderRadius: 10,
-    backgroundColor: adminColors.muted,
+    borderRadius: 999,
+    backgroundColor: adminColors.background,
     borderWidth: 1,
     borderColor: adminColors.border,
   },
   chipActive: {
-    backgroundColor: adminColors.secondary,
+    backgroundColor: adminColors.primary,
     borderColor: adminColors.primary,
   },
   chipText: {
-    fontFamily: adminFonts.body,
-    fontSize: 13,
+    fontFamily: adminFonts.medium,
+    fontSize: 12,
     fontWeight: "500",
     color: adminColors.foreground,
   },
   chipTextActive: {
+    fontFamily: adminFonts.semibold,
     fontWeight: "600",
-    color: adminColors.deepPurple,
+    color: adminColors.primaryForeground,
   },
 });
