@@ -44,6 +44,7 @@ import {
   ChatMessageBubble,
   type ChatMessageItem,
 } from "@/src/features/chat/components/ChatMessageBubble";
+import { ChatThreadSkeleton } from "@/src/features/home/UserLoader";
 import { mediaUrl } from "@/src/lib/env";
 import { supabase } from "@/src/lib/supabase";
 import { prepareImageForUpload, uploadImage } from "@/src/services/api";
@@ -448,12 +449,9 @@ export default function ChatScreen() {
             <Text style={s.headerSub}>Loading conversation…</Text>
           </View>
         </View>
-        <View style={s.centerState}>
-          <View style={s.loadingIconBox}>
-            <ActivityIndicator color={homeTheme.colors.PRIMARY_PURPLE} size="small" />
-          </View>
-          <Text style={s.stateTitle}>loading previous chats...</Text>
-        </View>
+        <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
+          <ChatThreadSkeleton />
+        </ScrollView>
       </SafeAreaView>
     );
   }

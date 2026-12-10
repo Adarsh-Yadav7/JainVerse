@@ -1,12 +1,12 @@
 import { Image } from "expo-image";
 import { BadgeCheck, ChevronRight, Star } from "lucide-react-native";
 import {
-  ActivityIndicator,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { HomeModalRowsSkeleton } from "@/src/features/home/UserLoader";
 import { mediaUrl } from "@/src/lib/env";
 import { homeTheme } from "@/src/theme";
 
@@ -72,9 +72,7 @@ export function PopularOrganisersSection({
 
       {loading ? (
         <View style={styles.statePad}>
-          <View style={styles.loadingCard}>
-            <ActivityIndicator color={homeTheme.colors.PRIMARY_PURPLE} />
-          </View>
+          <HomeModalRowsSkeleton count={2} />
         </View>
       ) : visibleOrganisers.length === 0 ? (
         <View style={styles.statePad}>

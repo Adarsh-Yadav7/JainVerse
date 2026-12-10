@@ -42,6 +42,8 @@ import {
   TravellerHomeNavbar,
   useTravellerHomeNavbarScroll,
 } from "@/src/features/home/TravellerHomeNavbar";
+import { ProfilePageSkeleton } from "@/src/features/home/UserLoader";
+import { ReviewSheetModal } from "@/src/features/reviews/ReviewSheetModal";
 import {
   ProfileReceiptCard,
   type ReceiptViewItem,
@@ -85,15 +87,6 @@ type PublicSettings = {
   privacy?: string;
   cancellation_policy?: string;
 };
-
-function ProfileSkeleton() {
-  return (
-    <View style={s.skeletonWrap}>
-      <View style={s.skeletonCard} />
-      <View style={s.skeletonCardSmall} />
-    </View>
-  );
-}
 
 function InfoRow({
   label,
@@ -144,6 +137,14 @@ export default function ProfileScreen() {
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [selectedReceipt, setSelectedReceipt] = useState<ReceiptViewItem | null>(null);
   const [policyModal, setPolicyModal] = useState<{ title: string; body: string } | null>(null);
+  const [reviewModalTarget, setReviewModalTarget] = useState<{
+    yatraId: string;
+    yatraName?: string;
+    organiserName?: string;
+    initialRating?: number;
+    initialBody?: string | null;
+    isEditing?: boolean;
+  } | null>(null);
 
   const [personalInfoOpen, setPersonalInfoOpen] = useState(false);
   const [personalInfoHeight, setPersonalInfoHeight] = useState(0);
@@ -662,7 +663,7 @@ export default function ProfileScreen() {
           ) : null}
 
           {loading ? (
-            <ProfileSkeleton />
+            <ProfilePageSkeleton />
           ) : activeTab === "yatras" ? (
             <View style={s.sectionBody}>
               <ScrollView
@@ -715,12 +716,17 @@ export default function ProfileScreen() {
                         params: { interestId: item.interestId },
                       })
                     }
-                    onPressReview={() =>
-                      router.push({
-                        pathname: "/user/review/[yatraId]",
-                        params: { yatraId: item.yatraId },
-                      })
-                    }
+                    onPressReview={() => {
+                      const existing = reviews.find((r) => r.yatra_id === item.yatraId);
+                      setReviewModalTarget({
+                        yatraId: item.yatraId,
+                        yatraName: item.yatraName,
+                        organiserName: item.organiserName,
+                        initialRating: existing?.rating ?? 5,
+                        initialBody: existing?.body ?? "",
+                        isEditing: Boolean(existing),
+                      });
+                    }}
                   />
                 ))
               )}
@@ -767,9 +773,13 @@ export default function ProfileScreen() {
                     key={rev.id}
                     item={rev}
                     onEdit={() =>
-                      router.push({
-                        pathname: "/user/review/[yatraId]",
-                        params: { yatraId: rev.yatra_id },
+                      setReviewModalTarget({
+                        yatraId: rev.yatra_id,
+                        yatraName: rev.yatraName,
+                        organiserName: rev.organiserName,
+                        initialRating: rev.rating,
+                        initialBody: rev.body,
+                        isEditing: true,
                       })
                     }
                   />
@@ -1035,6 +1045,18 @@ export default function ProfileScreen() {
           </Pressable>
         </Pressable>
       </Modal>
+
+      <ReviewSheetModal
+        visible={Boolean(reviewModalTarget)}
+        yatraId={reviewModalTarget?.yatraId ?? null}
+        yatraName={reviewModalTarget?.yatraName}
+        organiserName={reviewModalTarget?.organiserName}
+        initialRating={reviewModalTarget?.initialRating}
+        initialBody={reviewModalTarget?.initialBody}
+        isEditing={reviewModalTarget?.isEditing}
+        onClose={() => setReviewModalTarget(null)}
+        onSubmitted={() => load(true)}
+      />
     </View>
   );
 }
@@ -1595,20 +1617,6 @@ const s = StyleSheet.create({
     fontFamily: homeTheme.fonts.semibold,
     fontWeight: "600",
     color: homeTheme.colors.PRIMARY_PURPLE,
-  },
-
-  skeletonWrap: {
-    gap: 10,
-  },
-  skeletonCard: {
-    height: 112,
-    borderRadius: 16,
-    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
-  },
-  skeletonCardSmall: {
-    height: 86,
-    borderRadius: 16,
-    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
   },
 
   logoutBtn: {

@@ -1,7 +1,6 @@
 import { ChevronRight } from "lucide-react-native";
 import { useState } from "react";
 import {
-  ActivityIndicator,
   FlatList,
   Pressable,
   StyleSheet,
@@ -12,6 +11,7 @@ import {
   type NativeSyntheticEvent,
 } from "react-native";
 import { FeaturedYatraCard } from "@/src/features/home/FeaturedYatraCard";
+import { HomeFeedCardSkeleton } from "@/src/features/home/UserLoader";
 import type { HomeYatraCardItem } from "@/src/features/home/homeDataHelpers";
 import { homeTheme } from "@/src/theme";
 
@@ -85,16 +85,7 @@ export function FeaturedYatrasSection({
 
       {loading ? (
         <View style={styles.carouselPad}>
-          <View style={[styles.skeletonCard, { width: cardWidth }]}>
-            <View style={styles.skeletonImage}>
-              <ActivityIndicator color={homeTheme.colors.PRIMARY_PURPLE} />
-            </View>
-            <View style={styles.skeletonBody}>
-              <View style={[styles.skeletonLine, { width: "68%", height: 18 }]} />
-              <View style={[styles.skeletonLine, { width: "48%", height: 13 }]} />
-              <View style={[styles.skeletonLine, { width: "40%", height: 13 }]} />
-            </View>
-          </View>
+          <HomeFeedCardSkeleton width={cardWidth} />
         </View>
       ) : error ? (
         <View style={styles.carouselPad}>

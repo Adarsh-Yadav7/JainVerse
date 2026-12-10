@@ -19,6 +19,7 @@ import {
   TravellerHomeNavbar,
   useTravellerHomeNavbarScroll,
 } from "@/src/features/home/TravellerHomeNavbar";
+import { NotificationListSkeleton } from "@/src/features/home/UserLoader";
 import { NotificationCard } from "@/src/features/notifications/components/NotificationCard";
 import {
   getNotificationPresentation,
@@ -30,19 +31,6 @@ import {
 import { supabase } from "@/src/lib/supabase";
 import { rpc } from "@/src/services/api";
 import { homeTheme } from "@/src/theme";
-
-function NotificationSkeletonCard() {
-  return (
-    <View style={s.skeletonCard}>
-      <View style={s.skeletonIcon} />
-      <View style={s.skeletonBody}>
-        <View style={[s.skeletonLine, { width: "42%", height: 11 }]} />
-        <View style={[s.skeletonLine, { width: "76%", height: 14 }]} />
-        <View style={[s.skeletonLine, { width: "90%", height: 11 }]} />
-      </View>
-    </View>
-  );
-}
 
 export default function NotificationsScreen() {
   const {
@@ -404,10 +392,7 @@ export default function NotificationsScreen() {
         >
           {listHeader}
           <View style={s.skeletonList}>
-            <NotificationSkeletonCard />
-            <NotificationSkeletonCard />
-            <NotificationSkeletonCard />
-            <NotificationSkeletonCard />
+            <NotificationListSkeleton count={4} />
           </View>
         </ScrollView>
       ) : (

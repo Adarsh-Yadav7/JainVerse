@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { StorageImage } from "@/src/components/StorageImage";
 import { Button, Card, ErrorText, Muted, Pill, Screen, Title } from "@/src/components/ui";
+import { PayDetailSkeleton } from "@/src/features/home/UserLoader";
 import { useSession } from "@/src/features/auth/SessionProvider";
 import { supabase } from "@/src/lib/supabase";
 import { prepareImageForUpload, rpc, uploadImage } from "@/src/services/api";
@@ -181,6 +182,8 @@ export default function PayScreen() {
         {info?.status ? <Pill label={isPendingVerification ? "awaiting verification" : info.status} /> : null}
       </View>
       <Muted>{APPROVAL_COPY}</Muted>
+
+      {!info && !error ? <PayDetailSkeleton /> : null}
 
       {info ? (
         <Card>

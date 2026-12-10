@@ -33,6 +33,7 @@ import {
   TravellerHomeNavbar,
   useTravellerHomeNavbarScroll,
 } from "@/src/features/home/TravellerHomeNavbar";
+import { SearchYatraSkeleton } from "@/src/features/home/UserLoader";
 import {
   CalendarPickerModal,
   formatShortDisplayDate,
@@ -100,24 +101,6 @@ const CREATE_INITIAL_FILTERS = (
   seatsOnly: false,
   verifiedOnly: false,
 });
-
-function YatraSkeletonCard() {
-  return (
-    <View style={s.skeletonCard}>
-      <View style={s.skeletonCover} />
-      <View style={s.skeletonBody}>
-        <View style={s.skeletonTitleRow}>
-          <View style={[s.skeletonLine, { width: "68%", height: 16 }]} />
-          <View style={[s.skeletonLine, { width: 58, height: 22, borderRadius: 9 }]} />
-        </View>
-        <View style={[s.skeletonLine, { width: "42%", height: 11 }]} />
-        <View style={[s.skeletonLine, { width: "62%", height: 11 }]} />
-        <View style={[s.skeletonLine, { width: "54%", height: 11 }]} />
-        <View style={s.skeletonFooter} />
-      </View>
-    </View>
-  );
-}
 
 function PickerModal({
   visible,
@@ -997,8 +980,7 @@ export default function TravellerSearch() {
         {/* Results Area */}
         {loading ? (
           <View style={s.listWrap}>
-            <YatraSkeletonCard />
-            <YatraSkeletonCard />
+            <SearchYatraSkeleton count={2} />
           </View>
         ) : fetchError ? (
           <View style={s.stateCard}>

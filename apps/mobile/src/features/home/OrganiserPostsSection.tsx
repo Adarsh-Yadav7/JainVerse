@@ -1,13 +1,13 @@
 import { Image } from "expo-image";
 import { BadgeCheck, Camera, ChevronRight, MapPin } from "lucide-react-native";
 import {
-  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { HomeFeedCardSkeleton } from "@/src/features/home/UserLoader";
 import { mediaUrl } from "@/src/lib/env";
 import { homeTheme } from "@/src/theme";
 
@@ -81,22 +81,7 @@ export function OrganiserPostsSection({
 
       {loading ? (
         <View style={styles.statePad}>
-          <View style={styles.skeletonCard}>
-            <View style={styles.skeletonHeader}>
-              <View style={styles.skeletonAvatar} />
-              <View style={styles.skeletonHeaderLines}>
-                <View style={[styles.skeletonLine, { width: "46%", height: 13 }]} />
-                <View style={[styles.skeletonLine, { width: "28%", height: 10 }]} />
-              </View>
-            </View>
-            <View style={styles.skeletonImage}>
-              <ActivityIndicator color={homeTheme.colors.PRIMARY_PURPLE} />
-            </View>
-            <View style={styles.skeletonFooter}>
-              <View style={[styles.skeletonLine, { width: "62%", height: 14 }]} />
-              <View style={[styles.skeletonLine, { width: "38%", height: 11 }]} />
-            </View>
-          </View>
+          <HomeFeedCardSkeleton />
         </View>
       ) : error ? (
         <View style={styles.statePad}>

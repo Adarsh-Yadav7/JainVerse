@@ -42,6 +42,8 @@ import {
   TravellerHomeNavbar,
   useTravellerHomeNavbarScroll,
 } from "@/src/features/home/TravellerHomeNavbar";
+import { YatraDetailSkeleton } from "@/src/features/home/UserLoader";
+import { ReviewSheetModal } from "@/src/features/reviews/ReviewSheetModal";
 import { mediaUrl } from "@/src/lib/env";
 import { supabase } from "@/src/lib/supabase";
 import { rpc } from "@/src/services/api";
@@ -49,7 +51,7 @@ import { homeTheme } from "@/src/theme";
 
 type Yatra = Record<string, string | number | null> & { id: string; name: string };
 type YatraDay = { day_number: number; title: string | null; details: string | null };
-type Review = { id: string; rating: number; body: string | null };
+type Review = { id: string; rating: number; body: string | null; user_id?: string | null };
 
 function initialsFor(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -205,6 +207,7 @@ export default function YatraDetailScreen() {
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [busy, setBusy] = useState(false);
   const [lightboxUri, setLightboxUri] = useState<string | null>(null);
+  const [reviewSheetOpen, setReviewSheetOpen] = useState(false);
 
   const scrollRef = useRef<ScrollView | null>(null);
 
@@ -224,7 +227,7 @@ export default function YatraDetailScreen() {
         .order("day_number", { ascending: true }),
       supabase
         .from("reviews")
-        .select("id, rating, body")
+        .select("id, rating, body, user_id")
         .eq("yatra_id", id)
         .order("created_at", { ascending: false }),
     ]);
@@ -381,13 +384,13 @@ export default function YatraDetailScreen() {
           unreadCount={unreadNotificationsCount}
           showBack
         />
-        <View style={[s.loadingCenter, { paddingTop: navbarHeight }]}>
-          <View style={s.loadingIconBox}>
-            <ActivityIndicator size="small" color={homeTheme.colors.PRIMARY_PURPLE} />
-          </View>
-          <Text style={s.loadingTitle}>Loading Yatra details…</Text>
-          <Text style={s.loadingSub}>Fetching route, itinerary, and seat availability</Text>
-        </View>
+        <ScrollView
+          style={s.scroll}
+          contentContainerStyle={{ paddingTop: navbarHeight, paddingBottom: 32 }}
+          showsVerticalScrollIndicator={false}
+        >
+          <YatraDetailSkeleton />
+        </ScrollView>
       </View>
     );
   }
@@ -1006,13 +1009,15 @@ export default function YatraDetailScreen() {
             </Pressable>
           ) : yatra.status === "completed" ? (
             <Pressable
-              onPress={() =>
-                router.push({ pathname: "/user/review/[yatraId]", params: { yatraId: id } })
-              }
+              onPress={() => setReviewSheetOpen(true)}
               style={({ pressed }) => [s.dockSecondaryBtn, pressed && { opacity: 0.88 }]}
             >
               <Star size={15} strokeWidth={2.2} color={homeTheme.colors.PRIMARY_PURPLE} />
-              <Text style={s.dockSecondaryText}>Write a review</Text>
+              <Text style={s.dockSecondaryText}>
+                {reviews.some((r) => r.user_id && r.user_id === profile?.userId)
+                  ? "Edit review"
+                  : "Write a review"}
+              </Text>
             </Pressable>
           ) : interestStatus ? (
             <View style={s.dockStatusPill}>
@@ -1049,6 +1054,24 @@ export default function YatraDetailScreen() {
           ) : null}
         </View>
       </Modal>
+
+      <ReviewSheetModal
+        visible={reviewSheetOpen}
+        yatraId={id ?? null}
+        yatraName={yatra.name}
+        organiserName={yatra.organiser_name ? String(yatra.organiser_name) : null}
+        initialRating={
+          reviews.find((r) => r.user_id && r.user_id === profile?.userId)?.rating ?? 5
+        }
+        initialBody={
+          reviews.find((r) => r.user_id && r.user_id === profile?.userId)?.body ?? ""
+        }
+        isEditing={Boolean(
+          reviews.find((r) => r.user_id && r.user_id === profile?.userId),
+        )}
+        onClose={() => setReviewSheetOpen(false)}
+        onSubmitted={load}
+      />
     </View>
   );
 }

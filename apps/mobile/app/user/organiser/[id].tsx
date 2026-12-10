@@ -35,6 +35,7 @@ import {
   TravellerHomeNavbar,
   useTravellerHomeNavbarScroll,
 } from "@/src/features/home/TravellerHomeNavbar";
+import { OrganiserDetailSkeleton } from "@/src/features/home/UserLoader";
 import { SearchYatraCard } from "@/src/features/yatras/components/SearchYatraCard";
 import { resolveVariantUrl } from "@/src/lib/env";
 import { supabase } from "@/src/lib/supabase";
@@ -255,13 +256,13 @@ export default function OrganiserPublicProfileScreen() {
           unreadCount={unreadNotificationsCount}
           showBack
         />
-        <View style={[s.centerState, { paddingTop: navbarHeight }]}>
-          <View style={s.loadingIconBox}>
-            <ActivityIndicator size="small" color={homeTheme.colors.PRIMARY_PURPLE} />
-          </View>
-          <Text style={s.stateTitle}>Loading organiser profile…</Text>
-          <Text style={s.stateSub}>Fetching upcoming Yatras, galleries, and reviews</Text>
-        </View>
+        <ScrollView
+          style={s.scroll}
+          contentContainerStyle={{ paddingTop: navbarHeight, paddingBottom: 32 }}
+          showsVerticalScrollIndicator={false}
+        >
+          <OrganiserDetailSkeleton />
+        </ScrollView>
       </View>
     );
   }

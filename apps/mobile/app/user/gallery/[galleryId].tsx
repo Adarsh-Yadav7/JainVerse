@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Card, Muted, Screen, Title } from "@/src/components/ui";
+import { GalleryViewerSkeleton } from "@/src/features/home/UserLoader";
 import { resolveVariantUrl } from "@/src/lib/env";
 import { supabase } from "@/src/lib/supabase";
 import { colors } from "@/src/theme";
@@ -74,7 +75,7 @@ export default function GalleryViewerScreen() {
     return (
       <Screen>
         <Title>Yatra Photos</Title>
-        <Muted>Loading gallery…</Muted>
+        <GalleryViewerSkeleton />
       </Screen>
     );
   }

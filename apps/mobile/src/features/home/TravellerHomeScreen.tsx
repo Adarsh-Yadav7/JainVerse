@@ -3,7 +3,6 @@ import { router, useFocusEffect } from "expo-router";
 import { ChevronRight, Star, X } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
   Animated,
   Modal,
   Pressable,
@@ -13,6 +12,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { HomeModalRowsSkeleton } from "@/src/features/home/UserLoader";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSession } from "@/src/features/auth/SessionProvider";
 import { DESTINATION_IMAGE_ASSETS } from "@/src/features/home/destinationAssets";
@@ -456,9 +456,7 @@ export function TravellerHomeScreen() {
             ) : (
               <ScrollView style={styles.modalList} showsVerticalScrollIndicator={false}>
                 {organisersLoading ? (
-                  <View style={styles.modalLoading}>
-                    <ActivityIndicator color={homeTheme.colors.PRIMARY_PURPLE} />
-                  </View>
+                  <HomeModalRowsSkeleton count={4} />
                 ) : organisers.length === 0 ? (
                   <Text style={styles.modalEmpty}>No verified organisers available right now.</Text>
                 ) : (

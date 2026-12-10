@@ -28,6 +28,7 @@ import {
   TravellerHomeNavbar,
   useTravellerHomeNavbarScroll,
 } from "@/src/features/home/TravellerHomeNavbar";
+import { ChatListSkeleton } from "@/src/features/home/UserLoader";
 import { supabase } from "@/src/lib/supabase";
 import { homeTheme } from "@/src/theme";
 
@@ -36,19 +37,6 @@ const FILTER_TABS: { key: ChatFilterKey; label: string }[] = [
   { key: "groups", label: "Yatra Groups" },
   { key: "organisers", label: "Organisers" },
 ];
-
-function ChatSkeletonRow() {
-  return (
-    <View style={s.skeletonRow}>
-      <View style={s.skeletonAvatar} />
-      <View style={s.skeletonBody}>
-        <View style={[s.skeletonLine, { width: "68%", height: 13 }]} />
-        <View style={[s.skeletonLine, { width: "48%", height: 10 }]} />
-        <View style={[s.skeletonLine, { width: "84%", height: 11 }]} />
-      </View>
-    </View>
-  );
-}
 
 export default function ChatsScreen() {
   const { profile, unreadNotificationsCount, refreshUnreadNotifications } = useSession();
@@ -357,9 +345,7 @@ export default function ChatsScreen() {
         {/* Content */}
         {loading ? (
           <View style={s.listWrap}>
-            <ChatSkeletonRow />
-            <ChatSkeletonRow />
-            <ChatSkeletonRow />
+            <ChatListSkeleton count={4} />
           </View>
         ) : error ? (
           <View style={s.stateCard}>
