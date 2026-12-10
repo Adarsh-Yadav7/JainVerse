@@ -15,6 +15,7 @@ import {
   Eye,
   Globe,
   LogOut,
+  Phone,
   QrCode,
   Star,
   UserRound,
@@ -58,6 +59,7 @@ type OrganiserRecord = {
   public_city_id: string | null;
   upi_id: string | null;
   upi_qr_path: string | null;
+  mobile: string | null;
   verification_status: string;
   account_status: string;
 };
@@ -81,6 +83,7 @@ export default function OrganiserProfile() {
   const [publicCityPlace, setPublicCityPlace] = useState<SelectedLocation | null>(null);
   const [upiId, setUpiId] = useState("");
   const [upiQrPath, setUpiQrPath] = useState<string | null>(null);
+  const [mobile, setMobile] = useState("");
   const [qrErrorReason, setQrErrorReason] = useState<string | null>(null);
   const [verificationStatus, setVerificationStatus] = useState("unverified");
   const [accountStatus, setAccountStatus] = useState("active");
@@ -116,6 +119,7 @@ export default function OrganiserProfile() {
         setPublicCityPlace(savedCity?.place ?? null);
         setUpiId(row.upi_id ?? "");
         setUpiQrPath(row.upi_qr_path ?? null);
+        setMobile(row.mobile ?? "");
         setQrErrorReason(null);
         setVerificationStatus(row.verification_status ?? "unverified");
         setAccountStatus(row.account_status ?? "active");
@@ -169,6 +173,7 @@ export default function OrganiserProfile() {
       p_public_city_id: null,
       p_upi_id: null,
       p_upi_qr_path: patch.qrPath ?? upiQrPath,
+      p_mobile: null,
     });
     return true;
   }
@@ -264,6 +269,14 @@ export default function OrganiserProfile() {
       setError(cityValidation);
       return;
     }
+    const trimmedMobile = mobile.trim();
+    if (trimmedMobile) {
+      const digitsOnly = trimmedMobile.replace(/\D/g, "");
+      if (digitsOnly.length < 7 || digitsOnly.length > 15) {
+        setError("Enter a valid contact number (7–15 digits) or leave it blank.");
+        return;
+      }
+    }
     setBusy(true);
     setError(null);
     setStatusMessage(null);
@@ -282,6 +295,7 @@ export default function OrganiserProfile() {
         p_public_city_id: resolvedCityId,
         p_upi_id: upiId.trim(),
         p_upi_qr_path: upiQrPath,
+        p_mobile: trimmedMobile,
       });
       if (publicCityPlace && resolvedCityId) {
         setPublicCityPlace({ ...publicCityPlace, id: resolvedCityId });
@@ -504,6 +518,21 @@ export default function OrganiserProfile() {
                       onChangeText={setBusiness}
                       placeholder="Sangh, trust, or group name"
                       placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
+                      style={s.input}
+                    />
+                  </View>
+                </View>
+
+                <View style={s.fieldBlock}>
+                  <Text style={s.fieldLabel}>Contact Number (optional)</Text>
+                  <View style={s.inputWrap}>
+                    <Phone size={14} strokeWidth={2} color={homeTheme.colors.SECONDARY_TEXT} />
+                    <TextInput
+                      value={mobile}
+                      onChangeText={setMobile}
+                      placeholder="Optional contact number (no OTP required)"
+                      placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
+                      keyboardType="phone-pad"
                       style={s.input}
                     />
                   </View>

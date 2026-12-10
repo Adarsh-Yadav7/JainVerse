@@ -1,4 +1,3 @@
-import { APPROVAL_COPY } from "@jain-yatra/shared";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
@@ -12,6 +11,8 @@ import {
   CheckCircle2,
   ChevronRight,
   Clock,
+  Download,
+  FileText,
   Info,
   MapPin,
   MessageSquare,
@@ -26,6 +27,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
+  Linking,
   Modal,
   Pressable,
   RefreshControl,
@@ -710,11 +712,47 @@ export default function YatraDetailScreen() {
                 </View>
               ) : itineraryFallback ? (
                 <Text style={s.paragraph}>{itineraryFallback}</Text>
-              ) : (
+              ) : yatra.itinerary_pdf_path ? null : (
                 <Text style={s.mutedNote}>
                   The organiser has not added a day-wise plan yet.
                 </Text>
               )}
+
+              {yatra.itinerary_pdf_path ? (
+                <Pressable
+                  onPress={() => {
+                    const pdfUrl = mediaUrl(String(yatra.itinerary_pdf_path));
+                    if (!pdfUrl) {
+                      setError("Could not open itinerary PDF link.");
+                      return;
+                    }
+                    void Linking.openURL(pdfUrl).catch(() => {
+                      setError("Could not open the itinerary PDF on this device.");
+                    });
+                  }}
+                  style={({ pressed }) => [
+                    s.pdfDownloadCard,
+                    (hasStructuredDays || Boolean(itineraryFallback)) && s.pdfCardSpacer,
+                    pressed && { opacity: 0.9 },
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Download itinerary PDF"
+                >
+                  <View style={s.pdfIconBox}>
+                    <FileText size={18} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                    <Text style={s.pdfCardTitle}>Customised Itinerary (PDF)</Text>
+                    <Text style={s.pdfCardSub}>
+                      Tap to view or download full Yatra details
+                    </Text>
+                  </View>
+                  <View style={s.pdfDownloadPill}>
+                    <Download size={13} strokeWidth={2.2} color={homeTheme.colors.PRIMARY_PURPLE} />
+                    <Text style={s.pdfDownloadText}>Download</Text>
+                  </View>
+                </Pressable>
+              ) : null}
             </View>
           </View>
 
@@ -873,7 +911,9 @@ export default function YatraDetailScreen() {
                   </Text>
                 </View>
                 {interestStatus === "approved" ? (
-                  <Text style={s.noticeBody}>{APPROVAL_COPY}</Text>
+                  <Text style={s.noticeBody}>
+                    Your request is approved! Tap Pay & Confirm Seat below to complete payment and upload your payment screenshot.
+                  </Text>
                 ) : interestStatus === "submitted" ? (
                   <Text style={s.noticeBody}>
                     The organiser will review your profile and notify you when approved for payment.
@@ -1489,6 +1529,53 @@ const s = StyleSheet.create({
 
   timeline: {
     gap: 0,
+  },
+  pdfCardSpacer: {
+    marginTop: 12,
+  },
+  pdfDownloadCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 11,
+    padding: 12,
+    borderRadius: 14,
+    backgroundColor: "#FAF8FE",
+    borderWidth: 1,
+    borderColor: "#E3D8F6",
+  },
+  pdfIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 11,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pdfCardTitle: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 13,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
+  },
+  pdfCardSub: {
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 11.5,
+    color: homeTheme.colors.SECONDARY_TEXT,
+  },
+  pdfDownloadPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+  },
+  pdfDownloadText: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 11.5,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_PURPLE,
   },
   timelineItem: {
     flexDirection: "row",

@@ -1,17 +1,15 @@
-import { APPROVAL_COPY } from "@jain-yatra/shared";
+import { localTodayIso } from "@jain-yatra/shared";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
 import {
   Bell,
   Calendar,
   ChevronRight,
-  Info,
   Plus,
-  Sparkles,
+  Users,
 } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import {
-  ActivityIndicator,
   Animated,
   Pressable,
   RefreshControl,
@@ -20,27 +18,26 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { formatYatraDateRange } from "@/src/components/YatraCard";
 import { useSession } from "@/src/features/auth/SessionProvider";
 import {
   getTravellerNavbarHeight,
   useTravellerHomeNavbarScroll,
 } from "@/src/features/home/TravellerHomeNavbar";
+import { HomeModalRowsSkeleton } from "@/src/features/home/UserLoader";
 import { getOrganiserBottomClearance } from "@/src/features/organiser/OrganiserBottomNavigation";
 import { OrganiserNavbar } from "@/src/features/organiser/OrganiserNavbar";
 import { supabase } from "@/src/lib/supabase";
-import { rpc } from "@/src/services/api";
 import { homeTheme } from "@/src/theme";
 
-type DashboardStats = {
-  yatras: number;
-  upcoming: number;
-  completed: number;
-  interested: number;
-  approved: number;
-  confirmed: number;
-  seats_remaining: number;
-  collected: number;
-  refunds_pending: number;
+type UpcomingYatraItem = {
+  id: string;
+  name: string;
+  status: string;
+  departure_date: string;
+  return_date: string;
+  total_seats: number;
+  package_price: number;
 };
 
 type ActivityItem = {
@@ -51,18 +48,23 @@ type ActivityItem = {
   created_at: string;
 };
 
-type DraftSummary = {
-  draftCount: number;
-  failedPayments: number;
-};
+function yatraStatusTone(status: string): { bg: string; fg: string } {
+  switch (status) {
+    case "published":
+      return { bg: "#ECFDF3", fg: homeTheme.colors.SUCCESS };
+    case "pending_review":
+      return { bg: "#FEF3C7", fg: "#92400E" };
+    default:
+      return { bg: homeTheme.colors.LIGHT_LAVENDER, fg: homeTheme.colors.PRIMARY_PURPLE };
+  }
+}
 
 export default function OrganiserHome() {
   const { profile } = useSession();
   const insets = useSafeAreaInsets();
   const { backdropOpacity, onScroll } = useTravellerHomeNavbarScroll();
 
-  const [stats, setStats] = useState<DashboardStats | null>(null);
-  const [extra, setExtra] = useState<DraftSummary>({ draftCount: 0, failedPayments: 0 });
+  const [upcoming, setUpcoming] = useState<UpcomingYatraItem[]>([]);
   const [recent, setRecent] = useState<ActivityItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -74,26 +76,34 @@ export default function OrganiserHome() {
       else setLoading(true);
       setError(null);
       try {
-        const [dash, draftsRes, alertsRes] = await Promise.all([
-          rpc<DashboardStats>("organiser_dashboard"),
+        const today = localTodayIso();
+        const [upcomingRes, alertsRes] = await Promise.all([
           profile?.organiserId
             ? supabase
                 .from("yatras")
-                .select("id", { count: "exact", head: true })
+                .select(
+                  "id, name, status, departure_date, return_date, total_seats, package_price",
+                )
                 .eq("organiser_id", profile.organiserId)
-                .eq("status", "draft")
-            : Promise.resolve({ count: 0 }),
+                .gte("departure_date", today)
+                .in("status", ["published", "draft", "pending_review"])
+                .order("departure_date", { ascending: true })
+                .limit(5)
+            : Promise.resolve({ data: [], error: null }),
           supabase
             .from("notifications")
             .select("id, title, body, category, created_at")
             .order("created_at", { ascending: false })
-            .limit(5),
+            .limit(6),
         ]);
-        setStats(dash);
-        setExtra((prev) => ({ ...prev, draftCount: draftsRes.count ?? 0 }));
+
+        if (upcomingRes.error) throw upcomingRes.error;
+        if (alertsRes.error) throw alertsRes.error;
+
+        setUpcoming((upcomingRes.data ?? []) as UpcomingYatraItem[]);
         setRecent((alertsRes.data ?? []) as ActivityItem[]);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Could not load organiser dashboard.");
+        setError(err instanceof Error ? err.message : "Could not load organiser home.");
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -107,25 +117,6 @@ export default function OrganiserHome() {
       void load();
     }, [load]),
   );
-
-  const metrics: { label: string; value: string; accent?: boolean }[] = stats
-    ? [
-        { label: "Total Yatras", value: String(stats.yatras) },
-        { label: "Upcoming", value: String(stats.upcoming) },
-        { label: "Drafts", value: String(extra.draftCount) },
-        { label: "Completed", value: String(stats.completed) },
-        { label: "Interested requests", value: String(stats.interested) },
-        { label: "Approved (unpaid)", value: String(stats.approved) },
-        { label: "Confirmed seats", value: String(stats.confirmed), accent: true },
-        { label: "Seats open", value: String(stats.seats_remaining) },
-        {
-          label: "Collected",
-          value: `₹${Number(stats.collected).toLocaleString("en-IN")}`,
-          accent: true,
-        },
-        { label: "Refunds pending", value: String(stats.refunds_pending) },
-      ]
-    : [];
 
   const navbarHeight = getTravellerNavbarHeight(insets.top);
   const bottomPadding = getOrganiserBottomClearance(insets.bottom) + 22;
@@ -155,20 +146,10 @@ export default function OrganiserHome() {
           end={{ x: 0, y: 1 }}
           style={[s.headerWrap, { paddingTop: navbarHeight + 6 }]}
         >
-          <View style={s.kickerRow}>
-            <Sparkles size={13} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
-            <Text style={s.kicker}>JainVerse Organiser</Text>
-          </View>
           <Text style={s.title}>{profile?.fullName || "Dashboard"}</Text>
           <Text style={s.subtitle}>
             Manage your Yatras, traveller requests, and group updates
           </Text>
-
-          {/* Approval Notice Banner */}
-          <View style={s.noticeBanner}>
-            <Info size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
-            <Text style={s.noticeText}>{APPROVAL_COPY}</Text>
-          </View>
 
           {/* Quick Actions */}
           <View style={s.actionsRow}>
@@ -191,89 +172,159 @@ export default function OrganiserHome() {
         </LinearGradient>
 
         <View style={s.bodyContainer}>
-          {/* KPI Grid */}
-          {loading && !stats ? (
-            <View style={s.stateCard}>
-              <ActivityIndicator color={homeTheme.colors.PRIMARY_PURPLE} />
-              <Text style={s.stateSub}>Loading organiser metrics…</Text>
-            </View>
+          {loading && upcoming.length === 0 && recent.length === 0 ? (
+            <HomeModalRowsSkeleton count={4} />
           ) : error ? (
             <View style={s.stateCard}>
-              <Text style={s.errorTitle}>Could not load metrics</Text>
+              <Text style={s.errorTitle}>Could not load organiser home</Text>
               <Text style={s.stateSub}>{error}</Text>
               <Pressable style={s.retryBtn} onPress={() => void load()}>
                 <Text style={s.retryBtnText}>Try again</Text>
               </Pressable>
             </View>
           ) : (
-            <View style={s.sectionBlock}>
-              <Text style={s.sectionTitle}>Overview Metrics</Text>
-              <View style={s.grid}>
-                {metrics.map((item) => (
-                  <View
-                    key={item.label}
-                    style={[s.metricCard, item.accent && s.metricAccent]}
+            <>
+              {/* Upcoming Yatras */}
+              <View style={s.sectionBlock}>
+                <View style={s.sectionHeaderRow}>
+                  <Text style={s.sectionTitle}>Upcoming Yatras</Text>
+                  <Pressable
+                    onPress={() => router.push("/organiser/yatras")}
+                    hitSlop={8}
+                    style={({ pressed }) => [s.viewAllBtn, pressed && { opacity: 0.7 }]}
                   >
-                    <Text style={s.metricLabel} numberOfLines={1}>
-                      {item.label}
-                    </Text>
-                    <Text style={[s.metricValue, item.accent && s.metricValueAccent]}>
-                      {item.value}
+                    <Text style={s.viewAllText}>View all</Text>
+                    <ChevronRight
+                      size={15}
+                      strokeWidth={2}
+                      color={homeTheme.colors.PRIMARY_PURPLE}
+                    />
+                  </Pressable>
+                </View>
+
+                {upcoming.length === 0 ? (
+                  <View style={s.stateCard}>
+                    <View style={s.emptyIconBox}>
+                      <Calendar size={18} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+                    </View>
+                    <Text style={s.stateSub}>
+                      No upcoming Yatras scheduled yet. Tap Create a Yatra above to start one.
                     </Text>
                   </View>
-                ))}
-              </View>
-            </View>
-          )}
+                ) : (
+                  <View style={s.activityList}>
+                    {upcoming.map((item) => {
+                      const tone = yatraStatusTone(item.status);
+                      return (
+                        <Pressable
+                          key={item.id}
+                          onPress={() =>
+                            router.push({
+                              pathname: "/organiser/yatra/[id]",
+                              params: { id: item.id },
+                            })
+                          }
+                          style={({ pressed }) => [s.yatraCard, pressed && { opacity: 0.93 }]}
+                        >
+                          <View style={s.yatraTopRow}>
+                            <Text style={s.yatraTitle} numberOfLines={1}>
+                              {item.name}
+                            </Text>
+                            <View style={[s.categoryPill, { backgroundColor: tone.bg }]}>
+                              <Text style={[s.categoryPillText, { color: tone.fg }]}>
+                                {item.status.replace(/_/g, " ")}
+                              </Text>
+                            </View>
+                          </View>
 
-          {/* Recent Activity */}
-          <View style={s.sectionBlock}>
-            <View style={s.sectionHeaderRow}>
-              <Text style={s.sectionTitle}>Recent Activity</Text>
-              <Pressable
-                onPress={() => router.push("/organiser/alerts")}
-                hitSlop={8}
-                style={({ pressed }) => [s.viewAllBtn, pressed && { opacity: 0.7 }]}
-              >
-                <Text style={s.viewAllText}>See all</Text>
-                <ChevronRight
-                  size={15}
-                  strokeWidth={2}
-                  color={homeTheme.colors.PRIMARY_PURPLE}
-                />
-              </Pressable>
-            </View>
+                          <View style={s.yatraMetaRow}>
+                            <Calendar
+                              size={12.5}
+                              strokeWidth={2}
+                              color={homeTheme.colors.SECONDARY_TEXT}
+                            />
+                            <Text style={s.yatraMetaText}>
+                              {formatYatraDateRange(item.departure_date, item.return_date)}
+                            </Text>
+                          </View>
 
-            {recent.length === 0 ? (
-              <View style={s.stateCard}>
-                <View style={s.emptyIconBox}>
-                  <Bell size={18} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
-                </View>
-                <Text style={s.stateSub}>
-                  New interest requests, payments, and moderation updates will appear here.
-                </Text>
+                          <View style={s.yatraBottomRow}>
+                            <View style={s.yatraMetaRow}>
+                              <Users
+                                size={12.5}
+                                strokeWidth={2}
+                                color={homeTheme.colors.SECONDARY_TEXT}
+                              />
+                              <Text style={s.yatraMetaText}>{item.total_seats} seats</Text>
+                            </View>
+                            <View style={s.yatraPriceWrap}>
+                              <Text style={s.yatraPriceText}>
+                                ₹{Number(item.package_price).toLocaleString("en-IN")}
+                              </Text>
+                              <ChevronRight
+                                size={15}
+                                strokeWidth={2}
+                                color={homeTheme.colors.PRIMARY_PURPLE}
+                              />
+                            </View>
+                          </View>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                )}
               </View>
-            ) : (
-              <View style={s.activityList}>
-                {recent.map((item) => (
+
+              {/* Recent Activity */}
+              <View style={s.sectionBlock}>
+                <View style={s.sectionHeaderRow}>
+                  <Text style={s.sectionTitle}>Recent Activity</Text>
                   <Pressable
-                    key={item.id}
                     onPress={() => router.push("/organiser/alerts")}
-                    style={({ pressed }) => [s.activityCard, pressed && { opacity: 0.93 }]}
+                    hitSlop={8}
+                    style={({ pressed }) => [s.viewAllBtn, pressed && { opacity: 0.7 }]}
                   >
-                    <View style={s.activityTop}>
-                      <View style={s.categoryPill}>
-                        <Text style={s.categoryPillText}>{item.category}</Text>
-                      </View>
-                      <Text style={s.dateText}>{item.created_at.slice(0, 10)}</Text>
-                    </View>
-                    <Text style={s.activityTitle}>{item.title}</Text>
-                    <Text style={s.activityBody}>{item.body}</Text>
+                    <Text style={s.viewAllText}>See all</Text>
+                    <ChevronRight
+                      size={15}
+                      strokeWidth={2}
+                      color={homeTheme.colors.PRIMARY_PURPLE}
+                    />
                   </Pressable>
-                ))}
+                </View>
+
+                {recent.length === 0 ? (
+                  <View style={s.stateCard}>
+                    <View style={s.emptyIconBox}>
+                      <Bell size={18} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+                    </View>
+                    <Text style={s.stateSub}>
+                      New interest requests, payments, and moderation updates will appear here.
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={s.activityList}>
+                    {recent.map((item) => (
+                      <Pressable
+                        key={item.id}
+                        onPress={() => router.push("/organiser/alerts")}
+                        style={({ pressed }) => [s.activityCard, pressed && { opacity: 0.93 }]}
+                      >
+                        <View style={s.activityTop}>
+                          <View style={s.categoryPill}>
+                            <Text style={s.categoryPillText}>{item.category}</Text>
+                          </View>
+                          <Text style={s.dateText}>{item.created_at.slice(0, 10)}</Text>
+                        </View>
+                        <Text style={s.activityTitle}>{item.title}</Text>
+                        <Text style={s.activityBody}>{item.body}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                )}
               </View>
-            )}
-          </View>
+            </>
+          )}
         </View>
       </Animated.ScrollView>
 
@@ -299,19 +350,6 @@ const s = StyleSheet.create({
     paddingHorizontal: 18,
     paddingBottom: 14,
   },
-  kickerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    marginBottom: 2,
-  },
-  kicker: {
-    fontSize: 11.5,
-    fontFamily: homeTheme.fonts.semibold,
-    fontWeight: "600",
-    color: homeTheme.colors.PRIMARY_PURPLE,
-    letterSpacing: 0.3,
-  },
   title: {
     fontSize: 20,
     lineHeight: 25,
@@ -326,25 +364,6 @@ const s = StyleSheet.create({
     fontFamily: homeTheme.fonts.regular,
     color: homeTheme.colors.SECONDARY_TEXT,
     marginTop: 2,
-  },
-
-  noticeBanner: {
-    marginTop: 12,
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 8,
-    backgroundColor: homeTheme.colors.WHITE,
-    borderRadius: 14,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: homeTheme.colors.BORDER,
-  },
-  noticeText: {
-    flex: 1,
-    fontSize: 12,
-    lineHeight: 17,
-    fontFamily: homeTheme.fonts.regular,
-    color: homeTheme.colors.DEEP_PURPLE,
   },
 
   actionsRow: {
@@ -419,51 +438,66 @@ const s = StyleSheet.create({
     color: homeTheme.colors.PRIMARY_PURPLE,
   },
 
-  grid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 10,
-  },
-  metricCard: {
-    width: "48.3%",
-    backgroundColor: homeTheme.colors.WHITE,
-    borderRadius: 14,
-    paddingHorizontal: 13,
-    paddingVertical: 12,
-    borderWidth: 1,
-    borderColor: homeTheme.colors.BORDER,
-    gap: 3,
-    shadowColor: homeTheme.colors.DEEP_PURPLE,
-    shadowOpacity: 0.03,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 1,
-  },
-  metricAccent: {
-    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
-    borderColor: "rgba(104, 69, 184, 0.22)",
-  },
-  metricLabel: {
-    fontSize: 11.5,
-    lineHeight: 15,
-    fontFamily: homeTheme.fonts.medium,
-    fontWeight: "500",
-    color: homeTheme.colors.SECONDARY_TEXT,
-  },
-  metricValue: {
-    fontSize: 19,
-    lineHeight: 24,
-    fontFamily: homeTheme.fonts.bold,
-    fontWeight: "700",
-    color: homeTheme.colors.PRIMARY_TEXT,
-  },
-  metricValueAccent: {
-    color: homeTheme.colors.PRIMARY_PURPLE,
-  },
-
   activityList: {
     gap: 9,
   },
+  yatraCard: {
+    backgroundColor: homeTheme.colors.WHITE,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+    padding: 13,
+    gap: 7,
+    shadowColor: homeTheme.colors.DEEP_PURPLE,
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
+  },
+  yatraTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  yatraTitle: {
+    flex: 1,
+    fontSize: 14,
+    lineHeight: 19,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
+  },
+  yatraMetaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+  yatraMetaText: {
+    fontSize: 11.5,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
+  },
+  yatraBottomRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingTop: 6,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "#F0EDF7",
+  },
+  yatraPriceWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  yatraPriceText: {
+    fontSize: 13,
+    fontFamily: homeTheme.fonts.bold,
+    fontWeight: "700",
+    color: homeTheme.colors.PRIMARY_PURPLE,
+  },
+
   activityCard: {
     backgroundColor: homeTheme.colors.WHITE,
     borderRadius: 16,

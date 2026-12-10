@@ -1,7 +1,6 @@
-import { APPROVAL_COPY } from "@jain-yatra/shared";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
-import { ArrowRight, ClipboardList, CreditCard, Info } from "lucide-react-native";
+import { ArrowRight, ClipboardList, CreditCard } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import {
   Animated,
@@ -127,11 +126,6 @@ export default function RequestsScreen() {
         </LinearGradient>
 
         <View style={s.body}>
-          <View style={s.noticeBanner}>
-            <Info size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
-            <Text style={s.noticeText}>{APPROVAL_COPY}</Text>
-          </View>
-
           {loading ? (
             <HomeModalRowsSkeleton count={4} />
           ) : rows.length === 0 ? (

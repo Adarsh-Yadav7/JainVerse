@@ -5,13 +5,16 @@ import {
   validateYatraDateRange,
   type SelectedLocation,
 } from "@jain-yatra/shared";
+import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import { LinearGradient } from "expo-linear-gradient";
+import * as Linking from "expo-linking";
 import { router, useLocalSearchParams } from "expo-router";
 import {
   AlertCircle,
   CheckCircle2,
   ExternalLink,
+  FileText,
   ImagePlus,
   Plus,
   QrCode,
@@ -41,8 +44,15 @@ import {
   useTravellerHomeNavbarScroll,
 } from "@/src/features/home/TravellerHomeNavbar";
 import { OrganiserNavbar } from "@/src/features/organiser/OrganiserNavbar";
+import { mediaUrl } from "@/src/lib/env";
 import { supabase } from "@/src/lib/supabase";
-import { prepareImageForUpload, rpc, uploadImage } from "@/src/services/api";
+import {
+  prepareImageForUpload,
+  removeStorageFiles,
+  rpc,
+  uploadDocumentPdf,
+  uploadImage,
+} from "@/src/services/api";
 import { fetchSavedLocation, resolveLocationId } from "@/src/services/locations";
 import { homeTheme } from "@/src/theme";
 
@@ -125,6 +135,7 @@ export default function YatraEditor() {
   const [upi, setUpi] = useState("");
   const [qrPath, setQrPath] = useState<string | null>(null);
   const [cover, setCover] = useState<string | null>(null);
+  const [itineraryPdfPath, setItineraryPdfPath] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -173,6 +184,7 @@ export default function YatraEditor() {
             setUpi((data.upi_id as string | null) ?? "");
             setQrPath((data.upi_qr_path as string | null) ?? null);
             setCover((data.cover_path as string | null) ?? null);
+            setItineraryPdfPath((data.itinerary_pdf_path as string | null) ?? null);
             setYatraStatus((data.status as string | null) ?? "draft");
           }
           if (dayRows && dayRows.length > 0) {
@@ -269,6 +281,7 @@ export default function YatraEditor() {
       upi_id: upi.trim(),
       upi_qr_path: qrPath,
       cover_path: cover,
+      itinerary_pdf_path: itineraryPdfPath,
       updated_at: new Date().toISOString(),
     };
   }
@@ -389,6 +402,66 @@ export default function YatraEditor() {
       setStatusMessage(kind === "cover" ? "Cover image uploaded." : "Payment QR uploaded.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not upload image.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function pickItineraryPdf() {
+    setError(null);
+    setStatusMessage(null);
+    let targetId = yatraId;
+    if (!targetId) {
+      targetId = await save();
+      if (!targetId) return;
+    }
+    const picked = await DocumentPicker.getDocumentAsync({
+      type: "application/pdf",
+      multiple: false,
+      copyToCacheDirectory: true,
+    });
+    if (picked.canceled || !picked.assets[0]?.uri) return;
+    const asset = picked.assets[0];
+    setBusy(true);
+    try {
+      const path = `${targetId}/itinerary-${Date.now()}.pdf`;
+      await uploadDocumentPdf("yatra-media", path, asset.uri);
+      const { error: updErr } = await supabase
+        .from("yatras")
+        .update({ itinerary_pdf_path: path })
+        .eq("id", targetId);
+      if (updErr) throw updErr;
+      if (itineraryPdfPath && itineraryPdfPath !== path) {
+        void removeStorageFiles("yatra-media", [itineraryPdfPath]).catch(() => {});
+      }
+      setItineraryPdfPath(path);
+      setStatusMessage("Itinerary PDF uploaded.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not upload itinerary PDF.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeItineraryPdf() {
+    if (!itineraryPdfPath) return;
+    setError(null);
+    setStatusMessage(null);
+    setBusy(true);
+    try {
+      const oldPath = itineraryPdfPath;
+      if (yatraId) {
+        const { error: updErr } = await supabase
+          .from("yatras")
+          .update({ itinerary_pdf_path: null })
+          .eq("id", yatraId);
+        if (updErr) throw updErr;
+      }
+      void removeStorageFiles("yatra-media", [oldPath]).catch(() => {});
+      setItineraryPdfPath(null);
+      setStatusMessage("Itinerary PDF removed.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not remove itinerary PDF.");
     } finally {
       setBusy(false);
     }
@@ -593,6 +666,89 @@ export default function YatraEditor() {
                       />
                     </View>
                   ))}
+
+                  <View style={styles.pdfDivider}>
+                    <View style={styles.pdfHeaderText}>
+                      <Text style={styles.fieldLabel}>
+                        Customised Itinerary PDF (optional)
+                      </Text>
+                      <Text style={styles.pdfSub}>
+                        Travellers can download and read this brochure before tapping I'm Interested.
+                      </Text>
+                    </View>
+
+                    {itineraryPdfPath ? (
+                      <View style={styles.pdfAttachedCard}>
+                        <View style={styles.pdfAttachedRow}>
+                          <View style={styles.pdfIconBox}>
+                            <FileText size={16} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2} />
+                          </View>
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text style={styles.pdfTitle} numberOfLines={1}>
+                              Customised Itinerary.pdf
+                            </Text>
+                            <Text style={styles.pdfSub} numberOfLines={1}>
+                              Ready for travellers to download
+                            </Text>
+                          </View>
+                          <Pressable
+                            onPress={() => {
+                              const url = mediaUrl(itineraryPdfPath);
+                              if (url) void Linking.openURL(url);
+                            }}
+                            hitSlop={8}
+                            style={({ pressed }) => [styles.pdfPreviewLink, pressed && { opacity: 0.75 }]}
+                          >
+                            <Text style={styles.pdfPreviewLinkText}>Preview</Text>
+                          </Pressable>
+                        </View>
+
+                        <View style={styles.pdfBtnRow}>
+                          <Pressable
+                            onPress={() => void pickItineraryPdf()}
+                            disabled={busy}
+                            style={({ pressed }) => [
+                              styles.secondaryActionBtn,
+                              { flex: 1 },
+                              pressed && { opacity: 0.85 },
+                              busy && { opacity: 0.6 },
+                            ]}
+                          >
+                            <FileText size={15} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2} />
+                            <Text style={styles.secondaryActionText}>Replace PDF</Text>
+                          </Pressable>
+
+                          <Pressable
+                            onPress={() => void removeItineraryPdf()}
+                            disabled={busy}
+                            style={({ pressed }) => [
+                              styles.pdfRemoveBtn,
+                              pressed && { opacity: 0.85 },
+                              busy && { opacity: 0.6 },
+                            ]}
+                          >
+                            <Trash2 size={14} color="#B4233C" strokeWidth={2} />
+                            <Text style={styles.removeDayText}>Remove</Text>
+                          </Pressable>
+                        </View>
+                      </View>
+                    ) : (
+                      <Pressable
+                        onPress={() => void pickItineraryPdf()}
+                        disabled={busy}
+                        style={({ pressed }) => [
+                          styles.secondaryActionBtn,
+                          pressed && { opacity: 0.85 },
+                          busy && { opacity: 0.6 },
+                        ]}
+                      >
+                        <FileText size={16} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2} />
+                        <Text style={styles.secondaryActionText}>
+                          Upload itinerary PDF (optional)
+                        </Text>
+                      </Pressable>
+                    )}
+                  </View>
                 </View>
 
                 <View style={styles.sectionCard}>
@@ -1001,6 +1157,78 @@ const styles = StyleSheet.create({
     fontFamily: homeTheme.fonts.semibold,
     fontSize: 12.5,
     color: homeTheme.colors.PRIMARY_PURPLE,
+  },
+  pdfDivider: {
+    marginTop: 4,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: "#F2EFF6",
+    gap: 10,
+  },
+  pdfHeaderText: {
+    gap: 2,
+  },
+  pdfSub: {
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: homeTheme.colors.SECONDARY_TEXT,
+  },
+  pdfAttachedCard: {
+    backgroundColor: "#FAF8FE",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#E4DAF6",
+    padding: 11,
+    gap: 10,
+  },
+  pdfAttachedRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  pdfIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pdfTitle: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 12.5,
+    color: homeTheme.colors.PRIMARY_TEXT,
+  },
+  pdfPreviewLink: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: homeTheme.colors.WHITE,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+  },
+  pdfPreviewLinkText: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 11.5,
+    color: homeTheme.colors.PRIMARY_PURPLE,
+  },
+  pdfBtnRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  pdfRemoveBtn: {
+    minHeight: 42,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: "#FEF3F2",
+    borderWidth: 1,
+    borderColor: "#FECDCA",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
   },
   stickyFooter: {
     position: "absolute",

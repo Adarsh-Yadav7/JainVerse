@@ -387,6 +387,40 @@ export async function uploadImage(
   return path;
 }
 
+/**
+ * Validates and uploads a PDF document (up to maxBytes) to Supabase Storage.
+ */
+export async function uploadDocumentPdf(
+  bucket: StorageBucket,
+  path: string,
+  uri: string,
+  maxBytes = 10 * 1024 * 1024,
+) {
+  const bytes = await readUriAsArrayBuffer(uri);
+  const head = bytes.byteLength >= 4 ? new Uint8Array(bytes, 0, 4) : null;
+  const isPdf =
+    head !== null &&
+    head[0] === 0x25 &&
+    head[1] === 0x50 &&
+    head[2] === 0x44 &&
+    head[3] === 0x46;
+
+  if (!isPdf) {
+    throw new Error("Selected file could not be read as a valid PDF document.");
+  }
+  if (bytes.byteLength > maxBytes) {
+    const maxMb = Math.round((maxBytes / (1024 * 1024)) * 10) / 10;
+    throw new Error(`PDF file is too large (max ${maxMb} MB).`);
+  }
+
+  const { error } = await supabase.storage.from(bucket).upload(path, bytes, {
+    contentType: "application/pdf",
+    upsert: true,
+  });
+  if (error) throw new Error(error.message);
+  return path;
+}
+
 export async function removeStorageFiles(
   bucket: StorageBucket,
   paths: string[],

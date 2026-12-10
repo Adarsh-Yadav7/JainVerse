@@ -1,4 +1,3 @@
-import { APPROVAL_COPY } from "@jain-yatra/shared";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { LinearGradient } from "expo-linear-gradient";
@@ -240,7 +239,9 @@ export default function PayScreen() {
                 </View>
               ) : null}
             </View>
-            <Text style={s.subtitle}>{APPROVAL_COPY}</Text>
+            <Text style={s.subtitle}>
+              Complete UPI/QR payment and upload your payment screenshot for organiser verification.
+            </Text>
           </LinearGradient>
 
           <View style={s.body}>
