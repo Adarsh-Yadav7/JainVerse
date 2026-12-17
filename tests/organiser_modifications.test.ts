@@ -9,6 +9,11 @@ import {
   isoToDdmmyyyy,
   validateYatraDateRange,
 } from "../packages/shared/src/dates.ts";
+import {
+  formatInstagramDisplay,
+  formatWebsiteDisplay,
+  normalizeExternalUrl,
+} from "../apps/mobile/src/features/organiser/socialLinkHelpers.ts";
 
 const root = resolve(import.meta.dirname, "..");
 
@@ -114,5 +119,21 @@ test("010_organiser_group_chats enforces confirmed-only auto-join, dedupe, and c
   assert.match(sql, /sync_chat_membership_on_booking_status/);
   assert.match(sql, /create or replace function public\.list_organiser_group_chats/);
   assert.match(sql, /my_organiser_id\(\)/);
+});
+
+test("organiser socialLinkHelpers extracts clean Instagram handles and website domains", () => {
+  assert.equal(
+    formatInstagramDisplay("https://www.instagram.com/aadish.sanghvi_?knvt=czg0aWlkcmt3aWxk"),
+    "@aadish.sanghvi_",
+  );
+  assert.equal(formatInstagramDisplay("@jainverse.app"), "@jainverse.app");
+  assert.equal(
+    formatWebsiteDisplay("https://vector-house-beta.vercel.app/"),
+    "vector-house-beta.vercel.app",
+  );
+  assert.equal(
+    normalizeExternalUrl("vector-house-beta.vercel.app"),
+    "https://vector-house-beta.vercel.app",
+  );
 });
 

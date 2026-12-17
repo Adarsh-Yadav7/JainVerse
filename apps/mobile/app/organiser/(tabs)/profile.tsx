@@ -1,56 +1,61 @@
 import {
   getSeedLegalDocument,
   ORGANISER_POLICY_LIST_KEYS,
-  validateSelectedLocation,
   type SelectedLocation,
 } from "@jain-yatra/shared";
-import { LinearGradient } from "expo-linear-gradient";
 import * as ImagePicker from "expo-image-picker";
+import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
 import {
   AlertCircle,
   BadgeCheck,
-  Building2,
   Camera,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
+  ExternalLink,
   Eye,
   FileText,
   Globe,
+  Images,
   LogOut,
-  Phone,
-  QrCode,
+  MapPin,
+  Pencil,
   ShieldCheck,
   Star,
   UserRound,
 } from "lucide-react-native";
-import { useCallback, useRef, useState } from "react";
+import { type ReactNode, useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
-  KeyboardAvoidingView,
-  Platform,
+  Easing,
+  Linking,
   Pressable,
   RefreshControl,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { StatePlacePicker } from "@/src/components/StatePlacePicker";
+import Svg, { Circle, Rect } from "react-native-svg";
 import { StorageImage } from "@/src/components/StorageImage";
 import { useSession } from "@/src/features/auth/SessionProvider";
 import {
   getTravellerNavbarHeight,
   useTravellerHomeNavbarScroll,
 } from "@/src/features/home/TravellerHomeNavbar";
+import { openLegalDocumentScreen } from "@/src/features/legal/LegalComponents";
 import { getOrganiserBottomClearance } from "@/src/features/organiser/OrganiserBottomNavigation";
 import { OrganiserNavbar } from "@/src/features/organiser/OrganiserNavbar";
-import { openLegalDocumentScreen } from "@/src/features/legal/LegalComponents";
+import {
+  formatInstagramDisplay,
+  formatWebsiteDisplay,
+  normalizeExternalUrl,
+} from "@/src/features/organiser/socialLinkHelpers";
 import { supabase } from "@/src/lib/supabase";
 import { prepareImageForUpload, rpc, uploadImage } from "@/src/services/api";
-import { fetchSavedLocation, resolveLocationId } from "@/src/services/locations";
+import { fetchSavedLocation } from "@/src/services/locations";
 import { homeTheme } from "@/src/theme";
 
 type OrganiserRecord = {
@@ -71,6 +76,178 @@ type OrganiserRecord = {
 
 type SummaryYatra = { id: string; name: string; status: string; departure_date: string };
 
+function InstagramOutlineIcon({ size = 17, color }: { size?: number; color: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Rect x="2" y="2" width="20" height="20" rx="5" ry="5" stroke={color} strokeWidth={1.9} />
+      <Circle cx="12" cy="12" r="4" stroke={color} strokeWidth={1.9} />
+      <Circle cx="17.5" cy="6.5" r="1.1" fill={color} />
+    </Svg>
+  );
+}
+
+function InfoRow({
+  label,
+  value,
+  isLast = false,
+}: {
+  label: string;
+  value: string;
+  isLast?: boolean;
+}) {
+  return (
+    <View style={[s.infoRow, isLast && s.infoRowLast]}>
+      <Text style={s.infoLabel}>{label}</Text>
+      <Text style={s.infoValue}>{value}</Text>
+    </View>
+  );
+}
+
+/**
+ * Collapsible accordion card matching Traveller Profile's Personal Information dropdown
+ * for smooth height/opacity transitions across Organiser sections.
+ */
+function CollapsibleSectionCard({
+  icon,
+  title,
+  subtitle,
+  accessibilityLabel,
+  children,
+}: {
+  icon: ReactNode;
+  title: string;
+  subtitle: string;
+  accessibilityLabel: string;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const [contentHeight, setContentHeight] = useState(0);
+  const chevronAnim = useRef(new Animated.Value(0)).current;
+  const expandAnim = useRef(new Animated.Value(0)).current;
+
+  const toggle = useCallback(() => {
+    setOpen((prev) => {
+      const next = !prev;
+      const toValue = next ? 1 : 0;
+      Animated.parallel([
+        Animated.timing(chevronAnim, {
+          toValue,
+          duration: 240,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(expandAnim, {
+          toValue,
+          duration: 260,
+          easing: Easing.bezier(0.25, 0.1, 0.25, 1),
+          useNativeDriver: false,
+        }),
+      ]).start();
+      return next;
+    });
+  }, [chevronAnim, expandAnim]);
+
+  const chevronRotate = chevronAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ["0deg", "180deg"],
+  });
+
+  const animatedHeight = expandAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, Math.max(contentHeight, 1)],
+  });
+
+  const bodyOpacity = expandAnim.interpolate({
+    inputRange: [0, 0.25, 1],
+    outputRange: [0, 0.4, 1],
+  });
+
+  return (
+    <View style={[s.card, s.accordionCard]}>
+      <Pressable
+        onPress={toggle}
+        style={s.cardHeaderRow}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+      >
+        <View style={s.cardHeaderLeft}>
+          <View style={s.cardIconBadge}>{icon}</View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.cardTitle}>{title}</Text>
+            <Text style={s.cardSub} numberOfLines={1}>
+              {subtitle}
+            </Text>
+          </View>
+        </View>
+
+        <View style={s.headerMiniIconBtn}>
+          <Animated.View style={{ transform: [{ rotate: chevronRotate }] }}>
+            <ChevronDown
+              size={16}
+              strokeWidth={2.2}
+              color={homeTheme.colors.PRIMARY_PURPLE}
+            />
+          </Animated.View>
+        </View>
+      </Pressable>
+
+      <Animated.View
+        pointerEvents={open ? "auto" : "none"}
+        style={[s.accordionClip, { height: animatedHeight, opacity: bodyOpacity }]}
+      >
+        <View
+          style={s.infoMeasuredWrap}
+          onLayout={(e) => {
+            const h = Math.ceil(e.nativeEvent.layout.height);
+            if (h > 0 && Math.abs(h - contentHeight) > 1) {
+              setContentHeight(h);
+            }
+          }}
+        >
+          <View style={s.infoDivider} />
+          {children}
+        </View>
+      </Animated.View>
+    </View>
+  );
+}
+
+function SocialExternalLinkRow({
+  icon,
+  label,
+  displayText,
+  onPress,
+  isLast = false,
+}: {
+  icon: ReactNode;
+  label: string;
+  displayText: string;
+  onPress: () => void;
+  isLast?: boolean;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [
+        s.socialLinkRow,
+        isLast && s.socialLinkRowLast,
+        pressed && { opacity: 0.78 },
+      ]}
+      accessibilityRole="link"
+      accessibilityLabel={`Open ${label}: ${displayText}`}
+    >
+      <View style={s.socialIconBox}>{icon}</View>
+      <View style={s.socialTextCol}>
+        <Text style={s.socialLabel}>{label}</Text>
+        <Text style={s.socialValue} numberOfLines={1}>
+          {displayText}
+        </Text>
+      </View>
+      <ExternalLink size={15} strokeWidth={1.9} color={homeTheme.colors.SECONDARY_TEXT} />
+    </Pressable>
+  );
+}
+
 export default function OrganiserProfile() {
   const { profile, legalStatus, signOut } = useSession();
   const insets = useSafeAreaInsets();
@@ -84,12 +261,10 @@ export default function OrganiserProfile() {
   const [logoErrorReason, setLogoErrorReason] = useState<string | null>(null);
   const [instagramUrl, setInstagramUrl] = useState("");
   const [websiteUrl, setWebsiteUrl] = useState("");
-  const [publicCityState, setPublicCityState] = useState<string | null>(null);
   const [publicCityPlace, setPublicCityPlace] = useState<SelectedLocation | null>(null);
   const [upiId, setUpiId] = useState("");
   const [upiQrPath, setUpiQrPath] = useState<string | null>(null);
   const [mobile, setMobile] = useState("");
-  const [qrErrorReason, setQrErrorReason] = useState<string | null>(null);
   const [verificationStatus, setVerificationStatus] = useState("unverified");
   const [accountStatus, setAccountStatus] = useState("active");
   const [rating, setRating] = useState(0);
@@ -121,12 +296,10 @@ export default function OrganiserProfile() {
         setInstagramUrl(row.instagram_url ?? "");
         setWebsiteUrl(row.website_url ?? "");
         const savedCity = await fetchSavedLocation("city", row.public_city_id);
-        setPublicCityState(savedCity?.state ?? null);
         setPublicCityPlace(savedCity?.place ?? null);
         setUpiId(row.upi_id ?? "");
         setUpiQrPath(row.upi_qr_path ?? null);
         setMobile(row.mobile ?? "");
-        setQrErrorReason(null);
         setVerificationStatus(row.verification_status ?? "unverified");
         setAccountStatus(row.account_status ?? "active");
 
@@ -166,24 +339,6 @@ export default function OrganiserProfile() {
     }, [load]),
   );
 
-  async function persistMediaPatch(patch: { logoPath?: string | null; qrPath?: string | null }) {
-    if (!name.trim()) return false;
-    await rpc("upsert_my_organiser_profile", {
-      p_organiser_name: name.trim(),
-      p_description: description.trim(),
-      p_logo_path: patch.logoPath ?? logo,
-      p_business_name: business.trim(),
-      p_upi_note: null,
-      p_instagram_url: null,
-      p_website_url: null,
-      p_public_city_id: null,
-      p_upi_id: null,
-      p_upi_qr_path: patch.qrPath ?? upiQrPath,
-      p_mobile: null,
-    });
-    return true;
-  }
-
   async function pickLogo() {
     setError(null);
     setStatusMessage(null);
@@ -195,6 +350,10 @@ export default function OrganiserProfile() {
         base64: true,
       });
       if (picked.canceled || !picked.assets[0]) return;
+      if (!name.trim()) {
+        router.push("/organiser/edit-profile");
+        return;
+      }
       setBusy(true);
       const asset = picked.assets[0];
       const targetOrgId = organiserId ?? profile?.organiserId;
@@ -208,12 +367,20 @@ export default function OrganiserProfile() {
       });
       setLogo(path);
       setLogoErrorReason(null);
-      const savedNow = await persistMediaPatch({ logoPath: path });
-      setStatusMessage(
-        savedNow
-          ? "Logo uploaded and saved."
-          : "Logo uploaded. Enter Display name and tap Save profile to apply.",
-      );
+      await rpc("upsert_my_organiser_profile", {
+        p_organiser_name: name.trim(),
+        p_description: description.trim(),
+        p_logo_path: path,
+        p_business_name: business.trim(),
+        p_upi_note: null,
+        p_instagram_url: null,
+        p_website_url: null,
+        p_public_city_id: null,
+        p_upi_id: null,
+        p_upi_qr_path: upiQrPath,
+        p_mobile: null,
+      });
+      setStatusMessage("Logo updated.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not upload logo.");
     } finally {
@@ -222,464 +389,282 @@ export default function OrganiserProfile() {
     }
   }
 
-  async function pickQr() {
-    setError(null);
-    setStatusMessage(null);
-    pickingMediaRef.current = true;
-    try {
-      const picked = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ["images"],
-        quality: 0.9,
-        base64: true,
-      });
-      if (picked.canceled || !picked.assets[0]) return;
-      setBusy(true);
-      const asset = picked.assets[0];
-      const targetOrgId = organiserId ?? profile?.organiserId;
-      const prepared = await prepareImageForUpload(asset, "qr");
-      const path = targetOrgId
-        ? `organisers/${targetOrgId}/qr-${Date.now()}.${prepared.ext}`
-        : `organisers/qr-${Date.now()}.${prepared.ext}`;
-      await uploadImage("yatra-media", path, prepared.uri, {
-        base64: prepared.base64,
-        skipCompression: true,
-      });
-      setUpiQrPath(path);
-      setQrErrorReason(null);
-      const savedNow = await persistMediaPatch({ qrPath: path });
-      setStatusMessage(
-        savedNow
-          ? "Payment QR uploaded and saved."
-          : "Payment QR uploaded. Enter Display name and tap Save profile to apply.",
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not upload payment QR.");
-    } finally {
-      setBusy(false);
-      pickingMediaRef.current = false;
-    }
-  }
+  const cityDisplay = publicCityPlace
+    ? [publicCityPlace.name, publicCityPlace.state].filter(Boolean).join(", ")
+    : "";
 
-  async function save() {
-    if (!name.trim()) {
-      setError("Display name is required.");
-      return;
-    }
-    const cityValidation = validateSelectedLocation({
-      label: "Public city",
-      selectedState: publicCityState,
-      selectedPlace: publicCityPlace,
-      required: false,
-    });
-    if (cityValidation) {
-      setError(cityValidation);
-      return;
-    }
-    const trimmedMobile = mobile.trim();
-    if (trimmedMobile) {
-      const digitsOnly = trimmedMobile.replace(/\D/g, "");
-      if (digitsOnly.length < 7 || digitsOnly.length > 15) {
-        setError("Enter a valid contact number (7–15 digits) or leave it blank.");
-        return;
-      }
-    }
-    setBusy(true);
-    setError(null);
-    setStatusMessage(null);
-    try {
-      const resolvedCityId = publicCityPlace
-        ? await resolveLocationId("city", publicCityPlace)
-        : null;
-      await rpc("upsert_my_organiser_profile", {
-        p_organiser_name: name.trim(),
-        p_description: description.trim(),
-        p_logo_path: logo,
-        p_business_name: business.trim(),
-        p_upi_note: null,
-        p_instagram_url: instagramUrl.trim(),
-        p_website_url: websiteUrl.trim(),
-        p_public_city_id: resolvedCityId,
-        p_upi_id: upiId.trim(),
-        p_upi_qr_path: upiQrPath,
-        p_mobile: trimmedMobile,
-      });
-      if (publicCityPlace && resolvedCityId) {
-        setPublicCityPlace({ ...publicCityPlace, id: resolvedCityId });
-      }
-      setStatusMessage("Organiser profile saved.");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save profile.");
-    } finally {
-      setBusy(false);
-    }
-  }
+  const cleanInstagram = instagramUrl.trim();
+  const cleanWebsite = websiteUrl.trim();
+  const hasInstagram = Boolean(cleanInstagram);
+  const hasWebsite = Boolean(cleanWebsite);
 
   const navbarHeight = getTravellerNavbarHeight(insets.top);
   const bottomPadding = getOrganiserBottomClearance(insets.bottom) + 22;
 
   return (
     <View style={s.root}>
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      <Animated.ScrollView
+        style={s.scroll}
+        contentContainerStyle={[s.scrollContent, { paddingBottom: bottomPadding }]}
+        showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={onScroll}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void load(true)}
+            tintColor={homeTheme.colors.PRIMARY_PURPLE}
+            colors={[homeTheme.colors.PRIMARY_PURPLE]}
+            progressViewOffset={navbarHeight}
+          />
+        }
       >
-        <Animated.ScrollView
-          style={s.scroll}
-          contentContainerStyle={[s.scrollContent, { paddingBottom: bottomPadding }]}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          scrollEventThrottle={16}
-          onScroll={onScroll}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => void load(true)}
-              tintColor={homeTheme.colors.PRIMARY_PURPLE}
-              colors={[homeTheme.colors.PRIMARY_PURPLE]}
-              progressViewOffset={navbarHeight}
-            />
-          }
+        {/* Lavender Top Header & Overview Card */}
+        <LinearGradient
+          colors={["#F6F2FC", "#EFE8FA", homeTheme.colors.SOFT_BACKGROUND]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={[s.headerWrap, { paddingTop: navbarHeight + 6 }]}
         >
-          {/* Lavender Top Header & Overview Card */}
-          <LinearGradient
-            colors={["#F6F2FC", "#EFE8FA", homeTheme.colors.SOFT_BACKGROUND]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 0, y: 1 }}
-            style={[s.headerWrap, { paddingTop: navbarHeight + 6 }]}
-          >
-            <Text style={s.title}>Organiser Profile</Text>
-            <Text style={s.subtitle}>
-              Manage your public Sangh details, verification & default UPI payment
-            </Text>
+          <Text style={s.title}>Organiser Profile</Text>
+          <Text style={s.subtitle}>
+            Manage your public organiser details, verification & default UPI payment
+          </Text>
 
-            {loading ? (
-              <View style={s.loadingCard}>
-                <ActivityIndicator color={homeTheme.colors.PRIMARY_PURPLE} />
-                <Text style={s.mutedText}>Loading profile…</Text>
-              </View>
-            ) : (
-              <View style={s.heroCard}>
-                <View style={s.logoRow}>
-                  <Pressable
-                    onPress={() => void pickLogo()}
-                    disabled={busy}
-                    style={({ pressed }) => [s.avatarWrap, pressed && { opacity: 0.9 }]}
-                  >
-                    <StorageImage
-                      path={logo}
-                      style={s.logo}
-                      contentFit="cover"
-                      onLoadFailed={(reason) =>
-                        setLogoErrorReason(reason ?? "Could not load image")
-                      }
-                      fallback={
-                        <View style={[s.logo, s.logoFallback]}>
-                          <Text style={s.logoInitials}>
-                            {(name || "JV").slice(0, 2).toUpperCase()}
-                          </Text>
-                        </View>
-                      }
-                    />
-                    <View style={s.cameraBadge}>
-                      <Camera size={12} strokeWidth={2.2} color={homeTheme.colors.WHITE} />
-                    </View>
-                  </Pressable>
-
-                  <View style={{ flex: 1, gap: 5 }}>
-                    <Text style={s.orgDisplayName} numberOfLines={1}>
-                      {name.trim() || "Organiser Name"}
-                    </Text>
-
-                    <View style={s.badgeRow}>
-                      <View
-                        style={[
-                          s.badgePill,
-                          verificationStatus === "verified" && s.badgePillSuccess,
-                        ]}
-                      >
-                        {verificationStatus === "verified" ? (
-                          <BadgeCheck
-                            size={11}
-                            strokeWidth={2.2}
-                            color={homeTheme.colors.SUCCESS}
-                          />
-                        ) : null}
-                        <Text
-                          style={[
-                            s.badgePillText,
-                            verificationStatus === "verified" && s.badgePillTextSuccess,
-                          ]}
-                        >
-                          {verificationStatus}
-                        </Text>
-                      </View>
-                      <View style={s.badgePill}>
-                        <Text style={s.badgePillText}>{accountStatus}</Text>
-                      </View>
-                    </View>
-                  </View>
-                </View>
-
-                {logoErrorReason ? (
-                  <Text style={s.mutedText}>
-                    Stored logo could not be loaded. Tap the logo to re-upload.
-                  </Text>
-                ) : null}
-
-                {/* Metrics Strip */}
-                <View style={s.metricsRow}>
-                  <View style={s.metricBox}>
-                    <View style={s.metricValRow}>
-                      <Star
-                        size={13}
-                        strokeWidth={2}
-                        color={homeTheme.colors.PRIMARY_PURPLE}
-                        fill={reviewCount > 0 ? homeTheme.colors.PRIMARY_PURPLE : "transparent"}
-                      />
-                      <Text style={s.metricValue}>
-                        {reviewCount > 0 ? rating.toFixed(1) : "New"}
-                      </Text>
-                    </View>
-                    <Text style={s.metricLabel}>
-                      {reviewCount} {reviewCount === 1 ? "review" : "reviews"}
-                    </Text>
-                  </View>
-                  <View style={s.metricDivider} />
-                  <View style={s.metricBox}>
-                    <Text style={s.metricValue}>{publishedGalleries}</Text>
-                    <Text style={s.metricLabel}>Galleries</Text>
-                  </View>
-                </View>
-
-                {profile?.organiserId ? (
-                  <View style={s.heroBtnRow}>
-                    <Pressable
-                      onPress={() =>
-                        router.push({
-                          pathname: "/organiser/preview-profile",
-                          params: { id: profile.organiserId! },
-                        })
-                      }
-                      style={({ pressed }) => [s.heroActionBtn, pressed && { opacity: 0.8 }]}
-                    >
-                      <Eye size={14} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
-                      <Text style={s.heroActionText}>Preview public</Text>
-                    </Pressable>
-
-                    <Pressable
-                      onPress={() => router.push("/organiser/reviews")}
-                      style={({ pressed }) => [s.heroActionBtn, pressed && { opacity: 0.8 }]}
-                    >
-                      <Star size={14} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
-                      <Text style={s.heroActionText}>View reviews</Text>
-                    </Pressable>
-                  </View>
-                ) : null}
-              </View>
-            )}
-          </LinearGradient>
-
-          {!loading ? (
-            <View style={s.bodyContainer}>
-              {statusMessage ? (
-                <View style={s.successBanner}>
-                  <CheckCircle2 size={15} strokeWidth={2.2} color={homeTheme.colors.SUCCESS} />
-                  <Text style={s.successText}>{statusMessage}</Text>
-                </View>
-              ) : null}
-
-              {error ? (
-                <View style={s.errorBanner}>
-                  <AlertCircle size={15} strokeWidth={2.2} color="#B42318" />
-                  <Text style={s.errorText}>{error}</Text>
-                </View>
-              ) : null}
-
-              {/* Profile Details Card */}
-              <View style={s.card}>
-                <View style={s.cardTitleRow}>
-                  <UserRound size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
-                  <Text style={s.cardTitle}>Organiser Details</Text>
-                </View>
-
-                <View style={s.fieldBlock}>
-                  <Text style={s.fieldLabel}>Display Name *</Text>
-                  <View style={s.inputWrap}>
-                    <TextInput
-                      value={name}
-                      onChangeText={setName}
-                      placeholder="Organiser display name"
-                      placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
-                      style={s.input}
-                    />
-                  </View>
-                </View>
-
-                <View style={s.fieldBlock}>
-                  <Text style={s.fieldLabel}>Business / Sangh Name</Text>
-                  <View style={s.inputWrap}>
-                    <Building2 size={14} strokeWidth={2} color={homeTheme.colors.SECONDARY_TEXT} />
-                    <TextInput
-                      value={business}
-                      onChangeText={setBusiness}
-                      placeholder="Sangh, trust, or group name"
-                      placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
-                      style={s.input}
-                    />
-                  </View>
-                </View>
-
-                <View style={s.fieldBlock}>
-                  <Text style={s.fieldLabel}>Contact Number (optional)</Text>
-                  <View style={s.inputWrap}>
-                    <Phone size={14} strokeWidth={2} color={homeTheme.colors.SECONDARY_TEXT} />
-                    <TextInput
-                      value={mobile}
-                      onChangeText={setMobile}
-                      placeholder="Optional contact number (no OTP required)"
-                      placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
-                      keyboardType="phone-pad"
-                      style={s.input}
-                    />
-                  </View>
-                </View>
-
-                <View style={s.fieldBlock}>
-                  <Text style={s.fieldLabel}>Description</Text>
-                  <View style={s.textAreaWrap}>
-                    <TextInput
-                      value={description}
-                      onChangeText={setDescription}
-                      placeholder="Tell travellers about your Trips and experience..."
-                      placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
-                      multiline
-                      style={s.textArea}
-                    />
-                  </View>
-                </View>
-
-                <StatePlacePicker
-                  label="Public city"
-                  kind="city"
-                  selectedState={publicCityState}
-                  selectedPlace={publicCityPlace}
-                  onChangeState={setPublicCityState}
-                  onChangePlace={setPublicCityPlace}
-                  placePlaceholder="Type your city or town..."
-                  allowClear
-                />
-              </View>
-
-              {/* Social Links Card */}
-              <View style={s.card}>
-                <View style={s.cardTitleRow}>
-                  <Globe size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
-                  <Text style={s.cardTitle}>Social & Website</Text>
-                </View>
-
-                <View style={s.fieldBlock}>
-                  <Text style={s.fieldLabel}>Instagram URL</Text>
-                  <View style={s.inputWrap}>
-                    <TextInput
-                      value={instagramUrl}
-                      onChangeText={setInstagramUrl}
-                      placeholder="https://instagram.com/..."
-                      placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
-                      autoCapitalize="none"
-                      style={s.input}
-                    />
-                  </View>
-                </View>
-
-                <View style={s.fieldBlock}>
-                  <Text style={s.fieldLabel}>Website URL</Text>
-                  <View style={s.inputWrap}>
-                    <TextInput
-                      value={websiteUrl}
-                      onChangeText={setWebsiteUrl}
-                      placeholder="https://..."
-                      placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
-                      autoCapitalize="none"
-                      style={s.input}
-                    />
-                  </View>
-                </View>
-              </View>
-
-              {/* UPI & Payment QR Card */}
-              <View style={s.card}>
-                <View style={s.cardTitleRow}>
-                  <QrCode size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
-                  <Text style={s.cardTitle}>Default Payment Details</Text>
-                </View>
-
-                <View style={s.fieldBlock}>
-                  <Text style={s.fieldLabel}>
-                    Default UPI ID (used across Trips unless overridden)
-                  </Text>
-                  <View style={s.inputWrap}>
-                    <TextInput
-                      value={upiId}
-                      onChangeText={setUpiId}
-                      placeholder="sangh@upi"
-                      placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
-                      autoCapitalize="none"
-                      style={s.input}
-                    />
-                  </View>
-                </View>
-
-                <View style={s.qrPreviewWrap}>
+          {loading ? (
+            <View style={s.loadingCard}>
+              <ActivityIndicator color={homeTheme.colors.PRIMARY_PURPLE} />
+              <Text style={s.mutedText}>Loading profile…</Text>
+            </View>
+          ) : (
+            <View style={s.heroCard}>
+              <View style={s.logoRow}>
+                <Pressable
+                  onPress={() => void pickLogo()}
+                  disabled={busy}
+                  style={({ pressed }) => [s.avatarWrap, pressed && { opacity: 0.9 }]}
+                >
                   <StorageImage
-                    path={upiQrPath}
-                    style={s.qrImage}
-                    contentFit="contain"
-                    onLoadFailed={(reason) => setQrErrorReason(reason ?? "Could not load image")}
+                    path={logo}
+                    style={s.logo}
+                    contentFit="cover"
+                    onLoadFailed={(reason) =>
+                      setLogoErrorReason(reason ?? "Could not load image")
+                    }
                     fallback={
-                      <View style={s.qrPlaceholder}>
-                        <QrCode size={24} strokeWidth={1.8} color={homeTheme.colors.PRIMARY_PURPLE} />
-                        <Text style={s.mutedText}>
-                          {upiQrPath && qrErrorReason
-                            ? "Stored payment QR could not be loaded. Tap below to re-upload."
-                            : "No default payment QR uploaded yet."}
+                      <View style={[s.logo, s.logoFallback]}>
+                        <Text style={s.logoInitials}>
+                          {(name || "JV").slice(0, 2).toUpperCase()}
                         </Text>
                       </View>
                     }
                   />
+                  <View style={s.cameraBadge}>
+                    <Camera size={12} strokeWidth={2.2} color={homeTheme.colors.WHITE} />
+                  </View>
+                </Pressable>
+
+                <View style={s.identityCol}>
+                  <Text style={s.orgDisplayName} numberOfLines={1}>
+                    {name.trim() || "Organiser Name"}
+                  </Text>
+
+                  {cityDisplay ? (
+                    <View style={s.cityInline}>
+                      <MapPin size={12} strokeWidth={2} color={homeTheme.colors.SECONDARY_TEXT} />
+                      <Text style={s.cityInlineText} numberOfLines={1}>
+                        {cityDisplay}
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  <View style={s.badgeRow}>
+                    <View
+                      style={[
+                        s.badgePill,
+                        verificationStatus === "verified" && s.badgePillSuccess,
+                      ]}
+                    >
+                      {verificationStatus === "verified" ? (
+                        <BadgeCheck
+                          size={11}
+                          strokeWidth={2.2}
+                          color={homeTheme.colors.SUCCESS}
+                        />
+                      ) : null}
+                      <Text
+                        style={[
+                          s.badgePillText,
+                          verificationStatus === "verified" && s.badgePillTextSuccess,
+                        ]}
+                      >
+                        {verificationStatus}
+                      </Text>
+                    </View>
+                    <View style={s.badgePill}>
+                      <Text style={s.badgePillText}>{accountStatus}</Text>
+                    </View>
+                  </View>
                 </View>
 
                 <Pressable
-                  onPress={() => void pickQr()}
-                  disabled={busy}
-                  style={({ pressed }) => [s.secondaryBtn, pressed && { opacity: 0.85 }]}
+                  style={({ pressed }) => [s.heroEditBtn, pressed && { opacity: 0.8 }]}
+                  onPress={() => router.push("/organiser/edit-profile")}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit organiser profile"
                 >
-                  <Text style={s.secondaryBtnText}>
-                    {upiQrPath ? "Replace Default Payment QR" : "Upload Default Payment QR"}
-                  </Text>
+                  <Pencil size={14} strokeWidth={2.1} color={homeTheme.colors.PRIMARY_PURPLE} />
                 </Pressable>
               </View>
 
-              <Pressable
-                onPress={() => void save()}
-                disabled={busy}
-                style={({ pressed }) => [
-                  s.saveBtn,
-                  busy && { opacity: 0.65 },
-                  pressed && !busy && { opacity: 0.9 },
-                ]}
-              >
-                {busy ? (
-                  <ActivityIndicator size="small" color={homeTheme.colors.WHITE} />
-                ) : (
-                  <Text style={s.saveBtnText}>Save Profile</Text>
-                )}
-              </Pressable>
+              {logoErrorReason ? (
+                <Text style={s.mutedText}>
+                  Stored logo could not be loaded. Tap the logo to re-upload.
+                </Text>
+              ) : null}
 
-              {/* Completed Yatras Galleries */}
-              {completedYatras.length > 0 ? (
-                <View style={s.card}>
-                  <Text style={s.cardTitle}>Completed Trips & Photo Galleries</Text>
-                  {completedYatras.map((item) => (
+              {/* Metrics Strip */}
+              <View style={s.metricsRow}>
+                <View style={s.metricBox}>
+                  <View style={s.metricValRow}>
+                    <Star
+                      size={13}
+                      strokeWidth={2}
+                      color={homeTheme.colors.PRIMARY_PURPLE}
+                      fill={reviewCount > 0 ? homeTheme.colors.PRIMARY_PURPLE : "transparent"}
+                    />
+                    <Text style={s.metricValue}>
+                      {reviewCount > 0 ? rating.toFixed(1) : "New"}
+                    </Text>
+                  </View>
+                  <Text style={s.metricLabel}>
+                    {reviewCount} {reviewCount === 1 ? "review" : "reviews"}
+                  </Text>
+                </View>
+                <View style={s.metricDivider} />
+                <View style={s.metricBox}>
+                  <Text style={s.metricValue}>{publishedGalleries}</Text>
+                  <Text style={s.metricLabel}>Galleries</Text>
+                </View>
+              </View>
+
+              {profile?.organiserId ? (
+                <View style={s.heroBtnRow}>
+                  <Pressable
+                    onPress={() =>
+                      router.push({
+                        pathname: "/organiser/preview-profile",
+                        params: { id: profile.organiserId! },
+                      })
+                    }
+                    style={({ pressed }) => [s.heroActionBtn, pressed && { opacity: 0.8 }]}
+                  >
+                    <Eye size={14} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+                    <Text style={s.heroActionText}>Preview public</Text>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => router.push("/organiser/reviews")}
+                    style={({ pressed }) => [s.heroActionBtn, pressed && { opacity: 0.8 }]}
+                  >
+                    <Star size={14} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+                    <Text style={s.heroActionText}>View reviews</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+            </View>
+          )}
+        </LinearGradient>
+
+        {!loading ? (
+          <View style={s.bodyContainer}>
+            {statusMessage ? (
+              <View style={s.successBanner}>
+                <CheckCircle2 size={15} strokeWidth={2.2} color={homeTheme.colors.SUCCESS} />
+                <Text style={s.successText}>{statusMessage}</Text>
+              </View>
+            ) : null}
+
+            {error ? (
+              <View style={s.errorBanner}>
+                <AlertCircle size={15} strokeWidth={2.2} color="#B42318" />
+                <Text style={s.errorText}>{error}</Text>
+              </View>
+            ) : null}
+
+            {/* 1. Organiser Information Dropdown */}
+            <CollapsibleSectionCard
+              icon={<UserRound size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />}
+              title="Organiser Information"
+              subtitle={
+                mobile.trim() ||
+                business.trim() ||
+                cityDisplay ||
+                "View organiser & payment details"
+              }
+              accessibilityLabel="Toggle organiser information"
+            >
+              <View style={s.infoGrid}>
+                <InfoRow label="Display Name" value={name.trim() || "Not set"} />
+                <InfoRow label="Business Name" value={business.trim() || "Not set"} />
+                <InfoRow label="Contact Number" value={mobile.trim() || "Not added"} />
+                <InfoRow label="Public City" value={cityDisplay || "Not set"} />
+                <InfoRow label="Description" value={description.trim() || "Not added"} />
+                <InfoRow label="Default UPI ID" value={upiId.trim() || "Not set"} />
+                <InfoRow
+                  label="Payment QR"
+                  value={upiQrPath ? "Uploaded" : "Not uploaded"}
+                  isLast={!hasInstagram && !hasWebsite}
+                />
+              </View>
+
+              {hasInstagram || hasWebsite ? (
+                <View style={s.socialLinksCard}>
+                  {hasInstagram ? (
+                    <SocialExternalLinkRow
+                      icon={
+                        <InstagramOutlineIcon size={17} color={homeTheme.colors.PRIMARY_PURPLE} />
+                      }
+                      label="Instagram"
+                      displayText={formatInstagramDisplay(cleanInstagram)}
+                      onPress={() => void Linking.openURL(normalizeExternalUrl(cleanInstagram))}
+                      isLast={!hasWebsite}
+                    />
+                  ) : null}
+                  {hasWebsite ? (
+                    <SocialExternalLinkRow
+                      icon={
+                        <Globe size={17} strokeWidth={1.9} color={homeTheme.colors.PRIMARY_PURPLE} />
+                      }
+                      label="Website"
+                      displayText={formatWebsiteDisplay(cleanWebsite)}
+                      onPress={() => void Linking.openURL(normalizeExternalUrl(cleanWebsite))}
+                      isLast
+                    />
+                  ) : null}
+                </View>
+              ) : null}
+
+              <Pressable
+                onPress={() => router.push("/organiser/edit-profile")}
+                style={({ pressed }) => [s.dropdownEditLink, pressed && { opacity: 0.78 }]}
+              >
+                <Pencil size={13} strokeWidth={2.1} color={homeTheme.colors.PRIMARY_PURPLE} />
+                <Text style={s.dropdownEditLinkText}>Edit organiser details</Text>
+              </Pressable>
+            </CollapsibleSectionCard>
+
+            {/* 2. Completed Trips & Photo Galleries Dropdown */}
+            {completedYatras.length > 0 ? (
+              <CollapsibleSectionCard
+                icon={<Images size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />}
+                title="Completed Trips & Photo Galleries"
+                subtitle={`${completedYatras.length} completed ${completedYatras.length === 1 ? "trip" : "trips"}`}
+                accessibilityLabel="Toggle completed trips and photo galleries"
+              >
+                <View style={s.dropdownListWrap}>
+                  {completedYatras.map((item, idx) => (
                     <Pressable
                       key={item.id}
                       onPress={() =>
@@ -688,11 +673,15 @@ export default function OrganiserProfile() {
                           params: { yatraId: item.id },
                         })
                       }
-                      style={({ pressed }) => [s.yatraLinkRow, pressed && { opacity: 0.8 }]}
+                      style={({ pressed }) => [
+                        s.yatraLinkRow,
+                        idx === 0 && s.yatraLinkRowFirst,
+                        pressed && { opacity: 0.8 },
+                      ]}
                     >
                       <View style={{ flex: 1 }}>
                         <Text style={s.yatraLinkName}>{item.name}</Text>
-                        <Text style={s.mutedText}>{item.departure_date}</Text>
+                        <Text style={s.mutedTextLeft}>{item.departure_date}</Text>
                       </View>
                       <Text style={s.yatraLinkAction}>Photos</Text>
                       <ChevronRight
@@ -703,16 +692,20 @@ export default function OrganiserProfile() {
                     </Pressable>
                   ))}
                 </View>
-              ) : null}
+              </CollapsibleSectionCard>
+            ) : null}
 
-              {/* Legal & Policies */}
-              <View style={s.card}>
-                <View style={s.cardTitleRow}>
-                  <ShieldCheck size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
-                  <Text style={s.cardTitle}>Legal & Policies</Text>
-                </View>
-
-                {ORGANISER_POLICY_LIST_KEYS.map((docKey) => {
+            {/* 3. Legal & Policies Dropdown */}
+            <CollapsibleSectionCard
+              icon={
+                <ShieldCheck size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+              }
+              title="Legal & Policies"
+              subtitle="Terms, privacy & organiser agreements"
+              accessibilityLabel="Toggle legal and policies"
+            >
+              <View style={s.dropdownListWrap}>
+                {ORGANISER_POLICY_LIST_KEYS.map((docKey, idx) => {
                   const live = legalStatus?.documents.find((d) => d.document_key === docKey);
                   const meta = live ?? getSeedLegalDocument(docKey);
                   const sub =
@@ -725,12 +718,16 @@ export default function OrganiserProfile() {
                     <Pressable
                       key={docKey}
                       onPress={() => openLegalDocumentScreen(docKey)}
-                      style={({ pressed }) => [s.yatraLinkRow, pressed && { opacity: 0.8 }]}
+                      style={({ pressed }) => [
+                        s.yatraLinkRow,
+                        idx === 0 && s.yatraLinkRowFirst,
+                        pressed && { opacity: 0.8 },
+                      ]}
                     >
                       <FileText size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
                       <View style={{ flex: 1 }}>
                         <Text style={s.yatraLinkName}>{meta.title}</Text>
-                        <Text style={s.mutedText}>{sub}</Text>
+                        <Text style={s.mutedTextLeft}>{sub}</Text>
                       </View>
                       <ChevronRight
                         size={14}
@@ -756,19 +753,19 @@ export default function OrganiserProfile() {
                   />
                 </Pressable>
               </View>
+            </CollapsibleSectionCard>
 
-              {/* Log Out */}
-              <Pressable
-                onPress={() => void signOut().then(() => router.replace("/login"))}
-                style={({ pressed }) => [s.logoutBtn, pressed && { opacity: 0.88 }]}
-              >
-                <LogOut size={16} strokeWidth={2} color="#B42318" />
-                <Text style={s.logoutBtnText}>Log Out</Text>
-              </Pressable>
-            </View>
-          ) : null}
-        </Animated.ScrollView>
-      </KeyboardAvoidingView>
+            {/* Log Out */}
+            <Pressable
+              onPress={() => void signOut().then(() => router.replace("/login"))}
+              style={({ pressed }) => [s.logoutBtn, pressed && { opacity: 0.88 }]}
+            >
+              <LogOut size={16} strokeWidth={2} color="#B42318" />
+              <Text style={s.logoutBtnText}>Log Out</Text>
+            </Pressable>
+          </View>
+        ) : null}
+      </Animated.ScrollView>
 
       <OrganiserNavbar backdropOpacity={backdropOpacity} />
     </View>
@@ -834,15 +831,15 @@ const s = StyleSheet.create({
   logoRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 13,
+    gap: 12,
   },
   avatarWrap: {
     position: "relative",
   },
   logo: {
-    width: 62,
-    height: 62,
-    borderRadius: 31,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     borderWidth: 1,
     borderColor: homeTheme.colors.BORDER,
@@ -870,12 +867,29 @@ const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  identityCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 4,
+  },
   orgDisplayName: {
-    fontSize: 16,
+    fontSize: 16.5,
     lineHeight: 21,
     fontFamily: homeTheme.fonts.bold,
     fontWeight: "700",
     color: homeTheme.colors.DEEP_PURPLE,
+  },
+  cityInline: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    flexShrink: 1,
+  },
+  cityInlineText: {
+    fontSize: 12,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
+    flexShrink: 1,
   },
   badgeRow: {
     flexDirection: "row",
@@ -903,6 +917,14 @@ const s = StyleSheet.create({
   },
   badgePillTextSuccess: {
     color: homeTheme.colors.SUCCESS,
+  },
+  heroEditBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    alignItems: "center",
+    justifyContent: "center",
   },
 
   metricsRow: {
@@ -979,10 +1001,159 @@ const s = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     elevation: 1,
   },
-  cardTitleRow: {
+  accordionCard: {
+    gap: 0,
+  },
+  cardHeaderRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 7,
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  cardHeaderLeft: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    minWidth: 0,
+  },
+  cardIconBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cardSub: {
+    fontSize: 11.5,
+    lineHeight: 15,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
+    marginTop: 1,
+  },
+  headerMiniIconBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  accordionClip: {
+    overflow: "hidden",
+  },
+  infoMeasuredWrap: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+  },
+  infoDivider: {
+    marginTop: 10,
+    marginBottom: 4,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: homeTheme.colors.BORDER,
+  },
+  infoGrid: {
+    gap: 2,
+  },
+  infoRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    gap: 12,
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: homeTheme.colors.BORDER,
+  },
+  infoRowLast: {
+    borderBottomWidth: 0,
+    paddingBottom: 2,
+  },
+  infoLabel: {
+    fontSize: 12,
+    fontFamily: homeTheme.fonts.medium,
+    fontWeight: "500",
+    color: homeTheme.colors.SECONDARY_TEXT,
+  },
+  infoValue: {
+    flex: 1,
+    textAlign: "right",
+    fontSize: 12.5,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
+  },
+
+  socialLinksCard: {
+    marginTop: 8,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+    backgroundColor: homeTheme.colors.WHITE,
+    overflow: "hidden",
+  },
+  socialLinkRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: homeTheme.colors.BORDER,
+  },
+  socialLinkRowLast: {
+    borderBottomWidth: 0,
+  },
+  socialIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  socialTextCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 1,
+  },
+  socialLabel: {
+    fontSize: 13.5,
+    lineHeight: 18,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_TEXT,
+  },
+  socialValue: {
+    fontSize: 12.5,
+    lineHeight: 17,
+    fontFamily: homeTheme.fonts.medium,
+    fontWeight: "500",
+    color: homeTheme.colors.PRIMARY_PURPLE,
+    textDecorationLine: "underline",
+  },
+
+  dropdownEditLink: {
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: homeTheme.colors.BORDER,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  dropdownEditLinkText: {
+    fontSize: 12.5,
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.PRIMARY_PURPLE,
+  },
+
+  dropdownListWrap: {
+    gap: 2,
   },
   cardTitle: {
     fontSize: 14,
@@ -998,107 +1169,24 @@ const s = StyleSheet.create({
     color: homeTheme.colors.SECONDARY_TEXT,
     textAlign: "center",
   },
-
-  fieldBlock: {
-    gap: 4,
-  },
-  fieldLabel: {
+  mutedTextLeft: {
     fontSize: 11.5,
-    lineHeight: 15,
-    fontFamily: homeTheme.fonts.semibold,
-    fontWeight: "600",
-    color: homeTheme.colors.PRIMARY_TEXT,
-  },
-  inputWrap: {
-    minHeight: 42,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
-    borderWidth: 1,
-    borderColor: homeTheme.colors.BORDER,
-    borderRadius: 12,
-    paddingHorizontal: 11,
-  },
-  input: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: 13,
+    lineHeight: 16,
     fontFamily: homeTheme.fonts.regular,
-    color: homeTheme.colors.PRIMARY_TEXT,
-    paddingVertical: 8,
-  },
-  textAreaWrap: {
-    minHeight: 84,
-    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
-    borderWidth: 1,
-    borderColor: homeTheme.colors.BORDER,
-    borderRadius: 12,
-    paddingHorizontal: 11,
-    paddingVertical: 8,
-  },
-  textArea: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontFamily: homeTheme.fonts.regular,
-    color: homeTheme.colors.PRIMARY_TEXT,
-    textAlignVertical: "top",
-    minHeight: 68,
-  },
-
-  qrPreviewWrap: {
-    borderRadius: 12,
-    overflow: "hidden",
-    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
-    borderWidth: 1,
-    borderColor: homeTheme.colors.BORDER,
-  },
-  qrImage: {
-    width: "100%",
-    height: 170,
-  },
-  qrPlaceholder: {
-    padding: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-  },
-
-  secondaryBtn: {
-    height: 42,
-    borderRadius: 12,
-    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  secondaryBtnText: {
-    fontSize: 12.5,
-    fontFamily: homeTheme.fonts.semibold,
-    fontWeight: "600",
-    color: homeTheme.colors.PRIMARY_PURPLE,
-  },
-
-  saveBtn: {
-    height: 46,
-    borderRadius: 14,
-    backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  saveBtnText: {
-    fontSize: 13.5,
-    fontFamily: homeTheme.fonts.semibold,
-    fontWeight: "600",
-    color: homeTheme.colors.WHITE,
+    color: homeTheme.colors.SECONDARY_TEXT,
   },
 
   yatraLinkRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    paddingTop: 9,
+    paddingVertical: 9,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: homeTheme.colors.BORDER,
+  },
+  yatraLinkRowFirst: {
+    borderTopWidth: 0,
+    paddingTop: 4,
   },
   yatraLinkName: {
     fontSize: 13.5,
