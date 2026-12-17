@@ -114,7 +114,7 @@ export default function OrganiserYatraScreen() {
       setGalleryStatus((galData as { status?: string } | null)?.status ?? null);
       setPhotoCount(pCount ?? 0);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load Yatra.");
+      setError(err instanceof Error ? err.message : "Could not load Trip.");
     } finally {
       setLoading(false);
     }
@@ -133,7 +133,7 @@ export default function OrganiserYatraScreen() {
     try {
       await rpc("set_yatra_lifecycle", { p_yatra_id: id, p_status: "registration_closed" });
       await load();
-      setMessage("Yatra marked registration closed.");
+      setMessage("Trip marked registration closed.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update status.");
     } finally {
@@ -188,11 +188,11 @@ export default function OrganiserYatraScreen() {
           {loading ? (
             <View style={styles.stateCard}>
               <ActivityIndicator color={homeTheme.colors.PRIMARY_PURPLE} />
-              <Text style={styles.stateSub}>Loading Yatra...</Text>
+              <Text style={styles.stateSub}>Loading Trip...</Text>
             </View>
           ) : !yatra ? (
             <View style={styles.stateCard}>
-              <Text style={styles.stateSub}>Yatra not found.</Text>
+              <Text style={styles.stateSub}>Trip not found.</Text>
             </View>
           ) : (
             <View style={styles.heroCard}>
@@ -261,7 +261,7 @@ export default function OrganiserYatraScreen() {
           {!loading && yatra ? (
             <>
               <View style={styles.card}>
-                <Text style={styles.sectionTitle}>Manage Yatra</Text>
+                <Text style={styles.sectionTitle}>Manage Trip</Text>
 
                 {canEditYatra ? (
                   <Pressable
@@ -276,7 +276,7 @@ export default function OrganiserYatraScreen() {
                       <FileEdit size={17} color={homeTheme.colors.WHITE} strokeWidth={2} />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.menuTitlePrimary}>Edit Yatra & itinerary</Text>
+                      <Text style={styles.menuTitlePrimary}>Edit Trip & itinerary</Text>
                       <Text style={styles.menuSubPrimary}>Route, dates, pricing, cover & UPI QR</Text>
                     </View>
                     <ChevronRight size={18} color={homeTheme.colors.WHITE} />
@@ -357,7 +357,7 @@ export default function OrganiserYatraScreen() {
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.menuTitle}>
-                        {`Post-Yatra photos (${photoCount}/10 · ${galleryStatus ?? "draft"})`}
+                        {`Post-Trip photos (${photoCount}/10 · ${galleryStatus ?? "draft"})`}
                       </Text>
                       <Text style={styles.menuSub}>
                         Upload and publish memories to your public profile
@@ -373,7 +373,7 @@ export default function OrganiserYatraScreen() {
                 {effectiveStatus === "ongoing" ? (
                   <View style={styles.lifecycleInfoBox}>
                     <Text style={styles.lifecycleInfoText}>
-                      This Yatra is currently ongoing. Editing and interest requests are locked, and
+                      This Trip is currently ongoing. Editing and interest requests are locked, and
                       it will move to Completed automatically after {yatra.return_date}.
                     </Text>
                   </View>

@@ -9,7 +9,7 @@ export default function AdminTabs() {
     >
       <Tabs.Screen name="home" options={{ title: "Overview" }} />
       <Tabs.Screen name="organisers" options={{ title: "Organisers" }} />
-      <Tabs.Screen name="yatras" options={{ title: "Yatras" }} />
+      <Tabs.Screen name="yatras" options={{ title: "Trips" }} />
       <Tabs.Screen name="more" options={{ title: "More" }} />
     </Tabs>
   );

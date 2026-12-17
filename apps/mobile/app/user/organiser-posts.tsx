@@ -113,7 +113,7 @@ export default function OrganiserPostsFeedScreen() {
               </View>
               <Text style={s.stateTitle}>No organiser posts yet</Text>
               <Text style={[s.stateBody, { textAlign: "center" }]}>
-                Photos posted by organisers after completing Yatras will appear here.
+                Photos posted by organisers after completing Trips will appear here.
               </Text>
             </View>
           ) : (

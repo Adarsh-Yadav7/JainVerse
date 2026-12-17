@@ -145,7 +145,7 @@ test("Traveller and Organiser screens implement required titles, checkboxes, and
 
   const yatraEditor = readRepoFile("apps/mobile/app/organiser/yatra/edit.tsx");
   assert.match(yatraEditor, /Food & Dietary Compliance/);
-  assert.match(yatraEditor, /Confirm & Publish Yatra/);
+  assert.match(yatraEditor, /Confirm & Publish Trip/);
   assert.match(yatraEditor, /recordYatraComplianceAcceptance/);
   assert.match(yatraEditor, /hasMaterialChanges/);
 

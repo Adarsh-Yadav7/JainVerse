@@ -355,7 +355,7 @@ export async function buildYatraExportPdf(
     color: cPurpleSoft,
   });
   const titleLines = wrapLines(payload.yatra.name, fontBold, 16, CONTENT_W - 28, 1);
-  page.drawText(titleLines[0] ?? "Yatra Data Export", {
+  page.drawText(titleLines[0] ?? "Trip Data Export", {
     x: MARGIN + 14,
     y: y - 41,
     size: 16,
@@ -379,7 +379,7 @@ export async function buildYatraExportPdf(
 
   drawSectionTitle("EXPORT SUMMARY");
   const summaryPairs: [string, string][] = [
-    ["Yatra Name", payload.yatra.name],
+    ["Trip Name", payload.yatra.name],
     ["Export Date & Time", formatIst(payload.exportedAt)],
     ["Total Participants", String(payload.participants.length)],
     ["Total Verified Payments", `${verifiedPayments.length} of ${payload.payments.length}`],
@@ -407,7 +407,7 @@ export async function buildYatraExportPdf(
   y -= summaryH + 12;
 
   // --- A. Yatra Information ---
-  drawSectionTitle("A. YATRA INFORMATION");
+  drawSectionTitle("A. TRIP INFORMATION");
   const orgDetails = [
     payload.yatra.organiserName,
     payload.yatra.businessName ? `(${payload.yatra.businessName})` : "",
@@ -418,7 +418,7 @@ export async function buildYatraExportPdf(
     .join(" ");
 
   const yatraRows: [string, string][] = [
-    ["Yatra Name", payload.yatra.name],
+    ["Trip Name", payload.yatra.name],
     ["Starting City", payload.yatra.startingCity],
     ["Destination", payload.yatra.destination],
     ["Departure Date", formatDdmmyyyy(payload.yatra.departureDate)],
@@ -469,7 +469,7 @@ export async function buildYatraExportPdf(
 
   if (payload.participants.length === 0) {
     ensureSpace(20);
-    page.drawText("No confirmed participants recorded for this Yatra.", {
+    page.drawText("No confirmed participants recorded for this Trip.", {
       x: MARGIN + 4,
       y: y - 12,
       size: 9,
@@ -548,7 +548,7 @@ export async function buildYatraExportPdf(
   drawSectionTitle(`C. PAYMENT PROOFS (${payload.payments.length})`);
   if (payload.payments.length === 0) {
     ensureSpace(20);
-    page.drawText("No payment records or transaction screenshots uploaded for this Yatra.", {
+    page.drawText("No payment records or transaction screenshots uploaded for this Trip.", {
       x: MARGIN + 4,
       y: y - 12,
       size: 9,
@@ -670,7 +670,7 @@ export async function buildYatraExportPdf(
   drawSectionTitle(`D. GROUP CHAT HISTORY (${payload.messages.length} MESSAGES)`);
   if (payload.messages.length === 0) {
     ensureSpace(20);
-    page.drawText("No group chat messages were posted in this Yatra group.", {
+    page.drawText("No group chat messages were posted in this Trip group.", {
       x: MARGIN + 4,
       y: y - 12,
       size: 9,
@@ -781,7 +781,7 @@ export async function buildYatraExportPdf(
       thickness: 0.5,
       color: cLine,
     });
-    p.drawText("JainVerse Yatra Data Archive - Handle with care", {
+    p.drawText("JainVerse Trip Data Archive - Handle with care", {
       x: MARGIN,
       y: 23,
       size: 8,

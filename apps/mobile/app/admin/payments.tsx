@@ -304,7 +304,7 @@ export default function AdminPaymentsScreen() {
       <AdminSearchBar
         value={query}
         onChangeText={setQuery}
-        placeholder="Search traveller, Yatra, organiser, receipt, or Tx ID…"
+        placeholder="Search traveller, Trip, organiser, receipt, or Tx ID…"
       />
 
       <AdminFilterBar
@@ -397,7 +397,7 @@ export default function AdminPaymentsScreen() {
           ...(yatraOptions.length > 0
             ? [
                 {
-                  title: "Yatra",
+                  title: "Trip",
                   selected: selectedYatraId,
                   onSelect: setSelectedYatraId,
                   options: yatraOptions,
@@ -445,7 +445,7 @@ export default function AdminPaymentsScreen() {
                 <AdminCard variant="muted">
                   <Text style={adminType.cardHeading}>{selectedTx.traveller_name}</Text>
                   <Text style={adminType.supporting}>
-                    Yatra: {selectedTx.yatra_name}
+                    Trip: {selectedTx.yatra_name}
                   </Text>
                   <Text style={adminType.supporting}>
                     Organiser: {selectedTx.organiser_name}
@@ -533,7 +533,7 @@ export default function AdminPaymentsScreen() {
         }
         reasonPlaceholder={
           refundModal?.mode === "initiate"
-            ? "e.g. Emergency Yatra cancellation"
+            ? "e.g. Emergency Trip cancellation"
             : "e.g. rfnd_... or bank UTR"
         }
         busy={Boolean(refundModal && busyId === refundModal.row.id)}

@@ -17,15 +17,15 @@ export type HomeBannerItem = {
 export const HOME_BANNERS: HomeBannerItem[] = [
   {
     id: "shikharji",
-    title: "EXPLORE JAIN YATRAS",
-    subtitle: "Join spiritual journeys to sacred Jain pilgrimage sites.",
+    title: "EXPLORE GROUP TRIPS",
+    subtitle: "Join curated journeys to memorable destinations across India.",
     cta: "Explore Now →",
     siteLabel: "Shri Sammed Shikharji",
     image: require("../../../assets/banners/shikharji.jpg"),
   },
   {
     id: "palitana",
-    title: "SACRED SHATRUNJAYA",
+    title: "PALITANA & HILLS",
     subtitle: "Walk the serene marble paths of Palitana with trusted organisers.",
     cta: "Explore Now →",
     siteLabel: "Palitana Temples",
@@ -34,7 +34,7 @@ export const HOME_BANNERS: HomeBannerItem[] = [
   {
     id: "ranakpur",
     title: "RANAKPUR & RAJASTHAN",
-    subtitle: "Discover timeless Jain architecture and peaceful group pilgrimages.",
+    subtitle: "Discover timeless architecture and peaceful group trips.",
     cta: "Explore Now →",
     siteLabel: "Ranakpur Temple",
     image: require("../../../assets/banners/ranakpur.jpg"),
@@ -44,7 +44,7 @@ export const HOME_BANNERS: HomeBannerItem[] = [
     title: "MOUNT GIRNAR DARSHAN",
     subtitle: "Plan safe, well-organized departures from your home city.",
     cta: "Explore Now →",
-    siteLabel: "Girnar Tirth",
+    siteLabel: "Girnar Hills",
     image: require("../../../assets/banners/girnar.jpg"),
   },
 ];

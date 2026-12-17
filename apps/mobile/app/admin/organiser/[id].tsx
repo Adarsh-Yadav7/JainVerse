@@ -270,7 +270,7 @@ export default function AdminOrganiserDetailScreen() {
       setConfirmState(null);
       setMessage(
         blocking
-          ? "Organiser blocked. Existing Yatras and bookings have been preserved."
+          ? "Organiser blocked. Existing Trips and bookings have been preserved."
           : "Organiser unblocked.",
       );
       await load(true);
@@ -340,7 +340,7 @@ export default function AdminOrganiserDetailScreen() {
                   {org.is_featured ? <AdminStatusBadge label="Featured" tone="primary" /> : null}
                 </View>
                 <Text style={adminType.supporting}>
-                  {detail.yatras.length} Yatras · {detail.complaints.length} complaints
+                  {detail.yatras.length} Trips · {detail.complaints.length} complaints
                 </Text>
               </View>
             </View>
@@ -410,7 +410,7 @@ export default function AdminOrganiserDetailScreen() {
             onChange={setTab}
             options={[
               { key: "profile", label: "Profile & UPI" },
-              { key: "yatras", label: "Yatras", count: detail.yatras.length },
+              { key: "yatras", label: "Trips", count: detail.yatras.length },
               { key: "reviews", label: "Reviews", count: detail.reviews.length },
               { key: "complaints", label: "Complaints", count: detail.complaints.length },
             ]}
@@ -474,8 +474,8 @@ export default function AdminOrganiserDetailScreen() {
           {tab === "yatras" ? (
             detail.yatras.length === 0 ? (
               <AdminEmptyState
-                title="No Yatras yet"
-                message="Yatras created by this organiser will appear here."
+                title="No Trips yet"
+                message="Trips created by this organiser will appear here."
               />
             ) : (
               <View style={{ gap: 10 }}>
@@ -563,7 +563,7 @@ export default function AdminOrganiserDetailScreen() {
         title={confirmState === "block" ? "Block organiser?" : "Unblock organiser?"}
         subtitle={
           confirmState === "block"
-            ? "Blocking immediately prevents login, creating/publishing Yatras, and managing Yatras. Existing bookings and payments are preserved."
+            ? "Blocking immediately prevents login, creating/publishing Trips, and managing Trips. Existing bookings and payments are preserved."
             : `Restore account access for ${org?.organiser_name ?? "this organiser"}?`
         }
         confirmLabel={confirmState === "block" ? "Block organiser" : "Unblock"}

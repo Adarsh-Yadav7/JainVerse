@@ -90,7 +90,7 @@ test("all 11 Traveller Home components exist with required Lucide icons, scroll 
   assert.match(heroSrc, /<Svg[\s\S]*templeFill/);
 
   const searchSrc = readRepoFile("apps/mobile/src/features/home/HomeSearchBar.tsx");
-  assert.match(searchSrc, /Search Yatra, destination, or organiser/);
+  assert.match(searchSrc, /Search trip, destination, or organiser/);
 
   const quickSrc = readRepoFile("apps/mobile/src/features/home/HomeQuickActions.tsx");
   for (const symbol of ["Landmark", "CalendarDays", "UsersRound", "Ticket", "Destinations", "Upcoming", "Organisers", "My Bookings"]) {

@@ -124,7 +124,7 @@ export function canExportYatraData(params: {
 }): { allowed: boolean; reason?: string } {
   const { status, completedAt, dataDeletionAt, tempDataDeletedAt, now = new Date() } = params;
   if (status !== "completed") {
-    return { allowed: false, reason: "Export becomes available once the Yatra is completed." };
+    return { allowed: false, reason: "Export becomes available once the Trip is completed." };
   }
   if (tempDataDeletedAt) {
     return {
@@ -135,7 +135,7 @@ export function canExportYatraData(params: {
   const deadline =
     dataDeletionAt ?? (completedAt ? computeDeletionDeadline(completedAt).toISOString() : null);
   if (!deadline) {
-    return { allowed: false, reason: "Deletion schedule is unavailable for this Yatra." };
+    return { allowed: false, reason: "Deletion schedule is unavailable for this Trip." };
   }
   if (new Date(deadline).getTime() <= now.getTime()) {
     return {
@@ -158,13 +158,13 @@ export function buildRetentionNotificationCopy(
   switch (stage) {
     case "completed_notice":
       return {
-        title: `Export Yatra data · ${yatraName}`,
-        body: `Your Yatra ${yatraName} has been completed. Its payment screenshots and group chat data will be permanently deleted on ${schedule?.dateLabel ?? "the scheduled date"} at ${schedule?.timeLabel ?? "the scheduled time"}. Export your Yatra data before then if you wish to keep a copy.`,
+        title: `Export Trip data · ${yatraName}`,
+        body: `Your Trip ${yatraName} has been completed. Its payment screenshots and group chat data will be permanently deleted on ${schedule?.dateLabel ?? "the scheduled date"} at ${schedule?.timeLabel ?? "the scheduled time"}. Export your Trip data before then if you wish to keep a copy.`,
       };
     case "reminder_24h":
       return {
         title: `24h reminder · ${yatraName}`,
-        body: `Reminder: Data related to ${yatraName} will be permanently deleted tomorrow at ${schedule?.timeLabel ?? "the scheduled time"}. Export your Yatra data before the deadline if required.`,
+        body: `Reminder: Data related to ${yatraName} will be permanently deleted tomorrow at ${schedule?.timeLabel ?? "the scheduled time"}. Export your Trip data before the deadline if required.`,
       };
     case "reminder_3h":
       return {

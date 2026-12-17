@@ -327,7 +327,7 @@ export default function AdminTravellerReportDetailScreen() {
             </View>
           </AdminCard>
 
-          <AdminSectionHeader title="Reporting organiser & Yatra" />
+          <AdminSectionHeader title="Reporting organiser & Trip" />
           <AdminCard>
             <Text style={adminType.cardHeading}>{detail.organiser.organiser_name}</Text>
             <Text style={adminType.supporting}>
@@ -336,7 +336,7 @@ export default function AdminTravellerReportDetailScreen() {
               {detail.organiser.verification_status}
             </Text>
             <Text style={adminType.supporting}>
-              Yatra: {detail.yatra.name} ({detail.yatra.destination_name || "—"}) ·{" "}
+              Trip: {detail.yatra.name} ({detail.yatra.destination_name || "—"}) ·{" "}
               {detail.yatra.departure_date} → {detail.yatra.return_date}
             </Text>
             <AdminButton

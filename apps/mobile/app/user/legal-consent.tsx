@@ -186,10 +186,10 @@ export default function TravellerLegalConsentScreen() {
               checked={marketingOptIn}
               onToggle={() => setMarketingOptIn((prev) => !prev)}
               disabled={busy}
-              accessibilityLabel="Optional: receive Yatra announcements and community updates"
+              accessibilityLabel="Optional: receive Trip announcements and community updates"
             >
               <Text style={s.optionalText}>
-                I would like to receive optional updates about new Yatras and community
+                I would like to receive optional updates about new Trips and community
                 announcements. (Optional)
               </Text>
             </LegalCheckboxRow>

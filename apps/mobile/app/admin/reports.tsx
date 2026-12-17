@@ -113,7 +113,7 @@ export default function AdminTravellerReportsScreen() {
       <AdminSearchBar
         value={query}
         onChangeText={setQuery}
-        placeholder="Search traveller, organiser, Yatra, or reason…"
+        placeholder="Search traveller, organiser, Trip, or reason…"
       />
 
       <AdminFilterBar

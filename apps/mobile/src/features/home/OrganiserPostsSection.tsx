@@ -222,7 +222,7 @@ export function OrganiserPostsSection({
       <View style={styles.headerRow}>
         <View style={styles.headerTextCol}>
           <Text style={styles.sectionTitle}>Organiser Posts</Text>
-          <Text style={styles.sectionSubtitle}>Memories from completed Yatras</Text>
+          <Text style={styles.sectionSubtitle}>Memories from completed Trips</Text>
         </View>
         <Pressable
           onPress={onViewAll}
@@ -262,7 +262,7 @@ export function OrganiserPostsSection({
           <View style={styles.stateCard}>
             <Text style={styles.stateTitle}>No organiser posts yet</Text>
             <Text style={styles.stateBody}>
-              Photos shared by organisers after completing a Yatra will appear here.
+              Photos shared by organisers after completing a Trip will appear here.
             </Text>
           </View>
         </View>

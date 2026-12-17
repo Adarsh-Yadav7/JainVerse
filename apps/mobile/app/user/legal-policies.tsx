@@ -84,7 +84,7 @@ export default function TravellerLegalPoliciesScreen() {
     if (key === "cancellation_refund_policy") {
       return acceptedVersion
         ? { text: `Accepted v${acceptedVersion}`, tone: "success" as const }
-        : { text: "Reviewed per Yatra before payment", tone: "neutral" as const };
+        : { text: "Reviewed per Trip before payment", tone: "neutral" as const };
     }
     if (needsAcceptance) {
       return { text: "Acceptance required", tone: "warning" as const };
@@ -120,7 +120,7 @@ export default function TravellerLegalPoliciesScreen() {
         >
           <Text style={s.title}>Legal & Policies</Text>
           <Text style={s.subtitle}>
-            Review JainVerse terms, privacy commitments, traveller guidelines, and Yatra policies.
+            Review JainVerse terms, privacy commitments, traveller guidelines, and Trip policies.
           </Text>
         </LinearGradient>
 
@@ -129,7 +129,7 @@ export default function TravellerLegalPoliciesScreen() {
             <ShieldCheck size={16} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
             <Text style={s.infoText}>
               You can read the Food & Dietary Policy here anytime. Formal Food & Dietary Policy
-              acceptance is collected only on the Review Before Booking step for each specific Yatra.
+              acceptance is collected only on the Review Before Booking step for each specific Trip.
             </Text>
           </View>
 
@@ -155,9 +155,9 @@ export default function TravellerLegalPoliciesScreen() {
           <View style={s.card}>
             <View style={s.prefRow}>
               <View style={{ flex: 1, gap: 2 }}>
-                <Text style={s.prefTitle}>Optional Yatra Announcements</Text>
+                <Text style={s.prefTitle}>Optional Trip Announcements</Text>
                 <Text style={s.prefSub}>
-                  Receive optional updates about new pilgrimages and community announcements.
+                  Receive optional updates about new trips and community announcements.
                 </Text>
               </View>
               <Switch

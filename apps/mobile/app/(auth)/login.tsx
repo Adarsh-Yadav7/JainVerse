@@ -131,14 +131,13 @@ export default function LoginScreen() {
               <Text style={s.brandName}>JainVerse</Text>
             </View>
 
-            <Text style={s.headline}>Your next spiritual journey begins here.</Text>
+            <Text style={s.headline}>Your next group trip begins here.</Text>
             <Text style={s.supporting}>
-              Discover sacred Jain pilgrimage destinations and travel together with trusted
-              organisers.
+              Discover memorable destinations and travel together with trusted organisers.
             </Text>
           </View>
 
-          {/* ── COMPACT PILGRIMAGE VISUAL ────────────────────────────────── */}
+          {/* ── COMPACT DESTINATION VISUAL ───────────────────────────────── */}
           <View style={s.visualCard}>
             <Image source={SHIKHARJI_BANNER} style={StyleSheet.absoluteFill} contentFit="cover" />
             <LinearGradient
@@ -146,7 +145,7 @@ export default function LoginScreen() {
               style={StyleSheet.absoluteFill}
             />
             <View style={s.visualCaptionWrap}>
-              <Text style={s.visualTag}>SACRED TIRTHS</Text>
+              <Text style={s.visualTag}>FEATURED DESTINATIONS</Text>
               <Text style={s.visualCaption}>Shikharji · Palitana · Girnar · Ranakpur</Text>
             </View>
           </View>
@@ -156,7 +155,7 @@ export default function LoginScreen() {
             <View style={s.authCard}>
               <Text style={s.cardTitle}>Welcome to JainVerse</Text>
               <Text style={s.cardSubtitle}>
-                Sign in or create your traveller account to explore Yatras.
+                Sign in or create your traveller account to explore Trips.
               </Text>
 
               <View style={s.fieldGroup}>

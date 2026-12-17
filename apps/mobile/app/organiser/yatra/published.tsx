@@ -28,7 +28,7 @@ export default function YatraPublishedScreen() {
   }>();
 
   const isPendingReview = params.status === "pending_review";
-  const yatraName = params.name?.trim() || "Your Yatra";
+  const yatraName = params.name?.trim() || "Your Trip";
   const routeText =
     params.startingCity && params.destination
       ? `${params.startingCity} -> ${params.destination}`
@@ -68,7 +68,7 @@ export default function YatraPublishedScreen() {
 
           <View style={styles.eyebrowPill}>
             <Text style={styles.eyebrow}>
-              {isPendingReview ? "SUBMITTED FOR REVIEW" : "YATRA PUBLISHED"}
+              {isPendingReview ? "SUBMITTED FOR REVIEW" : "TRIP PUBLISHED"}
             </Text>
           </View>
 
@@ -84,9 +84,9 @@ export default function YatraPublishedScreen() {
 
         <View style={styles.body}>
           <View style={styles.summaryCard}>
-            <Text style={styles.summaryHeading}>Yatra Summary</Text>
+            <Text style={styles.summaryHeading}>Trip Summary</Text>
             <View style={styles.row}>
-              <Text style={styles.rowLabel}>Yatra Name</Text>
+              <Text style={styles.rowLabel}>Trip Name</Text>
               <Text style={styles.rowValue} numberOfLines={2}>
                 {yatraName}
               </Text>
@@ -140,10 +140,10 @@ export default function YatraPublishedScreen() {
                 }
                 style={({ pressed }) => [styles.secondaryBtn, pressed && styles.secondaryBtnPressed]}
                 accessibilityRole="button"
-                accessibilityLabel="Manage Yatra"
+                accessibilityLabel="Manage Trip"
               >
                 <Settings2 size={16} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2.2} />
-                <Text style={styles.secondaryBtnText}>Manage Yatra</Text>
+                <Text style={styles.secondaryBtnText}>Manage Trip</Text>
               </Pressable>
             ) : null}
           </View>

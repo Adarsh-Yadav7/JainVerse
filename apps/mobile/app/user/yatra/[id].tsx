@@ -116,7 +116,7 @@ function YatraMediaImage({
         <Text style={s.coverFallbackTitle} numberOfLines={2}>
           {fallbackLabel}
         </Text>
-        <Text style={s.coverFallbackSub}>Sacred Jain Yatra</Text>
+        <Text style={s.coverFallbackSub}>Curated Group Trip</Text>
       </View>
     );
   }
@@ -422,9 +422,9 @@ export default function YatraDetailScreen() {
           showBack
         />
         <View style={[s.loadingCenter, { paddingTop: navbarHeight }]}>
-          <Text style={s.loadingTitle}>Yatra not found</Text>
+          <Text style={s.loadingTitle}>Trip not found</Text>
           <Text style={s.loadingSub}>
-            This Yatra may have been removed or is no longer available.
+            This Trip may have been removed or is no longer available.
           </Text>
           <Pressable
             onPress={() => (router.canGoBack() ? router.back() : router.replace("/user/home"))}
@@ -607,7 +607,7 @@ export default function YatraDetailScreen() {
           {/* About This Yatra */}
           {yatra.description ? (
             <View style={s.sectionBlock}>
-              <SectionHeading title="About this Yatra" />
+              <SectionHeading title="About this Trip" />
               <View style={s.card}>
                 <Text style={s.paragraph}>{String(yatra.description)}</Text>
               </View>
@@ -760,7 +760,7 @@ export default function YatraDetailScreen() {
                   <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                     <Text style={s.pdfCardTitle}>Customised Itinerary (PDF)</Text>
                     <Text style={s.pdfCardSub}>
-                      Tap to view or download full Yatra details
+                      Tap to view or download full Trip details
                     </Text>
                   </View>
                   <View style={s.pdfDownloadPill}>
@@ -874,7 +874,7 @@ export default function YatraDetailScreen() {
             />
             {reviews.length === 0 ? (
               <View style={s.card}>
-                <Text style={s.mutedNote}>Reviews open after the Yatra is completed.</Text>
+                <Text style={s.mutedNote}>Reviews open after the Trip is completed.</Text>
               </View>
             ) : (
               <View style={s.reviewsList}>
@@ -967,7 +967,7 @@ export default function YatraDetailScreen() {
                   ) : null}
                 </View>
                 <Text style={s.termsAcceptText}>
-                  I accept the Yatra cancellation policy and understand organiser approval does not
+                  I accept the Trip cancellation policy and understand organiser approval does not
                   reserve a seat until payment is confirmed.
                 </Text>
               </Pressable>
@@ -984,14 +984,14 @@ export default function YatraDetailScreen() {
                   />
                   <Text style={s.noticeTitle}>
                     {metrics.effectiveStatus === "ongoing"
-                      ? "Yatra In Progress"
+                      ? "Trip In Progress"
                       : "Registration Unavailable"}
                   </Text>
                 </View>
                 <Text style={s.noticeBody}>
                   {metrics.effectiveStatus === "ongoing"
-                    ? "This Yatra is currently ongoing. New interest requests are closed."
-                    : "Registration is closed or all seats are filled for this Yatra."}
+                    ? "This Trip is currently ongoing. New interest requests are closed."
+                    : "Registration is closed or all seats are filled for this Trip."}
                 </Text>
               </View>
             ) : null}

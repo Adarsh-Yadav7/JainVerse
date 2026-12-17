@@ -183,7 +183,7 @@ export default function OrganiserGalleryScreen() {
 
   async function ensureGallery(): Promise<GalleryRow> {
     if (gallery) return gallery;
-    if (!yatraId || !organiserId) throw new Error("Missing yatra or organiser.");
+    if (!yatraId || !organiserId) throw new Error("Missing trip or organiser.");
     const { data, error: insErr } = await supabase
       .from("organiser_yatra_galleries")
       .insert({
@@ -402,7 +402,7 @@ export default function OrganiserGalleryScreen() {
   }
 
   function confirmDeletePhoto(photo: PhotoRow) {
-    Alert.alert("Remove photo?", "This photo will be removed from the Yatra gallery.", [
+    Alert.alert("Remove photo?", "This photo will be removed from the Trip gallery.", [
       { text: "Cancel", style: "cancel" },
       {
         text: "Remove",
@@ -459,7 +459,7 @@ export default function OrganiserGalleryScreen() {
           >
             <View style={styles.heroTopRow}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.pageTitle}>Post-Yatra Photos</Text>
+                <Text style={styles.pageTitle}>Post-Trip Photos</Text>
                 {yatra ? <Text style={styles.pageSubtitle}>{yatra.name}</Text> : null}
               </View>
               <View style={styles.countBadge}>
@@ -478,7 +478,7 @@ export default function OrganiserGalleryScreen() {
               </View>
             ) : !yatra ? (
               <View style={styles.stateCard}>
-                <Text style={styles.stateSub}>Yatra not found.</Text>
+                <Text style={styles.stateSub}>Trip not found.</Text>
               </View>
             ) : (
               <>
@@ -486,17 +486,17 @@ export default function OrganiserGalleryScreen() {
                   <View style={styles.warnCard}>
                     <View style={styles.warnHeaderRow}>
                       <AlertTriangle size={16} color="#92400E" strokeWidth={2.2} />
-                      <Text style={styles.warnTitle}>Yatra must be completed first</Text>
+                      <Text style={styles.warnTitle}>Trip must be completed first</Text>
                     </View>
                     <Text style={styles.warnBody}>
-                      Post-Yatra photos unlock automatically once the Yatra ends and moves to the
+                      Post-Trip photos unlock automatically once the Trip ends and moves to the
                       Completed state after {yatra.return_date}.
                     </Text>
                     <Pressable
                       onPress={() => router.back()}
                       style={({ pressed }) => [styles.secondaryBtn, pressed && { opacity: 0.85 }]}
                     >
-                      <Text style={styles.secondaryBtnText}>Go back to Yatra</Text>
+                      <Text style={styles.secondaryBtnText}>Go back to Trip</Text>
                     </Pressable>
                   </View>
                 ) : !returnDatePassed ? (
@@ -506,7 +506,7 @@ export default function OrganiserGalleryScreen() {
                       <Text style={styles.warnTitle}>Return date not reached yet</Text>
                     </View>
                     <Text style={styles.warnBody}>
-                      Return date is {yatra.return_date}. Photos unlock once the Yatra finishes on
+                      Return date is {yatra.return_date}. Photos unlock once the Trip finishes on
                       or before today.
                     </Text>
                   </View>
@@ -541,7 +541,7 @@ export default function OrganiserGalleryScreen() {
                       style={[styles.input, styles.noteInput]}
                       value={galleryCaption}
                       onChangeText={setGalleryCaption}
-                      placeholder="Share a short note about this completed Yatra"
+                      placeholder="Share a short note about this completed Trip"
                       placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
                       multiline
                       textAlignVertical="top"
@@ -665,7 +665,7 @@ export default function OrganiserGalleryScreen() {
                     </View>
                     <Text style={styles.stateTitle}>No photos yet</Text>
                     <Text style={styles.stateSub}>
-                      Upload up to {MAX_PHOTOS} JPG, PNG, or WebP photos from this completed Yatra.
+                      Upload up to {MAX_PHOTOS} JPG, PNG, or WebP photos from this completed Trip.
                       Published photos appear on your organiser profile and the traveller Home feed.
                     </Text>
                   </View>

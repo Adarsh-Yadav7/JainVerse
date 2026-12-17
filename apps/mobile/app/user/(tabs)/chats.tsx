@@ -34,7 +34,7 @@ import { homeTheme } from "@/src/theme";
 
 const FILTER_TABS: { key: ChatFilterKey; label: string }[] = [
   { key: "all", label: "All" },
-  { key: "groups", label: "Yatra Groups" },
+  { key: "groups", label: "Trip Groups" },
   { key: "organisers", label: "Organisers" },
 ];
 
@@ -189,10 +189,10 @@ export default function ChatsScreen() {
           return {
             threadId: t.id,
             yatraId: t.yatra_id,
-            yatraName: yatra?.name ?? "Yatra Group",
+            yatraName: yatra?.name ?? "Trip Group",
             coverPath: yatra?.cover_path ?? null,
             organiserId: yatra?.organiser_id ?? null,
-            organiserName: yatra?.organiser_name ?? "Yatra Organiser",
+            organiserName: yatra?.organiser_name ?? "Trip Organiser",
             organiserLogoPath: yatra?.organiser_logo ?? null,
             organiserVerified: yatra?.verification_status === "verified",
             routeLabel,
@@ -293,7 +293,7 @@ export default function ChatsScreen() {
           <View style={s.headerTextWrap}>
             <Text style={s.title}>Chats</Text>
             <Text style={s.subtitle}>
-              Your Yatra group conversations and organiser updates
+              Your Trip group conversations and organiser updates
             </Text>
           </View>
         </LinearGradient>
@@ -305,7 +305,7 @@ export default function ChatsScreen() {
             <TextInput
               value={searchQuery}
               onChangeText={setSearchQuery}
-              placeholder="Search Yatra, organiser, destination or message..."
+              placeholder="Search Trip, organiser, destination or message..."
               placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
               style={s.searchInput}
             />
@@ -362,11 +362,11 @@ export default function ChatsScreen() {
             </View>
             <Text style={s.stateTitle}>No group conversations yet</Text>
             <Text style={s.stateSub}>
-              Only confirmed travellers added by the Yatra organiser appear in a group chat. Once
+              Only confirmed travellers added by the Trip organiser appear in a group chat. Once
               your seat is confirmed, your group conversation will show here.
             </Text>
             <Pressable style={s.stateBtn} onPress={() => router.push("/user/search")}>
-              <Text style={s.stateBtnText}>Explore Yatras</Text>
+              <Text style={s.stateBtnText}>Explore Trips</Text>
             </Pressable>
           </View>
         ) : visibleThreads.length === 0 ? (

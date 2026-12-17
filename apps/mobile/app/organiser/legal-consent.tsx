@@ -91,8 +91,8 @@ export default function OrganiserLegalConsentScreen() {
           </View>
           <Text style={s.title}>Organiser Terms & Responsibilities</Text>
           <Text style={s.subtitle}>
-            Welcome to JainVerse. Before publishing Yatras or uploading media, please review and
-            accept your organiser responsibilities. Food & Dietary compliance is confirmed per Yatra
+            Welcome to JainVerse. Before publishing Trips or uploading media, please review and
+            accept your organiser responsibilities. Food & Dietary compliance is confirmed per Trip
             when creating or editing listings.
           </Text>
         </LinearGradient>

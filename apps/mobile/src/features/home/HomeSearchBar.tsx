@@ -18,7 +18,7 @@ export function HomeSearchBar({ onPress }: Props) {
         onPress={onPress}
         style={({ pressed }) => [styles.pill, pressed && styles.pressed]}
         accessibilityRole="search"
-        accessibilityLabel="Search destination, or organiser"
+        accessibilityLabel="Search trip, destination, or organiser"
       >
         <LinearGradient
           colors={["rgba(255, 255, 255, 0.92)", "rgba(246, 242, 252, 0.72)"]}
@@ -32,7 +32,7 @@ export function HomeSearchBar({ onPress }: Props) {
           color={homeTheme.colors.SECONDARY_TEXT}
         />
         <Text style={styles.placeholder} numberOfLines={1}>
-          Search destination, or organiser
+          Search trip, destination, or organiser
         </Text>
       </Pressable>
     </View>

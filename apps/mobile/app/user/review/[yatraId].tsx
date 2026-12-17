@@ -82,7 +82,7 @@ export default function ReviewScreen() {
             end={{ x: 0.5, y: 1 }}
             style={[s.heroHeader, { paddingTop: navbarHeight + 10 }]}
           >
-            <Text style={s.title}>Review this Yatra</Text>
+            <Text style={s.title}>Review this Trip</Text>
             <Text style={s.subtitle}>
               Share your experience to help fellow community travellers.
             </Text>
@@ -115,7 +115,7 @@ export default function ReviewScreen() {
               <TextInput
                 value={body}
                 onChangeText={setBody}
-                placeholder="Share how the Yatra and organiser experience felt…"
+                placeholder="Share how the Trip and organiser experience felt…"
                 placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
                 multiline
                 textAlignVertical="top"

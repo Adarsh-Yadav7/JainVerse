@@ -159,7 +159,7 @@ export default function OrganiserHome() {
         >
           <Text style={s.title}>{profile?.fullName || "Dashboard"}</Text>
           <Text style={s.subtitle}>
-            Manage your Yatras, traveller requests, and group updates
+            Manage your Trips, traveller requests, and group updates
           </Text>
 
           {/* Quick Actions */}
@@ -169,7 +169,7 @@ export default function OrganiserHome() {
               style={({ pressed }) => [s.primaryCta, pressed && { opacity: 0.9 }]}
             >
               <Plus size={16} strokeWidth={2.3} color={homeTheme.colors.WHITE} />
-              <Text style={s.primaryCtaText}>Create a Yatra</Text>
+              <Text style={s.primaryCtaText}>Create a Trip</Text>
             </Pressable>
 
             <Pressable
@@ -177,7 +177,7 @@ export default function OrganiserHome() {
               style={({ pressed }) => [s.secondaryCta, pressed && { opacity: 0.85 }]}
             >
               <Calendar size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
-              <Text style={s.secondaryCtaText}>Manage Yatras</Text>
+              <Text style={s.secondaryCtaText}>Manage Trips</Text>
             </Pressable>
           </View>
         </LinearGradient>
@@ -198,7 +198,7 @@ export default function OrganiserHome() {
               {/* Upcoming Yatras */}
               <View style={s.sectionBlock}>
                 <View style={s.sectionHeaderRow}>
-                  <Text style={s.sectionTitle}>Ongoing & Upcoming Yatras</Text>
+                  <Text style={s.sectionTitle}>Ongoing & Upcoming Trips</Text>
                   <Pressable
                     onPress={() => router.push("/organiser/yatras")}
                     hitSlop={8}
@@ -219,7 +219,7 @@ export default function OrganiserHome() {
                       <Calendar size={18} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
                     </View>
                     <Text style={s.stateSub}>
-                      No ongoing or upcoming Yatras scheduled yet. Tap Create a Yatra above to start one.
+                      No ongoing or upcoming Trips scheduled yet. Tap Create a Trip above to start one.
                     </Text>
                   </View>
                 ) : (

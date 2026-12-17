@@ -304,7 +304,7 @@ export default function OrganiserGroupChats() {
         >
           <Text style={s.title}>Group Chats</Text>
           <Text style={s.subtitle}>
-            Yatra groups open automatically when a Yatra is published
+            Trip groups open automatically when a Trip is published
           </Text>
         </LinearGradient>
 
@@ -314,7 +314,7 @@ export default function OrganiserGroupChats() {
             <TextInput
               value={query}
               onChangeText={setQuery}
-              placeholder="Search by Yatra or destination..."
+              placeholder="Search by Trip or destination..."
               placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
               style={s.searchInput}
             />
@@ -336,7 +336,7 @@ export default function OrganiserGroupChats() {
           {loading && groups.length === 0 ? (
             <View style={s.stateCard}>
               <ActivityIndicator color={homeTheme.colors.PRIMARY_PURPLE} />
-              <Text style={s.stateSub}>Loading Yatra group chats…</Text>
+              <Text style={s.stateSub}>Loading Trip group chats…</Text>
             </View>
           ) : filtered.length === 0 ? (
             <View style={s.stateCard}>
@@ -348,19 +348,19 @@ export default function OrganiserGroupChats() {
                 />
               </View>
               <Text style={s.emptyTitle}>
-                {groups.length === 0 ? "No Yatra group chats yet" : "No groups match your search"}
+                {groups.length === 0 ? "No Trip group chats yet" : "No groups match your search"}
               </Text>
               <Text style={s.stateSub}>
                 {groups.length === 0
-                  ? "Publish a Yatra to automatically create its group chat. Confirmed travellers appear here."
-                  : "Try another Yatra name or destination."}
+                  ? "Publish a Trip to automatically create its group chat. Confirmed travellers appear here."
+                  : "Try another Trip name or destination."}
               </Text>
               {groups.length === 0 ? (
                 <Pressable
                   style={s.primaryBtn}
                   onPress={() => router.push("/organiser/yatras")}
                 >
-                  <Text style={s.primaryBtnText}>Create or manage Yatras</Text>
+                  <Text style={s.primaryBtnText}>Create or manage Trips</Text>
                 </Pressable>
               ) : null}
             </View>

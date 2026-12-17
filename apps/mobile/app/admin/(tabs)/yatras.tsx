@@ -77,7 +77,7 @@ export default function AdminYatrasScreen() {
       const data = await rpc<AdminYatraRow[]>("admin_list_yatras");
       setRows(data ?? []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load Yatras.");
+      setError(err instanceof Error ? err.message : "Could not load Trips.");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -173,7 +173,7 @@ export default function AdminYatrasScreen() {
       setMessage(`Updated "${row.name}" (${action}).`);
       await load(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not update Yatra.");
+      setError(err instanceof Error ? err.message : "Could not update Trip.");
     } finally {
       setBusy(false);
     }
@@ -182,7 +182,7 @@ export default function AdminYatrasScreen() {
   function menuActionsFor(row: AdminYatraRow): ActionMenuItem[] {
     const actions: ActionMenuItem[] = [
       {
-        label: "Inspect Yatra",
+        label: "Inspect Trip",
         subtitle: "View participants, interests, payments & complaints",
         onPress: () =>
           router.push({ pathname: "/admin/yatra/[id]", params: { id: row.id } }),
@@ -207,7 +207,7 @@ export default function AdminYatrasScreen() {
 
     if (row.is_hidden || row.status === "draft") {
       actions.push({
-        label: "Republish Yatra",
+        label: "Republish Trip",
         subtitle: "Make visible to travellers again",
         tone: "primary",
         onPress: () => setConfirmAction({ row, action: "republish" }),
@@ -216,7 +216,7 @@ export default function AdminYatrasScreen() {
 
     if (row.status !== "cancelled" && row.status !== "completed") {
       actions.push({
-        label: "Cancel Yatra",
+        label: "Cancel Trip",
         subtitle: "Emergency cancel with reason; preserves refund records",
         tone: "destructive",
         onPress: () => setConfirmAction({ row, action: "cancel" }),
@@ -243,7 +243,7 @@ export default function AdminYatrasScreen() {
       onRefresh={() => void load(true)}
       header={
         <AdminPageHeader
-          title="Yatras"
+          title="Trips"
           subtitle="Inspect listings, monitor bookings & complaints, and moderate visibility."
         />
       }
@@ -282,8 +282,8 @@ export default function AdminYatrasScreen() {
         <AdminErrorState message={error} onRetry={() => void load()} />
       ) : visible.length === 0 ? (
         <AdminEmptyState
-          title="No matching Yatras"
-          message="Clear active search terms or advanced filters to see all Yatras."
+          title="No matching Trips"
+          message="Clear active search terms or advanced filters to see all Trips."
           actionLabel="Reset filters"
           onAction={resetAllFilters}
         />
@@ -317,7 +317,7 @@ export default function AdminYatrasScreen() {
 
       <AdminFilterSheet
         visible={filterSheetOpen}
-        title="Filter & sort Yatras"
+        title="Filter & sort Trips"
         onReset={resetAllFilters}
         onClose={() => setFilterSheetOpen(false)}
         groups={[
@@ -384,7 +384,7 @@ export default function AdminYatrasScreen() {
 
       <AdminActionMenu
         visible={Boolean(menuRow)}
-        title={menuRow?.name ?? "Yatra actions"}
+        title={menuRow?.name ?? "Trip actions"}
         subtitle={
           menuRow
             ? `${menuRow.starting_city_name} → ${menuRow.destination_name}`
@@ -403,22 +403,22 @@ export default function AdminYatrasScreen() {
               ? `Hide "${confirmAction.row.name}"?`
               : confirmAction?.action === "republish"
                 ? `Republish "${confirmAction.row.name}"?`
-                : `Unpublish "${confirmAction?.row.name ?? "Yatra"}"?`
+                : `Unpublish "${confirmAction?.row.name ?? "Trip"}"?`
         }
         subtitle={
           confirmAction?.action === "cancel"
             ? "Emergency cancellation notifies all confirmed participants and preserves booking & payment records for refund handling."
             : confirmAction?.action === "hide"
-              ? "Hiding removes the Yatra from public listings and blocks the organiser from republishing it until Admin restores it."
+              ? "Hiding removes the Trip from public listings and blocks the organiser from republishing it until Admin restores it."
               : confirmAction?.action === "republish"
-                ? "Restore this Yatra to published listings?"
-                : "Move this Yatra back to draft so it is hidden from search?"
+                ? "Restore this Trip to published listings?"
+                : "Move this Trip back to draft so it is hidden from search?"
         }
         confirmLabel={
           confirmAction?.action === "cancel"
-            ? "Cancel Yatra"
+            ? "Cancel Trip"
             : confirmAction?.action === "hide"
-              ? "Hide Yatra"
+              ? "Hide Trip"
               : confirmAction?.action === "republish"
                 ? "Republish"
                 : "Unpublish"

@@ -311,7 +311,7 @@ export default function EditProfileScreen() {
           >
             <Text style={s.title}>Edit Profile</Text>
             <Text style={s.subtitle}>
-              Keep your profile complete for smoother Yatra approvals
+              Keep your profile complete for smoother Trip approvals
             </Text>
 
             {/* Photo Upload Card */}

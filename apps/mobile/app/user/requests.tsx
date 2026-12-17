@@ -135,13 +135,13 @@ export default function RequestsScreen() {
               </View>
               <Text style={s.emptyTitle}>No requests yet</Text>
               <Text style={s.emptySub}>
-                When you express interest in a Yatra, its approval and seat status will appear here.
+                When you express interest in a Trip, its approval and seat status will appear here.
               </Text>
               <Pressable
                 onPress={() => router.push("/user/search")}
                 style={({ pressed }) => [s.primaryBtn, pressed && { opacity: 0.9 }]}
               >
-                <Text style={s.primaryBtnText}>Explore Yatras</Text>
+                <Text style={s.primaryBtnText}>Explore Trips</Text>
               </Pressable>
             </View>
           ) : (
@@ -155,7 +155,7 @@ export default function RequestsScreen() {
                 >
                   <View style={s.cardTopRow}>
                     <Text style={s.yatraTitle} numberOfLines={2}>
-                      {row.name || "Yatra"}
+                      {row.name || "Trip"}
                     </Text>
                     <View style={[s.statusPill, { backgroundColor: tone.bg }]}>
                       <Text style={[s.statusText, { color: tone.fg }]}>
@@ -187,7 +187,7 @@ export default function RequestsScreen() {
                       </Pressable>
                     ) : (
                       <View style={s.viewLink}>
-                        <Text style={s.viewLinkText}>View Yatra details</Text>
+                        <Text style={s.viewLinkText}>View Trip details</Text>
                         <ArrowRight size={13} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
                       </View>
                     )}

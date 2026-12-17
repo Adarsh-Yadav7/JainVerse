@@ -60,7 +60,7 @@ export function AdminOrganiserCard({
               {organiserName}
             </Text>
             <Text style={adminType.supporting} numberOfLines={1}>
-              {cityName || "No city"} · {yatraCount} {yatraCount === 1 ? "Yatra" : "Yatras"}
+              {cityName || "No city"} · {yatraCount} {yatraCount === 1 ? "Trip" : "Trips"}
               {reviewCount > 0 ? ` · ${Number(averageRating).toFixed(1)} ★ (${reviewCount})` : ""}
             </Text>
           </View>
@@ -110,7 +110,7 @@ export function AdminOrganiserCard({
           onPress={onInspect}
           style={({ pressed }) => [s.inspectBtn, pressed && { opacity: 0.72 }]}
         >
-          <Text style={s.inspectText}>Inspect profile & Yatras</Text>
+          <Text style={s.inspectText}>Inspect profile & Trips</Text>
           <ChevronRightIcon color={adminColors.primary} size={14} />
         </Pressable>
       </View>

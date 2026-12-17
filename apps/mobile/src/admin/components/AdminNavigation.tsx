@@ -18,7 +18,7 @@ type TabKey = "home" | "organisers" | "yatras" | "more";
 const TAB_CONFIG: Record<TabKey, { label: string }> = {
   home: { label: "Overview" },
   organisers: { label: "Organisers" },
-  yatras: { label: "Yatras" },
+  yatras: { label: "Trips" },
   more: { label: "More" },
 };
 

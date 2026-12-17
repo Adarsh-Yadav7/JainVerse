@@ -96,7 +96,7 @@ export default function AdminMoreScreen() {
             </IconBox>
           }
           title="Photo galleries moderation"
-          subtitle="Inspect post-Yatra albums and hide/restore photos"
+          subtitle="Inspect post-Trip albums and hide/restore photos"
           onPress={() => router.push("/admin/galleries")}
         />
       </AdminCard>

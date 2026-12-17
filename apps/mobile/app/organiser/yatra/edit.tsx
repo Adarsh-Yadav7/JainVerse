@@ -359,7 +359,7 @@ export default function YatraEditor() {
 
   function validate(forPublish = false): string | null {
     if (!profile?.organiserId) return "Organiser account not found.";
-    if (!name.trim()) return "Yatra name is required.";
+    if (!name.trim()) return "Trip name is required.";
     const cityProblem = validateSelectedLocation({
       label: "Starting city",
       selectedState: startingCityState,
@@ -413,7 +413,7 @@ export default function YatraEditor() {
           confirmResponsibility
         )
       ) {
-        return "Please select all Food & Dietary Policy and Yatra compliance confirmations.";
+        return "Please select all Food & Dietary Policy and Trip compliance confirmations.";
       }
     }
     return null;
@@ -474,7 +474,7 @@ export default function YatraEditor() {
 
   async function save(forPublish = false): Promise<string | null> {
     if (isEditLocked) {
-      setError("Editing is locked once the Yatra has started or completed.");
+      setError("Editing is locked once the Trip has started or completed.");
       return null;
     }
     setError(null);
@@ -544,13 +544,13 @@ export default function YatraEditor() {
       setStatusMessage(
         isPublishedAlready
           ? needsComplianceConfirmation
-            ? "Published Yatra updated and compliance confirmation recorded."
-            : "Yatra changes saved."
+            ? "Published Trip updated and compliance confirmation recorded."
+            : "Trip changes saved."
           : "Draft saved.",
       );
       return targetId;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save Yatra.");
+      setError(err instanceof Error ? err.message : "Could not save Trip.");
       return null;
     } finally {
       setBusy(false);
@@ -559,7 +559,7 @@ export default function YatraEditor() {
 
   async function publish() {
     if (isEditLocked) {
-      setError("This Yatra can no longer be edited or published.");
+      setError("This Trip can no longer be edited or published.");
       return;
     }
     setError(null);
@@ -597,7 +597,7 @@ export default function YatraEditor() {
 
   async function pick(kind: "cover" | "qr") {
     if (isEditLocked) {
-      setError("Editing is locked once the Yatra has started or completed.");
+      setError("Editing is locked once the Trip has started or completed.");
       return;
     }
     setError(null);
@@ -637,7 +637,7 @@ export default function YatraEditor() {
 
   async function pickItineraryPdf() {
     if (isEditLocked) {
-      setError("Editing is locked once the Yatra has started or completed.");
+      setError("Editing is locked once the Trip has started or completed.");
       return;
     }
     setError(null);
@@ -677,7 +677,7 @@ export default function YatraEditor() {
 
   async function removeItineraryPdf() {
     if (isEditLocked) {
-      setError("Editing is locked once the Yatra has started or completed.");
+      setError("Editing is locked once the Trip has started or completed.");
       return;
     }
     if (!itineraryPdfPath) return;
@@ -731,7 +731,7 @@ export default function YatraEditor() {
           >
             <View style={styles.heroTitleRow}>
               <Text style={styles.pageTitle}>
-                {isEditLocked ? "View Yatra" : yatraId ? "Edit Yatra" : "Create New Yatra"}
+                {isEditLocked ? "View Trip" : yatraId ? "Edit Trip" : "Create New Trip"}
               </Text>
               {yatraId ? (
                 <View style={styles.statusPill}>
@@ -749,8 +749,8 @@ export default function YatraEditor() {
               <View style={styles.lockBanner}>
                 <Lock size={16} color="#92400E" strokeWidth={2.2} />
                 <Text style={styles.lockBannerText}>
-                  Editing is locked because this Yatra is {effectiveStatus.replace(/_/g, " ")}.
-                  Yatra details and itinerary can only be edited before the departure date.
+                  Editing is locked because this Trip is {effectiveStatus.replace(/_/g, " ")}.
+                  Trip details and itinerary can only be edited before the departure date.
                 </Text>
               </View>
             ) : null}
@@ -772,14 +772,14 @@ export default function YatraEditor() {
             {loading ? (
               <View style={styles.stateCard}>
                 <ActivityIndicator color={homeTheme.colors.PRIMARY_PURPLE} />
-                <Text style={styles.stateSub}>Loading Yatra editor...</Text>
+                <Text style={styles.stateSub}>Loading Trip editor...</Text>
               </View>
             ) : (
               <>
                 <View style={styles.sectionCard} pointerEvents={isEditLocked ? "none" : "auto"}>
                   <Text style={styles.sectionTitle}>Basic Details & Route</Text>
                   <InputField
-                    label="Yatra name *"
+                    label="Trip name *"
                     value={name}
                     onChangeText={setName}
                     editable={!isEditLocked}
@@ -802,7 +802,7 @@ export default function YatraEditor() {
                     selectedPlace={destinationPlace}
                     onChangeState={setDestinationState}
                     onChangePlace={setDestinationPlace}
-                    placePlaceholder="Type destination city, town, or tirth..."
+                    placePlaceholder="Type destination city, town, or place..."
                   />
                 </View>
 
@@ -862,7 +862,7 @@ export default function YatraEditor() {
                     value={description}
                     onChangeText={setDescription}
                     multiline
-                    placeholder="Overview of the pilgrimage experience"
+                    placeholder="Overview of the trip experience"
                   />
                 </View>
 
@@ -1066,10 +1066,10 @@ export default function YatraEditor() {
                     <Text style={styles.foodNoticeText}>
                       • Vegetarian does not automatically mean Jain.{"\n"}
                       • Organisers must accurately disclose actual meal arrangements.{"\n"}
-                      • All meals arranged, supplied, or included in JainVerse Yatras must meet the
+                      • All meals arranged, supplied, or included in JainVerse Trips must meet the
                       exclusively vegetarian requirement (no meat, poultry, fish, seafood, or eggs).
                       {"\n"}• You must use exclusively vegetarian establishments for meals represented
-                      as JainVerse Yatra meals.
+                      as JainVerse Trip meals.
                     </Text>
                   </View>
 
@@ -1125,7 +1125,7 @@ export default function YatraEditor() {
                       <Text style={styles.fieldLabel}>
                         {hasMaterialChanges && complianceStatus?.has_compliance_record
                           ? "Updated details detected — please confirm all compliance statements *"
-                          : "Mandatory Yatra & Food Policy confirmations *"}
+                          : "Mandatory Trip & Food Policy confirmations *"}
                       </Text>
 
                       <LegalCheckboxRow
@@ -1143,7 +1143,7 @@ export default function YatraEditor() {
                             label="Food & Dietary Policy"
                             documentKey="food_dietary_policy"
                           />
-                          . I confirm that all meals arranged, supplied or included in this Yatra
+                          . I confirm that all meals arranged, supplied or included in this Trip
                           meet JainVerse&apos;s exclusively vegetarian requirement.
                         </Text>
                       </LegalCheckboxRow>
@@ -1198,10 +1198,10 @@ export default function YatraEditor() {
                           if (error) setError(null);
                         }}
                         disabled={isEditLocked || busy}
-                        accessibilityLabel="Confirm organiser responsibility for planning and conducting Yatra"
+                        accessibilityLabel="Confirm organiser responsibility for planning and conducting Trip"
                       >
                         <Text style={styles.complianceCheckText}>
-                          I understand that I am responsible for planning and conducting this Yatra
+                          I understand that I am responsible for planning and conducting this Trip
                           and complying with applicable laws.
                         </Text>
                       </LegalCheckboxRow>
@@ -1280,7 +1280,7 @@ export default function YatraEditor() {
                     >
                       <QrCode size={16} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2} />
                       <Text style={styles.secondaryActionText}>
-                        Upload Yatra QR override (optional)
+                        Upload Trip QR override (optional)
                       </Text>
                     </Pressable>
                   ) : null}
@@ -1365,7 +1365,7 @@ export default function YatraEditor() {
                     ? needsComplianceConfirmation
                       ? "Confirm & Save Changes"
                       : "Save Changes"
-                    : "Confirm & Publish Yatra"}
+                    : "Confirm & Publish Trip"}
                 </Text>
               </>
             )}

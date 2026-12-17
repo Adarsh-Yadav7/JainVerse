@@ -124,7 +124,7 @@ export default function AdminOrganiserFormScreen() {
 
       <AdminSectionHeader title="Identity & contact" />
       <AdminCard>
-        <AdminInput label="Organiser name *" value={name} onChangeText={setName} placeholder="e.g. Shri Sangh Yatra" />
+        <AdminInput label="Organiser name *" value={name} onChangeText={setName} placeholder="e.g. Horizon Group Trips" />
         <AdminInput label="Contact person" value={contact} onChangeText={setContact} placeholder="Full name" />
         <AdminInput
           label="Mobile"
@@ -175,7 +175,7 @@ export default function AdminOrganiserFormScreen() {
         />
       </AdminCard>
 
-      <AdminSectionHeader title="Default payment setup" subtitle="Applied across Yatras unless overridden" />
+      <AdminSectionHeader title="Default payment setup" subtitle="Applied across Trips unless overridden" />
       <AdminCard>
         <AdminInput
           label="Default UPI ID"

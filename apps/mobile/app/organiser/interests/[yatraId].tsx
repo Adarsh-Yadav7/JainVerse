@@ -193,7 +193,7 @@ export default function InterestsScreen() {
   }
 
   function confirmReject(row: Interest) {
-    Alert.alert("Reject interest request?", `Reject ${row.full_name}'s request for this Yatra?`, [
+    Alert.alert("Reject interest request?", `Reject ${row.full_name}'s request for this Trip?`, [
       { text: "Cancel", style: "cancel" },
       { text: "Reject", style: "destructive", onPress: () => void review(row.id, "reject") },
     ]);
@@ -368,8 +368,8 @@ export default function InterestsScreen() {
             <View style={styles.warnBadge}>
               <AlertTriangle size={15} color="#92400E" strokeWidth={2.2} />
               <Text style={styles.warnBadgeText}>
-                This Yatra is {effectiveStatus?.replace(/_/g, " ") ?? "no longer open"}. Interest
-                requests and approvals are closed once a Yatra starts.
+                This Trip is {effectiveStatus?.replace(/_/g, " ") ?? "no longer open"}. Interest
+                requests and approvals are closed once a Trip starts.
               </Text>
             </View>
           ) : null}
@@ -428,7 +428,7 @@ export default function InterestsScreen() {
                   {row.outside_age_range ? (
                     <View style={styles.warnBadge}>
                       <AlertTriangle size={13} color="#92400E" strokeWidth={2.2} />
-                      <Text style={styles.warnBadgeText}>Outside published Yatra age range</Text>
+                      <Text style={styles.warnBadgeText}>Outside published Trip age range</Text>
                     </View>
                   ) : null}
 

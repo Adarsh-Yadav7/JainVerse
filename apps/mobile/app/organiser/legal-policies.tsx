@@ -57,12 +57,12 @@ export default function OrganiserLegalPoliciesScreen() {
 
   function badgeFor(key: LegalDocumentKey, acceptedVersion?: string | null, needsAcceptance?: boolean) {
     if (key === "food_dietary_policy") {
-      return { text: "Accepted per Yatra when creating or editing", tone: "neutral" as const };
+      return { text: "Accepted per Trip when creating or editing", tone: "neutral" as const };
     }
     if (key === "cancellation_refund_policy") {
       return acceptedVersion
         ? { text: `Accepted v${acceptedVersion}`, tone: "success" as const }
-        : { text: "Disclosed per Yatra listing", tone: "neutral" as const };
+        : { text: "Disclosed per Trip listing", tone: "neutral" as const };
     }
     if (needsAcceptance) {
       return { text: "Acceptance required", tone: "warning" as const };
@@ -107,7 +107,7 @@ export default function OrganiserLegalPoliciesScreen() {
             <ShieldCheck size={16} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
             <Text style={s.infoText}>
               You can read the Food & Dietary Policy here anytime. Mandatory acceptance is collected
-              per Yatra during Yatra creation and material edits.
+              per Trip during Trip creation and material edits.
             </Text>
           </View>
 
@@ -118,7 +118,7 @@ export default function OrganiserLegalPoliciesScreen() {
             >
               <Text style={s.actionBannerTitle}>Complete Organiser Terms & Responsibilities</Text>
               <Text style={s.actionBannerSub}>
-                Accept mandatory organiser agreements to unlock Yatra publishing.
+                Accept mandatory organiser agreements to unlock Trip publishing.
               </Text>
             </Pressable>
           ) : null}

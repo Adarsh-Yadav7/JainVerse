@@ -161,15 +161,15 @@ Deno.serve(async (req) => {
       .eq("id", yatraId)
       .maybeSingle();
 
-    if (yErr || !yatra) return jsonError("Yatra not found.", 404);
+    if (yErr || !yatra) return jsonError("Trip not found.", 404);
     if (yatra.organiser_id !== organiser.id) {
-      return jsonError("Only the organiser who owns this Yatra can export its data.", 403);
+      return jsonError("Only the organiser who owns this Trip can export its data.", 403);
     }
     if (yatra.status !== "completed") {
-      return jsonError("Yatra data export is available only after completion.", 400);
+      return jsonError("Trip data export is available only after completion.", 400);
     }
     if (yatra.temp_data_deleted_at) {
-      return jsonError("Export window expired: temporary Yatra data has already been permanently deleted.", 410);
+      return jsonError("Export window expired: temporary Trip data has already been permanently deleted.", 410);
     }
 
     const deletionDeadline =
@@ -425,6 +425,6 @@ Deno.serve(async (req) => {
       },
     });
   } catch (err) {
-    return jsonError(err instanceof Error ? err.message : "Failed to generate Yatra PDF export.", 500);
+    return jsonError(err instanceof Error ? err.message : "Failed to generate Trip PDF export.", 500);
   }
 });

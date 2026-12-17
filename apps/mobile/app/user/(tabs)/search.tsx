@@ -73,7 +73,7 @@ const YATRA_CARD_SELECT = [
 ].join(", ");
 
 const QUICK_CHIPS: { key: QuickFilterKey; label: string }[] = [
-  { key: "all", label: "All Yatras" },
+  { key: "all", label: "All Trips" },
   { key: "upcoming", label: "Upcoming" },
   { key: "this_month", label: "This Month" },
   { key: "budget", label: "Budget Friendly" },
@@ -440,7 +440,7 @@ export default function TravellerSearch() {
     if (reqId !== requestIdRef.current) return;
 
     if (error) {
-      setFetchError(error.message || "Could not load Yatras. Please try again.");
+      setFetchError(error.message || "Could not load Trips. Please try again.");
     } else {
       setResults((data ?? []) as unknown as YatraCardData[]);
     }
@@ -897,7 +897,7 @@ export default function TravellerSearch() {
                   onPress={() => void executeQuery(filters)}
                 >
                   <Search size={16} strokeWidth={2.2} color={homeTheme.colors.WHITE} />
-                  <Text style={s.searchBtnText}>Search Yatras</Text>
+                  <Text style={s.searchBtnText}>Search Trips</Text>
                 </Pressable>
 
                 {activeFilterCount > 0 ? (
@@ -945,8 +945,8 @@ export default function TravellerSearch() {
         <View style={s.metaSortBar}>
           <Text style={s.resultCount}>
             {loading
-              ? "Searching Yatras..."
-              : `${results.length} ${results.length === 1 ? "Yatra" : "Yatras"} found${selectedCityName ? ` from ${selectedCityName}` : ""
+              ? "Searching Trips..."
+              : `${results.length} ${results.length === 1 ? "Trip" : "Trips"} found${selectedCityName ? ` from ${selectedCityName}` : ""
               }`}
           </Text>
 
@@ -984,7 +984,7 @@ export default function TravellerSearch() {
           </View>
         ) : fetchError ? (
           <View style={s.stateCard}>
-            <Text style={s.stateTitle}>Unable to load Yatras</Text>
+            <Text style={s.stateTitle}>Unable to load Trips</Text>
             <Text style={s.stateSub}>{fetchError}</Text>
             <Pressable style={s.stateBtn} onPress={() => void executeQuery(filters)}>
               <Text style={s.stateBtnText}>Try Again</Text>
@@ -995,10 +995,10 @@ export default function TravellerSearch() {
             <View style={s.emptyIconWrap}>
               <Search size={20} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
             </View>
-            <Text style={s.stateTitle}>No matching Yatras found</Text>
+            <Text style={s.stateTitle}>No matching Trips found</Text>
             <Text style={s.stateSub}>
               {selectedCityName
-                ? `No upcoming Yatras matched your filters from ${selectedCityName}. Try clearing filters or searching across all cities.`
+                ? `No upcoming Trips matched your filters from ${selectedCityName}. Try clearing filters or searching across all cities.`
                 : "Try broadening your destination, dates, organiser name, or budget range."}
             </Text>
             <View style={s.emptyActions}>

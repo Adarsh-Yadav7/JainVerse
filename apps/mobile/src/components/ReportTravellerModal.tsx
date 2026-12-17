@@ -16,7 +16,7 @@ const REPORT_REASONS = [
   "Misconduct or harassment",
   "Payment fraud or dispute",
   "Fake or misleading details",
-  "No-show or Yatra rule violation",
+  "No-show or Trip rule violation",
   "Spam or abusive requests",
   "Other",
 ] as const;

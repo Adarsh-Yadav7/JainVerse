@@ -126,7 +126,7 @@ export default function AdminYatraDetailScreen() {
         const res = await rpc<YatraDetailResponse>("admin_get_yatra_detail", { p_yatra_id: id });
         setDetail(res);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Could not load Yatra details.");
+        setError(err instanceof Error ? err.message : "Could not load Trip details.");
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -147,10 +147,10 @@ export default function AdminYatraDetailScreen() {
     try {
       await rpc("admin_moderate_yatra", { p_yatra_id: id, p_action: action, p_reason: reason ?? null });
       setYatraAction(null);
-      setMessage(`Yatra updated (${action}).`);
+      setMessage(`Trip updated (${action}).`);
       await load(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not update Yatra.");
+      setError(err instanceof Error ? err.message : "Could not update Trip.");
     } finally {
       setBusy(false);
     }
@@ -192,14 +192,14 @@ export default function AdminYatraDetailScreen() {
     <AdminScreen
       refreshing={refreshing}
       onRefresh={() => void load(true)}
-      topBar={{ title: y?.name ?? "Yatra details" }}
+      topBar={{ title: y?.name ?? "Trip details" }}
       header={
         <AdminPageHeader
-          title={y?.name ?? "Yatra details"}
+          title={y?.name ?? "Trip details"}
           subtitle={
             y
               ? `${y.starting_city_name} → ${y.destination_name} · ${y.departure_date} to ${y.return_date}`
-              : "Loading Yatra details..."
+              : "Loading Trip details..."
           }
           right={y ? <AdminStatusBadge label={y.is_hidden ? "hidden" : y.status} /> : undefined}
         />
@@ -209,7 +209,7 @@ export default function AdminYatraDetailScreen() {
       {loading && !detail ? (
         <AdminSkeleton variant="detail" />
       ) : !y ? (
-        <AdminErrorState message={error ?? "Yatra not found."} onRetry={() => void load()} />
+        <AdminErrorState message={error ?? "Trip not found."} onRetry={() => void load()} />
       ) : (
         <>
           <View style={s.metricsRow}>
@@ -282,7 +282,7 @@ export default function AdminYatraDetailScreen() {
               {y.status !== "cancelled" && y.status !== "completed" ? (
                 <View style={{ flex: 1 }}>
                   <AdminButton
-                    label="Cancel Yatra"
+                    label="Cancel Trip"
                     variant="destructive"
                     size="sm"
                     busy={busy}
@@ -419,7 +419,7 @@ export default function AdminYatraDetailScreen() {
             detail.payments.length === 0 ? (
               <AdminEmptyState
                 title="No payments yet"
-                message="Payment records for this Yatra appear here."
+                message="Payment records for this Trip appear here."
               />
             ) : (
               <View style={{ gap: 10 }}>
@@ -450,7 +450,7 @@ export default function AdminYatraDetailScreen() {
             detail.complaints.length === 0 ? (
               <AdminEmptyState
                 title="No complaints"
-                message="No complaints have been filed for this Yatra."
+                message="No complaints have been filed for this Trip."
               />
             ) : (
               <View style={{ gap: 10 }}>
@@ -478,12 +478,12 @@ export default function AdminYatraDetailScreen() {
         visible={Boolean(yatraAction)}
         title={
           yatraAction === "cancel"
-            ? "Cancel this Yatra?"
+            ? "Cancel this Trip?"
             : yatraAction === "hide"
-              ? "Hide this Yatra?"
+              ? "Hide this Trip?"
               : yatraAction === "republish"
-                ? "Republish Yatra?"
-                : "Unpublish Yatra?"
+                ? "Republish Trip?"
+                : "Unpublish Trip?"
         }
         subtitle={
           yatraAction === "cancel"
@@ -491,14 +491,14 @@ export default function AdminYatraDetailScreen() {
             : yatraAction === "hide"
               ? "Hiding removes it from traveller Search and blocks organiser republication until Admin restores it."
               : yatraAction === "republish"
-                ? "Restore this Yatra to published listings?"
-                : "Move this Yatra to draft?"
+                ? "Restore this Trip to published listings?"
+                : "Move this Trip to draft?"
         }
         confirmLabel={
           yatraAction === "cancel"
-            ? "Cancel Yatra"
+            ? "Cancel Trip"
             : yatraAction === "hide"
-              ? "Hide Yatra"
+              ? "Hide Trip"
               : yatraAction === "republish"
                 ? "Republish"
                 : "Unpublish"
@@ -533,7 +533,7 @@ export default function AdminYatraDetailScreen() {
         reasonRequired
         reasonLabel={refundTarget?.mode === "initiate" ? "Refund reason *" : "Provider refund reference *"}
         reasonPlaceholder={
-          refundTarget?.mode === "initiate" ? "e.g. Yatra cancelled by admin" : "e.g. rfnd_... or UTR"
+          refundTarget?.mode === "initiate" ? "e.g. Trip cancelled by admin" : "e.g. rfnd_... or UTR"
         }
         busy={busy}
         onCancel={() => setRefundTarget(null)}

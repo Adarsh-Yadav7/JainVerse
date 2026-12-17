@@ -36,9 +36,9 @@ type Props = {
  * with pagination dots and loading/empty/error states.
  */
 export function FeaturedYatrasSection({
-  title = "Featured Yatras",
-  emptyTitle = "No upcoming Yatras available yet",
-  emptyBody = "Published Jain Yatras from verified organisers will appear here shortly.",
+  title = "Featured Trips",
+  emptyTitle = "No upcoming Trips available yet",
+  emptyBody = "Published Trips from verified organisers will appear here shortly.",
   yatras,
   loading,
   error,
@@ -72,7 +72,7 @@ export function FeaturedYatrasSection({
           hitSlop={10}
           style={({ pressed }) => [styles.viewAllBtn, pressed && { opacity: 0.7 }]}
           accessibilityRole="button"
-          accessibilityLabel="View all featured Yatras"
+          accessibilityLabel="View all featured Trips"
         >
           <Text style={styles.viewAllText}>View all</Text>
           <ChevronRight
@@ -90,7 +90,7 @@ export function FeaturedYatrasSection({
       ) : error ? (
         <View style={styles.carouselPad}>
           <View style={styles.stateCard}>
-            <Text style={styles.stateTitle}>Could not load Featured Yatras</Text>
+            <Text style={styles.stateTitle}>Could not load Featured Trips</Text>
             <Text style={styles.stateCopy}>{error}</Text>
             <Pressable onPress={onRetry} style={styles.retryBtn}>
               <Text style={styles.retryBtnText}>Try Again</Text>

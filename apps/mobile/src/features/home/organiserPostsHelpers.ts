@@ -56,7 +56,7 @@ export async function fetchPublishedOrganiserPosts(
     (yatrasRes.data ?? []).map((y) => [
       y.id as string,
       {
-        name: (y.name as string | null) ?? "Completed Yatra",
+        name: (y.name as string | null) ?? "Completed Trip",
         destinationName: (y.destination_name as string | null) ?? "",
       },
     ]),
@@ -104,7 +104,7 @@ export async function fetchPublishedOrganiserPosts(
       return {
         id: gal.id,
         yatraId: gal.yatra_id,
-        yatraName: yatraInfo?.name ?? "Completed Yatra",
+        yatraName: yatraInfo?.name ?? "Completed Trip",
         destinationName: yatraInfo?.destinationName ?? "",
         organiserId: gal.organiser_id,
         organiserName: orgInfo?.organiserName ?? "Organiser",

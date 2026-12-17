@@ -132,7 +132,7 @@ export default function AdminAuditLogsScreen() {
           { key: "all", label: "All" },
           { key: "organiser", label: "Organisers" },
           { key: "profile", label: "Travellers" },
-          { key: "yatra", label: "Yatras" },
+          { key: "yatra", label: "Trips" },
           { key: "moderation", label: "Moderation" },
           { key: "payment", label: "Payments" },
         ]}

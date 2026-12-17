@@ -75,7 +75,7 @@ export default function OrganiserReviewsScreen() {
       }
       setRating(Number(avg ?? 0));
       setReviewCount(Number(count ?? 0));
-      setReviews(list.map((r) => ({ ...r, yatra_name: yatraNames.get(r.yatra_id) ?? "Yatra" })));
+      setReviews(list.map((r) => ({ ...r, yatra_name: yatraNames.get(r.yatra_id) ?? "Trip" })));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load reviews.");
     } finally {
@@ -117,7 +117,7 @@ export default function OrganiserReviewsScreen() {
           <View style={styles.heroHeader}>
             <Text style={styles.pageTitle}>Reviews & Ratings</Text>
             <Text style={styles.pageSubtitle}>
-              Verified feedback from travellers who completed your Yatras.
+              Verified feedback from travellers who completed your Trips.
             </Text>
           </View>
 
@@ -162,7 +162,7 @@ export default function OrganiserReviewsScreen() {
               </View>
               <Text style={styles.stateTitle}>No reviews yet</Text>
               <Text style={styles.stateSub}>
-                Travellers can leave a 1–5 star review once a Yatra is marked completed.
+                Travellers can leave a 1–5 star review once a Trip is marked completed.
               </Text>
             </View>
           ) : (

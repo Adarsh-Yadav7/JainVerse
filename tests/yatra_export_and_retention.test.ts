@@ -88,13 +88,13 @@ test("retention notification templates match all four exact lifecycle messages",
   const completed = buildRetentionNotificationCopy("completed_notice", "Palitana Yatra", deadline);
   assert.equal(
     completed.body,
-    "Your Yatra Palitana Yatra has been completed. Its payment screenshots and group chat data will be permanently deleted on 15 December 2026 at 6:00 PM. Export your Yatra data before then if you wish to keep a copy.",
+    "Your Trip Palitana Yatra has been completed. Its payment screenshots and group chat data will be permanently deleted on 15 December 2026 at 6:00 PM. Export your Trip data before then if you wish to keep a copy.",
   );
 
   const rem24 = buildRetentionNotificationCopy("reminder_24h", "Palitana Yatra", deadline);
   assert.equal(
     rem24.body,
-    "Reminder: Data related to Palitana Yatra will be permanently deleted tomorrow at 6:00 PM. Export your Yatra data before the deadline if required.",
+    "Reminder: Data related to Palitana Yatra will be permanently deleted tomorrow at 6:00 PM. Export your Trip data before the deadline if required.",
   );
 
   const rem3 = buildRetentionNotificationCopy("reminder_3h", "Palitana Yatra", deadline);

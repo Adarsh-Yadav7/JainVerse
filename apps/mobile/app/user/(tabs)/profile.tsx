@@ -368,7 +368,7 @@ export default function ProfileScreen() {
           : meta?.destination_name ?? "";
       return {
         ...p,
-        yatraName: meta?.name ?? "Yatra",
+        yatraName: meta?.name ?? "Trip",
         routeLabel,
         bookingStatus: booking?.status ?? (p.status === "succeeded" ? "confirmed" : "pending"),
       };
@@ -381,9 +381,9 @@ export default function ProfileScreen() {
         const meta = yatraMap.get(r.yatra_id);
         return {
           ...r,
-          yatraName: meta?.name ?? "Completed Yatra",
+          yatraName: meta?.name ?? "Completed Trip",
           organiserName:
-            organiserNames.get(r.organiser_id) ?? meta?.organiser_name ?? "Yatra Organiser",
+            organiserNames.get(r.organiser_id) ?? meta?.organiser_name ?? "Trip Organiser",
         };
       }),
     [reviews, yatraMap, organiserNames],
@@ -405,7 +405,7 @@ export default function ProfileScreen() {
   const bottomPadding = getTravellerBottomClearance(insets.bottom) + 22;
 
   const sectionTabs: { key: ProfileSectionTab; label: string }[] = [
-    { key: "yatras", label: "Yatras" },
+    { key: "yatras", label: "Trips" },
     { key: "receipts", label: "Receipts" },
     { key: "reviews", label: "Reviews" },
     { key: "settings", label: "Settings" },
@@ -482,7 +482,7 @@ export default function ProfileScreen() {
             <View style={s.statsRow}>
               <Pressable style={s.statBox} onPress={() => setActiveTab("yatras")}>
                 <Text style={s.statValue}>{myYatras.length}</Text>
-                <Text style={s.statLabel}>Yatras</Text>
+                <Text style={s.statLabel}>Trips</Text>
               </Pressable>
               <View style={s.statDivider} />
               <Pressable style={s.statBox} onPress={() => setActiveTab("receipts")}>
@@ -535,7 +535,7 @@ export default function ProfileScreen() {
                     </Text>
                     <Text style={s.completionSub} numberOfLines={1}>
                       {completion.isComplete
-                        ? "All details completed for Yatra requests"
+                        ? "All details completed for Trip requests"
                         : `Missing: ${completion.missingFields.join(", ")}`}
                     </Text>
                   </View>
@@ -701,11 +701,11 @@ export default function ProfileScreen() {
                   <View style={s.emptyIconBox}>
                     <Compass size={20} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
                   </View>
-                  <Text style={s.emptyTitle}>No Yatras in this category</Text>
+                  <Text style={s.emptyTitle}>No Trips in this category</Text>
                   <Text style={s.emptySub}>
                     {yatraFilter === "all"
-                      ? "Explore upcoming Yatras and express interest to start planning your pilgrimage."
-                      : `You don't have any Yatras under "${YATRA_FILTER_CHIPS.find((c) => c.key === yatraFilter)?.label}".`}
+                      ? "Explore upcoming Trips and express interest to start planning your journey."
+                      : `You don't have any Trips under "${YATRA_FILTER_CHIPS.find((c) => c.key === yatraFilter)?.label}".`}
                   </Text>
                   <Pressable style={s.primaryBtn} onPress={() => router.push("/user/search")}>
                     <Text style={s.primaryBtnText}>Discover Trips</Text>
@@ -748,7 +748,7 @@ export default function ProfileScreen() {
                   </View>
                   <Text style={s.emptyTitle}>No payment receipts yet</Text>
                   <Text style={s.emptySub}>
-                    Completed Yatra payments and receipts appear here once your interest request is
+                    Completed Trip payments and receipts appear here once your interest request is
                     approved and paid.
                   </Text>
                 </View>
@@ -771,8 +771,8 @@ export default function ProfileScreen() {
                   </View>
                   <Text style={s.emptyTitle}>No reviews submitted yet</Text>
                   <Text style={s.emptySub}>
-                    After completing a confirmed Yatra, you can share a rating and review from My
-                    Yatras or the Yatra detail page.
+                    After completing a confirmed Trip, you can share a rating and review from My
+                    Trips or the Trip detail page.
                   </Text>
                 </View>
               ) : (
@@ -807,7 +807,7 @@ export default function ProfileScreen() {
                   <View style={s.prefRow}>
                     <View style={s.prefTextCol}>
                       <Text style={s.prefLabel}>Discovery Updates</Text>
-                      <Text style={s.prefSub}>New Yatras from your city & destinations</Text>
+                      <Text style={s.prefSub}>New Trips from your city & destinations</Text>
                     </View>
                     <Switch
                       value={Boolean(profile?.notifyDiscovery)}
@@ -865,7 +865,7 @@ export default function ProfileScreen() {
                 </View>
 
                 <Text style={s.privacyText}>
-                  Public Yatra profiles only display your photo, full name, home city, and
+                  Public Trip profiles only display your photo, full name, home city, and
                   occupation. Phone number, email, date of birth, and emergency contact details
                   stay private.
                 </Text>
@@ -876,7 +876,7 @@ export default function ProfileScreen() {
                     const meta = live ?? getSeedLegalDocument(docKey);
                     const versionLabel =
                       docKey === "food_dietary_policy"
-                        ? `v${meta.version} · Accepted per Yatra booking`
+                        ? `v${meta.version} · Accepted per Trip booking`
                         : live?.accepted_version
                           ? `Accepted v${live.accepted_version}`
                           : `v${meta.version}`;
@@ -995,7 +995,7 @@ export default function ProfileScreen() {
                   label="Receipt Number"
                   value={selectedReceipt.receipt_number || "Pending"}
                 />
-                <InfoRow label="Yatra" value={selectedReceipt.yatraName} />
+                <InfoRow label="Trip" value={selectedReceipt.yatraName} />
                 {selectedReceipt.routeLabel ? (
                   <InfoRow label="Route" value={selectedReceipt.routeLabel} />
                 ) : null}

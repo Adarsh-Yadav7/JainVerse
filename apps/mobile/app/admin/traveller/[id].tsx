@@ -231,7 +231,7 @@ export default function AdminTravellerDetailScreen() {
 
           {tab === "bookings" ? (
             detail.bookings.length === 0 ? (
-              <AdminEmptyState title="No bookings yet" message="Yatra bookings appear here." />
+              <AdminEmptyState title="No bookings yet" message="Trip bookings appear here." />
             ) : (
               <View style={{ gap: 10 }}>
                 {detail.bookings.map((b) => (
@@ -262,7 +262,7 @@ export default function AdminTravellerDetailScreen() {
             detail.interests.length === 0 ? (
               <AdminEmptyState
                 title="No interest requests"
-                message="Yatra interest requests appear here."
+                message="Trip interest requests appear here."
               />
             ) : (
               <View style={{ gap: 10 }}>

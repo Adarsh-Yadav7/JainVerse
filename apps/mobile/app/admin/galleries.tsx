@@ -131,7 +131,7 @@ export default function AdminGalleriesScreen() {
       setRows(
         list.map((g) => ({
           ...g,
-          yatra_name: yatraById.get(g.yatra_id) ?? "Yatra",
+          yatra_name: yatraById.get(g.yatra_id) ?? "Trip",
           organiser_name: orgById.get(g.organiser_id) ?? "Organiser",
           photos: photosByGal.get(g.id) ?? [],
         })),
@@ -235,7 +235,7 @@ export default function AdminGalleriesScreen() {
       ) : visible.length === 0 ? (
         <AdminEmptyState
           title="No matching galleries"
-          message="Organiser post-Yatra photo galleries appear here once uploaded."
+          message="Organiser post-Trip photo galleries appear here once uploaded."
         />
       ) : (
         <View style={{ gap: 12 }}>

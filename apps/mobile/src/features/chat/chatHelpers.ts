@@ -166,9 +166,9 @@ export async function fetchPublicParticipantsMap(
         result.set(m.user_id, {
           userId: m.user_id,
           memberRole: "admin",
-          displayName: organiserInfo?.organiser_name || "Yatra Organiser",
+          displayName: organiserInfo?.organiser_name || "Trip Organiser",
           photoPath: organiserInfo?.logo_path ?? null,
-          subtitle: "Yatra Organiser",
+          subtitle: "Trip Organiser",
         });
         return;
       }

@@ -52,7 +52,7 @@ export function PopularOrganisersSection({
       <View style={styles.headerRow}>
         <View style={styles.headerTextCol}>
           <Text style={styles.sectionTitle}>Popular Organisers</Text>
-          <Text style={styles.sectionSubtitle}>Trusted community Yatra organisers</Text>
+          <Text style={styles.sectionSubtitle}>Trusted community Trip organisers</Text>
         </View>
         <Pressable
           onPress={onViewAll}
@@ -136,7 +136,7 @@ export function PopularOrganisersSection({
                     ) : null}
                     <Text style={styles.metaText} numberOfLines={1}>
                       {item.completed_yatras_count}{" "}
-                      {item.completed_yatras_count === 1 ? "Yatra" : "Yatras"} completed
+                      {item.completed_yatras_count === 1 ? "Trip" : "Trips"} completed
                       {hasReviews ? ` · ${item.review_count} reviews` : ""}
                     </Text>
                   </View>

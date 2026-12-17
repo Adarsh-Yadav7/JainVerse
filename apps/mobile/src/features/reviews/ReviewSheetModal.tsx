@@ -19,7 +19,7 @@ import { homeTheme } from "@/src/theme";
 const RATING_LABELS: Record<number, string> = {
   1: "Needs improvement",
   2: "Fair experience",
-  3: "Good Yatra",
+  3: "Good Trip",
   4: "Very good experience",
   5: "Wonderful experience",
 };
@@ -117,7 +117,7 @@ export function ReviewSheetModal({
             <View style={s.headerRow}>
               <View style={s.headerCopy}>
                 <Text style={s.title}>
-                  {isEditing ? "Edit your review" : "Rate & review Yatra"}
+                  {isEditing ? "Edit your review" : "Rate & review Trip"}
                 </Text>
                 {yatraName ? (
                   <Text style={s.subtitle} numberOfLines={2}>

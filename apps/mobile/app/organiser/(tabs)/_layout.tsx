@@ -8,7 +8,7 @@ export default function OrganiserTabs() {
       tabBar={(props) => <OrganiserBottomNavigation {...props} />}
     >
       <Tabs.Screen name="home" options={{ title: "Home" }} />
-      <Tabs.Screen name="yatras" options={{ title: "Yatras" }} />
+      <Tabs.Screen name="yatras" options={{ title: "Trips" }} />
       <Tabs.Screen name="chats" options={{ title: "Chats" }} />
       <Tabs.Screen name="profile" options={{ title: "Profile" }} />
     </Tabs>

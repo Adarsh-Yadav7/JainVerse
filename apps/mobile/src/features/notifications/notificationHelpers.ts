@@ -69,7 +69,7 @@ export const NOTIFICATION_FILTERS: {
 }[] = [
   { key: "all", label: "All" },
   { key: "unread", label: "Unread" },
-  { key: "yatra_updates", label: "Yatra Updates" },
+  { key: "yatra_updates", label: "Trip Updates" },
   { key: "booking_payments", label: "Booking & Payments" },
   { key: "general", label: "General" },
 ];
@@ -155,9 +155,9 @@ export function getNotificationPresentation(row: NotificationRow): NotificationP
   if (row.category === "discovery" || data.event === "new_yatra") {
     return {
       iconKind: "new_yatra",
-      badgeLabel: "New Yatra",
+      badgeLabel: "New Trip",
       yatraName,
-      actionLabel: target ? "View Yatra →" : null,
+      actionLabel: target ? "View Trip →" : null,
       target,
     };
   }
@@ -177,7 +177,7 @@ export function getNotificationPresentation(row: NotificationRow): NotificationP
         iconKind: "declined",
         badgeLabel: "Request Update",
         yatraName,
-        actionLabel: target ? "View Yatra →" : null,
+        actionLabel: target ? "View Trip →" : null,
         target,
       };
     }
@@ -195,7 +195,7 @@ export function getNotificationPresentation(row: NotificationRow): NotificationP
         iconKind: "waitlist",
         badgeLabel: "Waitlisted",
         yatraName,
-        actionLabel: target ? "View Yatra →" : null,
+        actionLabel: target ? "View Trip →" : null,
         target,
       };
     }
@@ -225,15 +225,15 @@ export function getNotificationPresentation(row: NotificationRow): NotificationP
     return {
       iconKind: "yatra_update",
       badgeLabel: titleLower.includes("cancel")
-        ? "Yatra Cancelled"
+        ? "Trip Cancelled"
         : data.event === "organiser_announcement"
           ? "Organiser Announcement"
-          : "Yatra Update",
+          : "Trip Update",
       yatraName,
       actionLabel: data.thread_id
         ? "Open Group Chat →"
         : target
-          ? "View Yatra →"
+          ? "View Trip →"
           : null,
       target,
     };

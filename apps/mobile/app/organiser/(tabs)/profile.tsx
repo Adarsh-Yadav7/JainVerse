@@ -550,7 +550,7 @@ export default function OrganiserProfile() {
                     <TextInput
                       value={description}
                       onChangeText={setDescription}
-                      placeholder="Tell travellers about your Yatras and experience..."
+                      placeholder="Tell travellers about your Trips and experience..."
                       placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
                       multiline
                       style={s.textArea}
@@ -615,7 +615,7 @@ export default function OrganiserProfile() {
 
                 <View style={s.fieldBlock}>
                   <Text style={s.fieldLabel}>
-                    Default UPI ID (used across Yatras unless overridden)
+                    Default UPI ID (used across Trips unless overridden)
                   </Text>
                   <View style={s.inputWrap}>
                     <TextInput
@@ -678,7 +678,7 @@ export default function OrganiserProfile() {
               {/* Completed Yatras Galleries */}
               {completedYatras.length > 0 ? (
                 <View style={s.card}>
-                  <Text style={s.cardTitle}>Completed Yatras & Photo Galleries</Text>
+                  <Text style={s.cardTitle}>Completed Trips & Photo Galleries</Text>
                   {completedYatras.map((item) => (
                     <Pressable
                       key={item.id}
@@ -717,7 +717,7 @@ export default function OrganiserProfile() {
                   const meta = live ?? getSeedLegalDocument(docKey);
                   const sub =
                     docKey === "food_dietary_policy"
-                      ? `v${meta.version} · Confirmed per Yatra`
+                      ? `v${meta.version} · Confirmed per Trip`
                       : live?.accepted_version
                         ? `Accepted v${live.accepted_version}`
                         : `v${meta.version}`;

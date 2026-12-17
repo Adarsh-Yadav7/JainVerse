@@ -127,8 +127,8 @@ export default function ParticipantsScreen() {
       await load(true);
       setMessage(
         inGroup
-          ? `Removed ${person.full_name} from the Yatra group.`
-          : `Added ${person.full_name} to the Yatra group.`,
+          ? `Removed ${person.full_name} from the Trip group.`
+          : `Added ${person.full_name} to the Trip group.`,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update group membership.");
@@ -229,7 +229,7 @@ export default function ParticipantsScreen() {
             <View style={{ flex: 1 }}>
               <Text style={styles.pageTitle}>Confirmed Participants</Text>
               <Text style={styles.pageSubtitle}>
-                Only confirmed bookings appear here. Travellers join the Yatra group when added.
+                Only confirmed bookings appear here. Travellers join the Trip group when added.
               </Text>
             </View>
             <View style={styles.countPill}>
@@ -317,7 +317,7 @@ export default function ParticipantsScreen() {
 
           {!threadId ? (
             <Text style={styles.infoNote}>
-              The Yatra group chat is created automatically when the Yatra is published.
+              The Trip group chat is created automatically when the Trip is published.
             </Text>
           ) : null}
 
@@ -441,7 +441,7 @@ export default function ParticipantsScreen() {
                       <UserPlus size={15} color={homeTheme.colors.WHITE} strokeWidth={2.2} />
                     )}
                     <Text style={inGroup ? styles.secondaryBtnText : styles.primaryBtnText}>
-                      {inGroup ? "Remove from Yatra group" : "Add to Yatra group"}
+                      {inGroup ? "Remove from Trip group" : "Add to Trip group"}
                     </Text>
                   </Pressable>
 

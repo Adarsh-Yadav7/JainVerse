@@ -178,7 +178,7 @@ export default function AdminOverviewScreen() {
         <OverviewNavCard
           icon={<OrganisersIcon color={adminColors.primary} size={19} />}
           title="Organisers"
-          subtitle="Verify, review profiles, view Yatras, and manage organiser access."
+          subtitle="Verify, review profiles, view Trips, and manage organiser access."
           badgeLabel={typeof totalOrganisers === "number" ? `${totalOrganisers} total` : undefined}
           badgeTone="primary"
           onPress={() => router.push("/admin/organisers")}
@@ -216,7 +216,7 @@ export default function AdminOverviewScreen() {
         <OverviewNavCard
           icon={<ShieldOutlineIcon color={adminColors.primary} size={19} />}
           title="Complaints & moderation"
-          subtitle="Review open complaints, Yatra reviews, and gallery moderation."
+          subtitle="Review open complaints, Trip reviews, and gallery moderation."
           badgeLabel={
             openComplaintsCount === null
               ? undefined

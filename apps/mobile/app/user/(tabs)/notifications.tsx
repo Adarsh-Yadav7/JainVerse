@@ -252,9 +252,9 @@ export default function NotificationsScreen() {
     const label = NOTIFICATION_FILTERS.find((f) => f.key === activeFilter)?.label ?? "All";
     const sub =
       activeFilter === "unread"
-        ? "You are all caught up. New alerts for Yatras, requests and bookings will appear here."
+        ? "You are all caught up. New alerts for Trips, requests and bookings will appear here."
         : activeFilter === "yatra_updates"
-          ? "New Yatras from your home city, schedule changes, cancellations and organiser announcements appear here."
+          ? "New Trips from your home city, schedule changes, cancellations and organiser announcements appear here."
           : activeFilter === "booking_payments"
             ? "Approvals, payment confirmations, waitlists and booking updates appear here."
             : activeFilter === "general"

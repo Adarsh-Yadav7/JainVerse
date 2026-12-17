@@ -52,7 +52,7 @@ type OrgSort = "newest" | "name_asc" | "most_yatras" | "highest_rated" | "compla
 const SORT_LABELS: Record<OrgSort, string> = {
   newest: "Newest",
   name_asc: "Name A–Z",
-  most_yatras: "Most Yatras",
+  most_yatras: "Most Trips",
   highest_rated: "Top rated",
   complaints: "Complaints",
 };
@@ -167,7 +167,7 @@ export default function AdminOrganisersScreen() {
           p_reason: reason,
         });
         setMessage(
-          `Blocked ${org.organiser_name}. Existing bookings and Yatras preserved.`,
+          `Blocked ${org.organiser_name}. Existing bookings and Trips preserved.`,
         );
       } else {
         await rpc("admin_set_organiser_block", {
@@ -192,7 +192,7 @@ export default function AdminOrganisersScreen() {
     return [
       {
         label: "Inspect & edit organiser",
-        subtitle: "View Yatras, reviews, UPI QR & contact details",
+        subtitle: "View Trips, reviews, UPI QR & contact details",
         onPress: () =>
           router.push({ pathname: "/admin/organiser/[id]", params: { id: org.id } }),
       },
@@ -217,7 +217,7 @@ export default function AdminOrganisersScreen() {
           }
         : {
             label: "Unblock organiser",
-            subtitle: "Restore organiser login & Yatra management",
+            subtitle: "Restore organiser login & Trip management",
             tone: "primary",
             onPress: () => setConfirmState({ org, kind: "unblock" }),
           },
@@ -331,7 +331,7 @@ export default function AdminOrganisersScreen() {
             options: [
               { key: "newest", label: "Newest first" },
               { key: "name_asc", label: "Name (A–Z)" },
-              { key: "most_yatras", label: "Most Yatras" },
+              { key: "most_yatras", label: "Most Trips" },
               { key: "highest_rated", label: "Highest rated" },
               { key: "complaints", label: "Most open complaints" },
             ],
@@ -366,9 +366,9 @@ export default function AdminOrganisersScreen() {
         }
         subtitle={
           confirmState?.kind === "block"
-            ? "They will immediately lose account access and cannot create or manage Yatras. Existing bookings and payments remain preserved."
+            ? "They will immediately lose account access and cannot create or manage Trips. Existing bookings and payments remain preserved."
             : confirmState?.kind === "unblock"
-              ? "Restore login and Yatra management access for this organiser."
+              ? "Restore login and Trip management access for this organiser."
               : confirmState?.kind === "verify"
                 ? "Grant verified organiser badge across listings."
                 : "Remove verified badge from public profiles."

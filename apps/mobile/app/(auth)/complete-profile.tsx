@@ -120,7 +120,7 @@ export default function CompleteProfileScreen() {
             <JainVerseMark size={24} />
             <Text style={s.title}>Complete your profile</Text>
             <Text style={s.subtitle}>
-              Required before expressing interest in a Yatra. Organisers see calculated age, not your full date of birth.
+              Required before expressing interest in a Trip. Organisers see calculated age, not your full date of birth.
             </Text>
           </LinearGradient>
 
@@ -208,7 +208,7 @@ export default function CompleteProfileScreen() {
               onPress={() => router.replace("/user/home")}
               style={({ pressed }) => [s.secondaryBtn, pressed && { opacity: 0.85 }]}
             >
-              <Text style={s.secondaryBtnText}>Explore Yatras first</Text>
+              <Text style={s.secondaryBtnText}>Explore Trips first</Text>
             </Pressable>
           </View>
         </ScrollView>

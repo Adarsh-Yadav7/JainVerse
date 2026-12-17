@@ -400,7 +400,7 @@ export default function AdminComplaintsAndModerationScreen() {
 
       {section === "galleries" ? (
         <AdminCard>
-          <Text style={adminType.cardHeading}>Post-Yatra Photo Gallery Moderation</Text>
+          <Text style={adminType.cardHeading}>Post-Trip Photo Gallery Moderation</Text>
           <Text style={adminType.supporting}>
             Inspect organiser-published photo galleries, view full-size individual photos, and hide or restore content with an audited moderation reason.
           </Text>
@@ -488,7 +488,7 @@ export default function AdminComplaintsAndModerationScreen() {
                   selectedComplaint.target_type,
                 ) ? (
                   <AdminButton
-                    label={`Inspect ${selectedComplaint.target_type}`}
+                    label={`Inspect ${selectedComplaint.target_type === "yatra" ? "Trip" : selectedComplaint.target_type}`}
                     variant="outline"
                     size="sm"
                     onPress={() => {

@@ -227,7 +227,7 @@ export default function ChatScreen() {
             returnDate: card.return_date as string,
             status: card.status as string,
             organiserId: (card.organiser_id as string | null) ?? null,
-            organiserName: (card.organiser_name as string) ?? "Yatra Organiser",
+            organiserName: (card.organiser_name as string) ?? "Trip Organiser",
             organiserVerified: card.verification_status === "verified",
           };
 
@@ -445,7 +445,7 @@ export default function ChatScreen() {
             <ArrowLeft size={18} strokeWidth={2} color={homeTheme.colors.DEEP_PURPLE} />
           </Pressable>
           <View style={s.headerTitleCol}>
-            <Text style={s.headerTitle}>Yatra Group</Text>
+            <Text style={s.headerTitle}>Trip Group</Text>
             <Text style={s.headerSub}>Loading conversation…</Text>
           </View>
         </View>
@@ -464,7 +464,7 @@ export default function ChatScreen() {
             <ArrowLeft size={18} strokeWidth={2} color={homeTheme.colors.DEEP_PURPLE} />
           </Pressable>
           <View style={s.headerTitleCol}>
-            <Text style={s.headerTitle}>Yatra Group</Text>
+            <Text style={s.headerTitle}>Trip Group</Text>
             <Text style={s.headerSub}>Access restricted</Text>
           </View>
         </View>
@@ -475,7 +475,7 @@ export default function ChatScreen() {
             </View>
             <Text style={s.deniedTitle}>Group access required</Text>
             <Text style={s.deniedSub}>
-              Only confirmed participants manually added by the Yatra organiser can view or send
+              Only confirmed participants manually added by the Trip organiser can view or send
               messages in this group. If you recently completed payment, please wait for the
               organiser to add you.
             </Text>
@@ -513,13 +513,13 @@ export default function ChatScreen() {
           ) : (
             <View style={s.headerThumbFallback}>
               <Text style={s.headerThumbInitials}>
-                {initialsForName(yatraMeta?.yatraName ?? "Yatra Group")}
+                {initialsForName(yatraMeta?.yatraName ?? "Trip Group")}
               </Text>
             </View>
           )}
           <View style={s.headerTitleCol}>
             <Text style={s.headerTitle} numberOfLines={1}>
-              {yatraMeta?.yatraName ?? "Yatra Group"}
+              {yatraMeta?.yatraName ?? "Trip Group"}
             </Text>
             <Text style={s.headerSub} numberOfLines={1}>
               {members.length} {members.length === 1 ? "member" : "members"}
@@ -591,7 +591,7 @@ export default function ChatScreen() {
                 <MessagesSquare size={22} strokeWidth={1.9} color={homeTheme.colors.PRIMARY_PURPLE} />
               </View>
               <Text style={s.emptyChatTitle}>
-                Welcome to {yatraMeta?.yatraName ?? "the Yatra Group"}
+                Welcome to {yatraMeta?.yatraName ?? "the Trip Group"}
               </Text>
               <Text style={s.emptyChatSub}>
                 Say namaste to your co-travellers or wait for trip updates from the organiser.
@@ -791,7 +791,7 @@ export default function ChatScreen() {
                             router.push(`/user/yatra/${yatraMeta.yatraId}`);
                           }}
                         >
-                          <Text style={s.modalLinkBtnText}>View Yatra</Text>
+                          <Text style={s.modalLinkBtnText}>View Trip</Text>
                         </Pressable>
                         {yatraMeta.organiserId ? (
                           <Pressable

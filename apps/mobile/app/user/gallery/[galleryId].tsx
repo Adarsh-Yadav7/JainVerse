@@ -83,7 +83,7 @@ export default function GalleryViewerScreen() {
         ]);
         setContext({
           yatraId: gal.yatra_id as string,
-          yatraName: (yatraRes.data?.name as string | undefined) ?? "Completed Yatra",
+          yatraName: (yatraRes.data?.name as string | undefined) ?? "Completed Trip",
           destinationName: (yatraRes.data?.destination_name as string | undefined) ?? "",
           organiserId: gal.organiser_id as string,
           organiserName: (orgRes.data?.organiser_name as string | undefined) ?? "Organiser",
@@ -120,7 +120,7 @@ export default function GalleryViewerScreen() {
           style={[s.heroHeader, { paddingTop: navbarHeight + 10 }]}
         >
           <Text style={s.title}>
-            {loading ? "Yatra Photos" : context ? context.yatraName : "Gallery Unavailable"}
+            {loading ? "Trip Photos" : context ? context.yatraName : "Gallery Unavailable"}
           </Text>
           {context?.destinationName ? (
             <View style={s.destRow}>
@@ -128,7 +128,7 @@ export default function GalleryViewerScreen() {
               <Text style={s.subtitle}>{context.destinationName}</Text>
             </View>
           ) : !loading && !context ? (
-            <Text style={s.subtitle}>This Yatra photo gallery is not currently visible.</Text>
+            <Text style={s.subtitle}>This Trip photo gallery is not currently visible.</Text>
           ) : null}
         </LinearGradient>
 
@@ -142,7 +142,7 @@ export default function GalleryViewerScreen() {
               </View>
               <Text style={s.emptyTitle}>Gallery unavailable</Text>
               <Text style={s.emptySub}>
-                This Yatra photo gallery could not be found or is no longer published.
+                This Trip photo gallery could not be found or is no longer published.
               </Text>
             </View>
           ) : (

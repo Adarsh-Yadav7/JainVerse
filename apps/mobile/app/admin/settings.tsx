@@ -233,7 +233,7 @@ export default function AdminSettingsScreen() {
               keyboardType="numeric"
             />
             <AdminInput
-              label="First Yatras needing approval"
+              label="First Trips needing approval"
               value={firstN}
               onChangeText={setFirstN}
               keyboardType="numeric"
@@ -292,7 +292,7 @@ export default function AdminSettingsScreen() {
               label="Destination name"
               value={destination}
               onChangeText={setDestination}
-              placeholder="e.g. Shri Shatrunjay Tirth"
+              placeholder="e.g. Udaipur / Palitana"
             />
             <AdminButton
               label="Add destination"

@@ -255,7 +255,7 @@ export function TravellerHomeScreen() {
           <FeaturedYatrasSection
             title={`Upcoming Trips from ${homeCityName}`}
             emptyTitle={`No upcoming Trips from ${homeCityName} yet`}
-            emptyBody={`Published Yatras departing from ${homeCityName} will appear here when scheduled.`}
+            emptyBody={`Published Trips departing from ${homeCityName} will appear here when scheduled.`}
             yatras={cityYatras}
             loading={cityYatrasLoading}
             error={cityYatrasError}
@@ -312,7 +312,7 @@ export function TravellerHomeScreen() {
             <View style={styles.modalHandle} />
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>
-                {sheetMode === "destinations" ? "Sacred Destinations" : "Trusted Organisers"}
+                {sheetMode === "destinations" ? "Popular Destinations" : "Trusted Organisers"}
               </Text>
               <Pressable onPress={() => setSheetMode(null)} hitSlop={8} style={styles.closeBtn}>
                 <X size={20} color={homeTheme.colors.SECONDARY_TEXT} />
@@ -341,7 +341,7 @@ export function TravellerHomeScreen() {
                       <View style={styles.sheetRowBody}>
                         <Text style={styles.sheetRowTitle}>{dest.name}</Text>
                         <Text style={styles.sheetRowSub}>
-                          {dest.is_popular ? "Popular Tirth Destination" : "Explore published Yatras"}
+                          {dest.is_popular ? "Popular Destination" : "Explore published Trips"}
                         </Text>
                       </View>
                       <ChevronRight size={18} color={homeTheme.colors.SECONDARY_TEXT} />
@@ -410,7 +410,7 @@ export function TravellerHomeScreen() {
               }}
               style={styles.modalSearchCta}
             >
-              <Text style={styles.modalSearchCtaText}>Open full Yatra Search</Text>
+              <Text style={styles.modalSearchCtaText}>Open full Trip Search</Text>
             </Pressable>
           </Pressable>
         </Pressable>

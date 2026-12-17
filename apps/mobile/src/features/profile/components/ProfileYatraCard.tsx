@@ -93,7 +93,7 @@ export function ProfileYatraCard({ item, onPressYatra, onPressPay, onPressReview
           style={({ pressed }) => [styles.ghostBtn, pressed && { opacity: 0.8 }]}
           onPress={onPressYatra}
         >
-          <Text style={styles.ghostBtnText}>View Yatra</Text>
+          <Text style={styles.ghostBtnText}>View Trip</Text>
           <ChevronRight size={13.5} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
         </Pressable>
       </View>

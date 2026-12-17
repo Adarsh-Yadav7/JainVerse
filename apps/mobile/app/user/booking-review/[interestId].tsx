@@ -157,7 +157,7 @@ export default function BookingPolicyConfirmationScreen() {
           </View>
           <Text style={s.title}>Review Before Booking</Text>
           <Text style={s.subtitle}>
-            Review this Yatra&apos;s meal arrangements, travel details, and cancellation policy before
+            Review this Trip&apos;s meal arrangements, travel details, and cancellation policy before
             paying.
           </Text>
         </LinearGradient>
@@ -281,7 +281,7 @@ export default function BookingPolicyConfirmationScreen() {
                     style={({ pressed }) => [s.linkChip, pressed && { opacity: 0.85 }]}
                   >
                     <ExternalLink size={13} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
-                    <Text style={s.linkChipText}>Full Yatra Details</Text>
+                    <Text style={s.linkChipText}>Full Trip Details</Text>
                   </Pressable>
                 </View>
               </View>
@@ -362,10 +362,10 @@ export default function BookingPolicyConfirmationScreen() {
                     if (error) setError(null);
                   }}
                   disabled={busy}
-                  accessibilityLabel="I understand that this Yatra is organised by an independent organiser"
+                  accessibilityLabel="I understand that this Trip is organised by an independent organiser"
                 >
                   <Text style={s.checkText}>
-                    I understand that this Yatra is organised by an independent organiser.
+                    I understand that this Trip is organised by an independent organiser.
                   </Text>
                 </LegalCheckboxRow>
               </View>

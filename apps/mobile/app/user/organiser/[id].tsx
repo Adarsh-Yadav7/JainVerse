@@ -263,7 +263,7 @@ export default function OrganiserPublicProfileScreen() {
       setGalleries(
         rawGals.map((g) => ({
           ...g,
-          yatra_name: nameByYatra.get(g.yatra_id) ?? "Completed Yatra",
+          yatra_name: nameByYatra.get(g.yatra_id) ?? "Completed Trip",
           photos: photosByGal.get(g.id) ?? [],
         })),
       );
@@ -342,7 +342,7 @@ export default function OrganiserPublicProfileScreen() {
 
   const tabs: { key: SectionTab; label: string }[] = [
     { key: "all", label: "Overview" },
-    { key: "yatras", label: "Yatras" },
+    { key: "yatras", label: "Trips" },
     { key: "galleries", label: "Memories" },
     { key: "reviews", label: "Reviews" },
   ];
@@ -517,7 +517,7 @@ export default function OrganiserPublicProfileScreen() {
               <View style={s.sectionHead}>
                 <View style={s.sectionHeadLeft}>
                   <Calendar size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
-                  <Text style={s.sectionTitle}>Upcoming Yatras</Text>
+                  <Text style={s.sectionTitle}>Upcoming Trips</Text>
                 </View>
                 {upcoming.length > 0 ? (
                   <Pressable
@@ -542,7 +542,7 @@ export default function OrganiserPublicProfileScreen() {
 
               {upcoming.length === 0 ? (
                 <View style={s.emptyCard}>
-                  <Text style={s.emptyText}>No upcoming Yatras listed right now.</Text>
+                  <Text style={s.emptyText}>No upcoming Trips listed right now.</Text>
                 </View>
               ) : (
                 <View style={s.cardsList}>
@@ -559,7 +559,7 @@ export default function OrganiserPublicProfileScreen() {
                       style={({ pressed }) => [s.seeAllBtn, pressed && { opacity: 0.85 }]}
                     >
                       <Text style={s.seeAllText}>
-                        See all {upcoming.length} upcoming Yatras
+                        See all {upcoming.length} upcoming Trips
                       </Text>
                       <ChevronRight
                         size={15}
@@ -579,14 +579,14 @@ export default function OrganiserPublicProfileScreen() {
               <View style={s.sectionHead}>
                 <View style={s.sectionHeadLeft}>
                   <Camera size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
-                  <Text style={s.sectionTitle}>Yatra Photo Galleries</Text>
+                  <Text style={s.sectionTitle}>Trip Photo Galleries</Text>
                 </View>
               </View>
 
               {galleries.length === 0 ? (
                 <View style={s.emptyCard}>
                   <Text style={s.emptyText}>
-                    No completed Yatra photo galleries published yet.
+                    No completed Trip photo galleries published yet.
                   </Text>
                 </View>
               ) : (
@@ -697,7 +697,7 @@ export default function OrganiserPublicProfileScreen() {
               {reviews.length === 0 ? (
                 <View style={s.emptyCard}>
                   <Text style={s.emptyText}>
-                    Reviews appear after travellers complete a Yatra with this organiser.
+                    Reviews appear after travellers complete a Trip with this organiser.
                   </Text>
                 </View>
               ) : (
@@ -764,7 +764,7 @@ export default function OrganiserPublicProfileScreen() {
           <View style={[s.lightboxTopBar, { top: Math.max(insets.top, 16) + 8 }]}>
             <View style={s.lightboxMetaPill}>
               <Text style={s.lightboxTitle} numberOfLines={1}>
-                {lightbox?.title ?? "Yatra Photos"}
+                {lightbox?.title ?? "Trip Photos"}
               </Text>
               {lightbox && lightbox.photos.length > 1 ? (
                 <Text style={s.lightboxCounter}>

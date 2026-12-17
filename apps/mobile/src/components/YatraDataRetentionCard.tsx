@@ -87,7 +87,7 @@ export function YatraDataRetentionCard({ yatra }: Props) {
   function promptExportConfirmation() {
     if (!eligibility.allowed || exporting) return;
     Alert.alert(
-      "Export Yatra Data (Confidential)",
+      "Export Trip Data (Confidential)",
       "This PDF includes personal traveller information (names, phone numbers, DOB/age, payment proof screenshots, and group chat history). Please store the downloaded file securely and never share it publicly.\n\nNote: Exporting does not delay or cancel the scheduled 72-hour data deletion.",
       [
         { text: "Cancel", style: "cancel" },
@@ -131,7 +131,7 @@ export function YatraDataRetentionCard({ yatra }: Props) {
 
       setExportResult(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not generate Yatra PDF export.");
+      setError(err instanceof Error ? err.message : "Could not generate Trip PDF export.");
     } finally {
       setExporting(false);
     }
@@ -152,7 +152,7 @@ export function YatraDataRetentionCard({ yatra }: Props) {
       await Share.share({
         title: exportResult.fileName,
         url: exportResult.signedUrl,
-        message: `${yatra.name} – Yatra Data Export (signed private link valid for 5 minutes): ${exportResult.signedUrl}`,
+        message: `${yatra.name} – Trip Data Export (signed private link valid for 5 minutes): ${exportResult.signedUrl}`,
       });
     } catch {
       // Ignore user cancellation
@@ -166,7 +166,7 @@ export function YatraDataRetentionCard({ yatra }: Props) {
           <View style={styles.titleIcon}>
             <Archive size={16} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2} />
           </View>
-          <Text style={styles.sectionTitle}>Yatra Data & Export</Text>
+          <Text style={styles.sectionTitle}>Trip Data & Export</Text>
         </View>
         <View style={[styles.badge, !eligibility.allowed && styles.badgeExpired]}>
           <Text style={[styles.badgeText, !eligibility.allowed && styles.badgeTextExpired]}>
@@ -207,10 +207,10 @@ export function YatraDataRetentionCard({ yatra }: Props) {
             <Text style={styles.infoHeadingKeep}>Retained permanently</Text>
           </View>
           <Text style={styles.infoBody}>
-            • Yatra info & confirmed booking records{"\n"}
+            • Trip info & confirmed booking records{"\n"}
             • Payment amounts, status & receipts{"\n"}
             • Organiser profile, reviews & ratings{"\n"}
-            • Published post-Yatra photo galleries
+            • Published post-Trip photo galleries
           </Text>
         </View>
       </View>
@@ -227,7 +227,7 @@ export function YatraDataRetentionCard({ yatra }: Props) {
         >
           <Download size={16} color={homeTheme.colors.WHITE} strokeWidth={2.2} />
           <Text style={styles.primaryBtnText}>
-            {exporting ? "Preparing Yatra PDF..." : "Export Yatra Data"}
+            {exporting ? "Preparing Trip PDF..." : "Export Trip Data"}
           </Text>
         </Pressable>
       ) : (

@@ -145,7 +145,7 @@ export function BrandSplash({ onFinish }: BrandSplashProps) {
               },
             ]}
           >
-            Jain Yatra
+            JainVerse
           </Animated.Text>
 
           <View style={styles.wordRow}>
@@ -188,7 +188,7 @@ export function BrandSplash({ onFinish }: BrandSplashProps) {
               },
             ]}
           >
-            Jain Pilgrimages
+            Group Trips & Travel
           </Animated.Text>
           <Animated.View style={[styles.goldLine, { opacity: subtitle }]} />
         </View>

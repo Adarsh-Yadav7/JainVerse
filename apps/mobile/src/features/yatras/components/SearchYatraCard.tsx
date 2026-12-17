@@ -47,7 +47,7 @@ export function SearchYatraCard({ item, onPress }: Props) {
             <Text style={styles.fallbackTitle} numberOfLines={1}>
               {item.destination_name}
             </Text>
-            <Text style={styles.fallbackSub}>Sacred Yatra Journey</Text>
+            <Text style={styles.fallbackSub}>Curated Group Trip</Text>
           </View>
         ) : (
           <Image

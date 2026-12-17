@@ -316,7 +316,7 @@ export default function PayScreen() {
                   </View>
                 </View>
                 <Text style={s.mutedText}>
-                  Your payment is waiting for the organiser to verify your screenshot and confirm your seat. Once confirmed, the organiser will add you to the Yatra group.
+                  Your payment is waiting for the organiser to verify your screenshot and confirm your seat. Once confirmed, the organiser will add you to the Trip group.
                 </Text>
               </View>
             ) : null}
@@ -336,7 +336,7 @@ export default function PayScreen() {
                 </View>
                 <Text style={s.mutedText}>
                   {receipt ? `Receipt: ${receipt}. ` : ""}
-                  The organiser will add you to the Yatra group chat.
+                  The organiser will add you to the Trip group chat.
                 </Text>
                 {info?.verification_note ? (
                   <Text style={s.noteText}>Organiser note: {info.verification_note}</Text>
@@ -428,7 +428,7 @@ export default function PayScreen() {
             {info?.status === "waitlisted" || result?.result === "waitlisted" ? (
               <View style={s.card}>
                 <Text style={s.mutedText}>
-                  This Yatra is full. You are waitlisted. The organiser must invite you if a seat opens.
+                  This Trip is full. You are waitlisted. The organiser must invite you if a seat opens.
                 </Text>
               </View>
             ) : null}

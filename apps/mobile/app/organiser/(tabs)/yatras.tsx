@@ -96,7 +96,7 @@ export default function OrganiserYatras() {
         }));
         setRows(normalized);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Could not load Yatras.");
+        setError(err instanceof Error ? err.message : "Could not load Trips.");
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -151,9 +151,9 @@ export default function OrganiserYatras() {
           end={{ x: 0, y: 1 }}
           style={[s.headerWrap, { paddingTop: navbarHeight + 6 }]}
         >
-          <Text style={s.title}>Your Yatras</Text>
+          <Text style={s.title}>Your Trips</Text>
           <Text style={s.subtitle}>
-            Create, publish, and manage post-Yatra memories
+            Create, publish, and manage post-Trip memories
           </Text>
 
           <Pressable
@@ -161,7 +161,7 @@ export default function OrganiserYatras() {
             style={({ pressed }) => [s.createBtn, pressed && { opacity: 0.9 }]}
           >
             <Plus size={16} strokeWidth={2.3} color={homeTheme.colors.WHITE} />
-            <Text style={s.createBtnText}>Create New Yatra</Text>
+            <Text style={s.createBtnText}>Create New Trip</Text>
           </Pressable>
         </LinearGradient>
 
@@ -193,7 +193,7 @@ export default function OrganiserYatras() {
           {loading && rows.length === 0 ? (
             <View style={s.stateCard}>
               <ActivityIndicator color={homeTheme.colors.PRIMARY_PURPLE} />
-              <Text style={s.stateSub}>Loading your Yatras…</Text>
+              <Text style={s.stateSub}>Loading your Trips…</Text>
             </View>
           ) : error ? (
             <View style={s.stateCard}>
@@ -208,12 +208,12 @@ export default function OrganiserYatras() {
                 <Calendar size={20} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
               </View>
               <Text style={s.emptyTitle}>
-                {rows.length === 0 ? "No Yatras created yet" : "No Yatras match this filter"}
+                {rows.length === 0 ? "No Trips created yet" : "No Trips match this filter"}
               </Text>
               <Text style={s.stateSub}>
                 {rows.length === 0
-                  ? "Create your first draft Yatra to publish it to travellers."
-                  : "Try selecting All or create a new Yatra."}
+                  ? "Create your first draft Trip to publish it to travellers."
+                  : "Try selecting All or create a new Trip."}
               </Text>
             </View>
           ) : (
@@ -270,7 +270,7 @@ export default function OrganiserYatras() {
                       style={({ pressed }) => [s.photoLink, pressed && { opacity: 0.8 }]}
                     >
                       <Camera size={13.5} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
-                      <Text style={s.photoLinkText}>Manage post-Yatra photos</Text>
+                      <Text style={s.photoLinkText}>Manage post-Trip photos</Text>
                       <ChevronRight
                         size={14}
                         strokeWidth={2}

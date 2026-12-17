@@ -251,7 +251,7 @@ export function OrganiserPublicProfileView({ organiserId, previewMode = false, o
         setGalleries(
           rawGals.map((g) => ({
             ...g,
-            yatra_name: nameByYatra.get(g.yatra_id) ?? "Completed Yatra",
+            yatra_name: nameByYatra.get(g.yatra_id) ?? "Completed Trip",
             cover_thumb: firstPhotoByGal.get(g.id) ?? null,
             photos: photosByGal.get(g.id) ?? [],
           })),
@@ -404,10 +404,10 @@ export function OrganiserPublicProfileView({ organiserId, previewMode = false, o
           {!loading && org ? (
             <>
               <View style={styles.sectionBlock}>
-                <Text style={styles.sectionTitle}>Upcoming Yatras</Text>
+                <Text style={styles.sectionTitle}>Upcoming Trips</Text>
                 {upcoming.length === 0 ? (
                   <View style={styles.emptyCard}>
-                    <Text style={styles.emptyText}>No upcoming Yatras listed right now.</Text>
+                    <Text style={styles.emptyText}>No upcoming Trips listed right now.</Text>
                   </View>
                 ) : (
                   upcoming.map((item) => {
@@ -470,11 +470,11 @@ export function OrganiserPublicProfileView({ organiserId, previewMode = false, o
               </View>
 
               <View style={styles.sectionBlock}>
-                <Text style={styles.sectionTitle}>Yatra Photo Galleries</Text>
+                <Text style={styles.sectionTitle}>Trip Photo Galleries</Text>
                 {galleries.length === 0 ? (
                   <View style={styles.emptyCard}>
                     <Text style={styles.emptyText}>
-                      No completed Yatra photo galleries published yet.
+                      No completed Trip photo galleries published yet.
                     </Text>
                   </View>
                 ) : (
@@ -509,7 +509,7 @@ export function OrganiserPublicProfileView({ organiserId, previewMode = false, o
                                 key={photo.id}
                                 onPress={() =>
                                   setLightbox({
-                                    title: gal.yatra_name ?? "Yatra Photos",
+                                    title: gal.yatra_name ?? "Trip Photos",
                                     photos: gal.photos,
                                     index: idx,
                                   })
@@ -537,7 +537,7 @@ export function OrganiserPublicProfileView({ organiserId, previewMode = false, o
                 {reviews.length === 0 ? (
                   <View style={styles.emptyCard}>
                     <Text style={styles.emptyText}>
-                      Reviews appear after travellers complete a Yatra with this organiser.
+                      Reviews appear after travellers complete a Trip with this organiser.
                     </Text>
                   </View>
                 ) : (
@@ -611,7 +611,7 @@ export function OrganiserPublicProfileView({ organiserId, previewMode = false, o
           <View style={[styles.lightboxTopBar, { top: Math.max(insets.top, 16) + 8 }]}>
             <View style={styles.lightboxMetaPill}>
               <Text style={styles.lightboxTitle} numberOfLines={1}>
-                {lightbox?.title ?? "Yatra Photos"}
+                {lightbox?.title ?? "Trip Photos"}
               </Text>
               {lightbox && lightbox.photos.length > 1 ? (
                 <Text style={styles.lightboxCounter}>

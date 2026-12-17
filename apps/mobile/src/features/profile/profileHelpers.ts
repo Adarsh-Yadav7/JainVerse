@@ -165,13 +165,13 @@ export function buildMyYatraItems({
     const interest = latestInterestByYatra.get(yatraId) ?? null;
     const meta = yatraMap.get(yatraId);
 
-    const yatraName = meta?.name ?? "Yatra";
+    const yatraName = meta?.name ?? "Trip";
     const routeLabel =
       meta?.starting_city_name && meta?.destination_name
         ? `${meta.starting_city_name} → ${meta.destination_name}`
         : meta?.destination_name ?? "";
     const dateLabel = meta ? `${meta.departure_date} – ${meta.return_date}` : "";
-    const organiserName = meta?.organiser_name ?? "Yatra Organiser";
+    const organiserName = meta?.organiser_name ?? "Trip Organiser";
 
     const effectiveYatraStatus = meta
       ? computeEffectiveYatraStatus(meta.status, meta.departure_date, meta.return_date)
@@ -182,7 +182,7 @@ export function buildMyYatraItems({
 
     if (booking?.status === "cancelled" || effectiveYatraStatus === "cancelled") {
       category = "cancelled";
-      statusLabel = effectiveYatraStatus === "cancelled" ? "Yatra Cancelled" : "Booking Cancelled";
+      statusLabel = effectiveYatraStatus === "cancelled" ? "Trip Cancelled" : "Booking Cancelled";
     } else if (booking?.status === "confirmed") {
       if (effectiveYatraStatus === "completed") {
         category = "completed";
