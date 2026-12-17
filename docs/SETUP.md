@@ -8,7 +8,7 @@ This repo’s gitignored `.env` already points at project `foggmrkwkqjziqxrrbtv`
 
 Optional later:
 
-- `FIREBASE_PROJECT_ID` on the Edge Function, when you replace the development OTP with Firebase phone auth.
+- `FIREBASE_PROJECT_ID` (Edge Function secret) + `EXPO_PUBLIC_FIREBASE_API_KEY` and `EXPO_PUBLIC_FIREBASE_PROJECT_ID` (plus `EXPO_PUBLIC_FIREBASE_ENABLED=true`) in `.env` to enable live Firebase Phone OTP for travellers in Expo Go or native builds.
 - `FCM_SERVER_KEY` for push. In-app notifications work without it.
 
 ## 2. Database

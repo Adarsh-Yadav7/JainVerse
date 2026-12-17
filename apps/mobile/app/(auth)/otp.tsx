@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -12,7 +12,14 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { FirebaseRecaptchaModal } from "@/src/components/FirebaseRecaptchaModal";
 import { useSession } from "@/src/features/auth/SessionProvider";
+import {
+  fetchFirebaseRecaptchaSiteKey,
+  sendFirebasePhoneOtp,
+  verifyFirebasePhoneOtp,
+} from "@/src/features/auth/firebasePhoneAuth";
+import { env, hasFirebasePhoneAuth } from "@/src/lib/env";
 import { supabase } from "@/src/lib/supabase";
 import { invoke, rpc } from "@/src/services/api";
 import { colors } from "@/src/theme";
@@ -22,14 +29,29 @@ const RESEND_COOLDOWN_SECONDS = 30;
 export default function OtpScreen() {
   const { phone } = useLocalSearchParams<{ phone: string }>();
   const { refresh } = useSession();
+
   const [otp, setOtp] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [sendingSms, setSendingSms] = useState(false);
   const [devHint, setDevHint] = useState(false);
-  const [cooldown, setCooldown] = useState(RESEND_COOLDOWN_SECONDS);
+  const [cooldown, setCooldown] = useState(
+    hasFirebasePhoneAuth ? 0 : RESEND_COOLDOWN_SECONDS,
+  );
+
+  const [recaptchaSiteKey, setRecaptchaSiteKey] = useState<string | null>(null);
+  const [recaptchaVisible, setRecaptchaVisible] = useState(false);
+  const [recaptchaAttempt, setRecaptchaAttempt] = useState(0);
+  const [verificationSessionInfo, setVerificationSessionInfo] = useState<string | null>(null);
+
+  const startedInitialFirebaseSendRef = useRef(false);
 
   useEffect(() => {
+    if (hasFirebasePhoneAuth) {
+      setDevHint(false);
+      return;
+    }
     void rpc<{ allow_dev_otp?: boolean }>("get_public_settings")
       .then((settings) => setDevHint(Boolean(settings?.allow_dev_otp)))
       .catch(() => setDevHint(false));
@@ -43,10 +65,85 @@ export default function OtpScreen() {
     return () => clearInterval(timer);
   }, [cooldown]);
 
+  const startFirebaseSmsSend = useCallback(async () => {
+    if (!phone) {
+      setError("Mobile number missing. Go back and enter your mobile number.");
+      return;
+    }
+    setError(null);
+    setInfoMsg(null);
+    setSendingSms(true);
+    try {
+      const siteKey =
+        recaptchaSiteKey ?? (await fetchFirebaseRecaptchaSiteKey(env.firebaseApiKey));
+      setRecaptchaSiteKey(siteKey);
+      setRecaptchaAttempt((n) => n + 1);
+      setRecaptchaVisible(true);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not initialize SMS verification.",
+      );
+    } finally {
+      setSendingSms(false);
+    }
+  }, [phone, recaptchaSiteKey]);
+
+  useEffect(() => {
+    if (!hasFirebasePhoneAuth || !phone || startedInitialFirebaseSendRef.current) return;
+    startedInitialFirebaseSendRef.current = true;
+    void startFirebaseSmsSend();
+  }, [phone, startFirebaseSmsSend]);
+
+  async function handleRecaptchaVerify(recaptchaToken: string) {
+    setRecaptchaVisible(false);
+    if (!phone) return;
+    setSendingSms(true);
+    setError(null);
+    try {
+      const sessionInfo = await sendFirebasePhoneOtp({
+        apiKey: env.firebaseApiKey,
+        phoneE164: phone,
+        recaptchaToken,
+      });
+      setVerificationSessionInfo(sessionInfo);
+      setCooldown(RESEND_COOLDOWN_SECONDS);
+      setInfoMsg(`SMS verification code sent to ${phone}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not send SMS verification code.");
+    } finally {
+      setSendingSms(false);
+    }
+  }
+
+  function handleRecaptchaCancel() {
+    setRecaptchaVisible(false);
+    if (!verificationSessionInfo) {
+      setInfoMsg("Tap Send SMS Code whenever you're ready to receive your verification code.");
+    }
+  }
+
+  function handleRecaptchaError(message: string) {
+    setRecaptchaVisible(false);
+    setError(message);
+  }
+
   async function verify() {
+    if (!phone) {
+      setError("Mobile number missing. Go back and enter your mobile number.");
+      return;
+    }
     const cleanOtp = otp.trim();
-    if (cleanOtp.length < 4) {
-      setError("Please enter the verification code.");
+    if (cleanOtp.length < 4 || (hasFirebasePhoneAuth && cleanOtp.length !== 6)) {
+      setError(
+        hasFirebasePhoneAuth
+          ? "Please enter the 6-digit SMS code sent to your mobile."
+          : "Please enter the verification code.",
+      );
+      return;
+    }
+
+    if (hasFirebasePhoneAuth && !verificationSessionInfo) {
+      setError("Send an SMS verification code first, then enter the 6-digit code.");
       return;
     }
 
@@ -54,13 +151,31 @@ export default function OtpScreen() {
     setError(null);
     setInfoMsg(null);
     try {
-      const session = await invoke<{ access_token: string; refresh_token: string }>(
-        "dev-phone-signin",
-        {
-          phone,
-          otp: cleanOtp,
-        },
-      );
+      let session: { access_token: string; refresh_token: string };
+
+      if (hasFirebasePhoneAuth && verificationSessionInfo) {
+        const verified = await verifyFirebasePhoneOtp({
+          apiKey: env.firebaseApiKey,
+          sessionInfo: verificationSessionInfo,
+          code: cleanOtp,
+        });
+        session = await invoke<{ access_token: string; refresh_token: string }>(
+          "firebase-phone-signin",
+          {
+            idToken: verified.idToken,
+            phone,
+          },
+        );
+      } else {
+        session = await invoke<{ access_token: string; refresh_token: string }>(
+          "dev-phone-signin",
+          {
+            phone,
+            otp: cleanOtp,
+          },
+        );
+      }
+
       const { data: sessData, error: sessionError } = await supabase.auth.setSession({
         access_token: session.access_token,
         refresh_token: session.refresh_token,
@@ -82,8 +197,13 @@ export default function OtpScreen() {
   }
 
   function handleResend() {
-    if (cooldown > 0) return;
+    if (cooldown > 0 || sendingSms || busy) return;
     setError(null);
+    if (hasFirebasePhoneAuth) {
+      setOtp("");
+      void startFirebaseSmsSend();
+      return;
+    }
     setCooldown(RESEND_COOLDOWN_SECONDS);
     setInfoMsg(
       devHint
@@ -91,6 +211,8 @@ export default function OtpScreen() {
         : `A new verification code has been requested for ${phone}.`,
     );
   }
+
+  const awaitingFirstFirebaseSend = hasFirebasePhoneAuth && !verificationSessionInfo;
 
   return (
     <SafeAreaView style={s.safe} edges={["top", "bottom"]}>
@@ -122,12 +244,32 @@ export default function OtpScreen() {
               Enter the one-time code for <Text style={s.phoneHighlight}>{phone}</Text>
             </Text>
 
-            {devHint ? (
+            {!hasFirebasePhoneAuth && devHint ? (
               <View style={s.hintBox}>
                 <Text style={s.hintText}>
                   Development OTP is enabled on this project (default code: 123456).
                 </Text>
               </View>
+            ) : null}
+
+            {awaitingFirstFirebaseSend ? (
+              <Pressable
+                onPress={() => void startFirebaseSmsSend()}
+                disabled={sendingSms || busy}
+                style={({ pressed }) => [
+                  s.secondaryBtn,
+                  (sendingSms || busy) && s.btnDisabled,
+                  pressed && !sendingSms && s.secondaryBtnPressed,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel="Send SMS Code"
+              >
+                {sendingSms ? (
+                  <ActivityIndicator color={colors.purpleDark} />
+                ) : (
+                  <Text style={s.secondaryBtnText}>Send SMS Code</Text>
+                )}
+              </Pressable>
             ) : null}
 
             <View style={s.fieldGroup}>
@@ -154,11 +296,11 @@ export default function OtpScreen() {
 
             <Pressable
               onPress={() => void verify()}
-              disabled={busy}
+              disabled={busy || sendingSms}
               style={({ pressed }) => [
                 s.primaryBtn,
-                busy && s.btnDisabled,
-                pressed && !busy && s.primaryBtnPressed,
+                (busy || sendingSms) && s.btnDisabled,
+                pressed && !busy && !sendingSms && s.primaryBtnPressed,
               ]}
               accessibilityRole="button"
               accessibilityLabel="Verify OTP"
@@ -172,15 +314,31 @@ export default function OtpScreen() {
 
             <View style={s.resendRow}>
               <Text style={s.resendLabel}>Didn’t receive the code?</Text>
-              <Pressable onPress={handleResend} disabled={cooldown > 0} hitSlop={8}>
-                <Text style={[s.resendAction, cooldown > 0 && s.resendDisabled]}>
-                  {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend OTP"}
+              <Pressable onPress={handleResend} disabled={cooldown > 0 || sendingSms} hitSlop={8}>
+                <Text style={[s.resendAction, (cooldown > 0 || sendingSms) && s.resendDisabled]}>
+                  {sendingSms
+                    ? "Sending..."
+                    : cooldown > 0
+                      ? `Resend in ${cooldown}s`
+                      : "Resend OTP"}
                 </Text>
               </Pressable>
             </View>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      {hasFirebasePhoneAuth ? (
+        <FirebaseRecaptchaModal
+          key={recaptchaAttempt}
+          visible={recaptchaVisible}
+          siteKey={recaptchaSiteKey}
+          authDomain={env.firebaseAuthDomain}
+          onVerify={(token) => void handleRecaptchaVerify(token)}
+          onCancel={handleRecaptchaCancel}
+          onError={handleRecaptchaError}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -252,6 +410,23 @@ const s = StyleSheet.create({
     fontWeight: "600",
     color: colors.purpleDark,
     lineHeight: 17,
+  },
+  secondaryBtn: {
+    minHeight: 46,
+    borderRadius: 14,
+    backgroundColor: colors.purpleSoft,
+    borderWidth: 1,
+    borderColor: "#DFCEF3",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  secondaryBtnPressed: {
+    opacity: 0.85,
+  },
+  secondaryBtnText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: colors.purpleDark,
   },
   fieldGroup: {
     gap: 6,

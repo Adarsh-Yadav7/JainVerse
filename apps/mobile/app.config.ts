@@ -35,6 +35,11 @@ const config: ExpoConfig = {
   extra: {
     supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL ?? "",
     supabaseAnonKey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? "",
+    firebaseEnabled: process.env.EXPO_PUBLIC_FIREBASE_ENABLED ?? "",
+    firebaseApiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY ?? "",
+    firebaseProjectId:
+      process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID ?? process.env.FIREBASE_PROJECT_ID ?? "",
+    firebaseAuthDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN ?? "",
   },
   ios: {
     bundleIdentifier: "com.jainyatra.app",
