@@ -12,10 +12,8 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSession } from "@/src/features/auth/SessionProvider";
-import {
-  fetchPublishedOrganiserPosts,
-  type HomeOrganiserPostItem,
-} from "@/src/features/home/homeDataHelpers";
+import type { HomeOrganiserPostItem } from "@/src/features/home/homeDataHelpers";
+import { fetchPublishedOrganiserPosts } from "@/src/features/home/organiserPostsHelpers";
 import { OrganiserPostCard } from "@/src/features/home/OrganiserPostsSection";
 import {
   getTravellerNavbarHeight,

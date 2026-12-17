@@ -462,7 +462,7 @@ export default function NotificationsScreen() {
                   )}
                 </Pressable>
               </View>
-            ) : null
+            ) : undefined
           }
         />
       )}

@@ -1,5 +1,5 @@
 import { formatDateDigitsInput, formatReadableDdmmyyyy } from "@jain-yatra/shared";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ComponentRef } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import { colors } from "@/src/theme";
 
@@ -16,7 +16,7 @@ export function DateAutoInput({
   onChangeText,
   placeholder = "DD-MM-YYYY",
 }: Props) {
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<ComponentRef<typeof TextInput> | null>(null);
   const pendingCursorRef = useRef<number | null>(null);
 
   useEffect(() => {

@@ -76,7 +76,7 @@ test("organiser bottom tabs replace Alerts with Group Chats and move Alerts to h
   assert.match(tabsLayout, /name="home"/);
   assert.match(tabsLayout, /name="yatras"/);
   assert.match(tabsLayout, /name="chats"/);
-  assert.match(tabsLayout, /title:\s*"Group Chats"/);
+  assert.match(tabsLayout, /title:\s*"(Chats|Group Chats)"/);
   assert.match(tabsLayout, /name="profile"/);
   assert.equal(/name="alerts"/.test(tabsLayout), false);
 
@@ -90,8 +90,11 @@ test("organiser bottom tabs replace Alerts with Group Chats and move Alerts to h
     "apps/mobile/app/organiser/(tabs)/chats.tsx",
     "apps/mobile/app/organiser/(tabs)/profile.tsx",
   ]) {
-    assert.match(readRepoFile(rel), /OrganiserNotificationBell/);
+    assert.match(readRepoFile(rel), /(OrganiserNotificationBell|OrganiserNavbar)/);
   }
+  const navbarSrc = readRepoFile("apps/mobile/src/features/organiser/OrganiserNavbar.tsx");
+  assert.match(navbarSrc, /\/organiser\/alerts/);
+  assert.match(navbarSrc, /Bell/);
 });
 
 test("preview public profile navigates to read-only organiser preview without /user redirect", () => {

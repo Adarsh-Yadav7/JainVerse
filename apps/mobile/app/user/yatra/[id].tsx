@@ -23,7 +23,7 @@ import {
   X,
   XCircle,
 } from "lucide-react-native";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -211,7 +211,7 @@ export default function YatraDetailScreen() {
   const [lightboxUri, setLightboxUri] = useState<string | null>(null);
   const [reviewSheetOpen, setReviewSheetOpen] = useState(false);
 
-  const scrollRef = useRef<ScrollView | null>(null);
+  const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
 
   const load = useCallback(async () => {
     if (!id) {
@@ -439,7 +439,7 @@ export default function YatraDetailScreen() {
     <View style={s.root}>
       <Animated.ScrollView
         ref={(node) => {
-          scrollRef.current = node as unknown as ScrollView | null;
+          scrollRef.current = node as unknown as ComponentRef<typeof ScrollView> | null;
         }}
         style={s.scroll}
         contentContainerStyle={[s.scrollContent, { paddingBottom: stickyDockReservedHeight + 20 }]}

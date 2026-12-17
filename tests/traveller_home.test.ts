@@ -85,9 +85,9 @@ test("all 11 Traveller Home components exist with required Lucide icons, scroll 
   assert.equal(/profile|avatar|settings/i.test(navbarSrc), false);
 
   const heroSrc = readRepoFile("apps/mobile/src/features/home/HomeHeroSection.tsx");
-  assert.match(heroSrc, /Sacred[\s\S]*Jain Yatras/);
-  assert.match(heroSrc, /Discover, book and travel to holy Jain pilgrimage destinations/);
-  assert.match(heroSrc, /shikharji\.jpg/);
+  assert.match(heroSrc, /Journeys That Bring Us Together/);
+  assert.match(heroSrc, /Explore\. Experience\. Connect\./);
+  assert.match(heroSrc, /<Svg[\s\S]*templeFill/);
 
   const searchSrc = readRepoFile("apps/mobile/src/features/home/HomeSearchBar.tsx");
   assert.match(searchSrc, /Search Yatra, destination, or organiser/);

@@ -20,12 +20,12 @@ import { DestinationSection } from "@/src/features/home/DestinationSection";
 import { FeaturedYatrasSection } from "@/src/features/home/FeaturedYatrasSection";
 import {
   buildPopularDestinations,
-  fetchPublishedOrganiserPosts,
   resolveDestinationImageKey,
   type DestinationRecord,
   type HomeDestinationItem,
   type HomeYatraCardItem,
 } from "@/src/features/home/homeDataHelpers";
+import { fetchPublishedOrganiserPosts } from "@/src/features/home/organiserPostsHelpers";
 import { HomeHeroSection } from "@/src/features/home/HomeHeroSection";
 import { HomeQuickActions } from "@/src/features/home/HomeQuickActions";
 import { HomeSearchBar } from "@/src/features/home/HomeSearchBar";

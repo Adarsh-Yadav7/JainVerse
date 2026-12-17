@@ -51,6 +51,8 @@ const config: ExpoConfig = {
   plugins: [
     "expo-router",
     "expo-notifications",
+    "expo-image",
+    "expo-status-bar",
     [
       "expo-splash-screen",
       {

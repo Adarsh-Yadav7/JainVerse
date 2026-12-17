@@ -50,7 +50,8 @@ export function getAdminBottomClearance(bottomInset: number): number {
 export function AdminBottomNavigation({
   state,
   descriptors,
-  navigation,
+  emitter,
+  navigateToTab,
 }: AdminTabBarProps) {
   const insets = useSafeAreaInsets();
   const bottomOffset = Math.max(insets.bottom - 12, 6);
@@ -72,18 +73,18 @@ export function AdminBottomNavigation({
           const options = descriptors[route.key]?.options;
 
           const onPress = () => {
-            const event = navigation.emit({
+            const event = emitter.emit({
               type: "tabPress",
               target: route.key,
               canPreventDefault: true,
             });
             if (!isFocused && !event.defaultPrevented) {
-              navigation.navigate(route.name);
+              navigateToTab(route.key);
             }
           };
 
           const onLongPress = () => {
-            navigation.emit({
+            emitter.emit({
               type: "tabLongPress",
               target: route.key,
             });
