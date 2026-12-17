@@ -1,3 +1,4 @@
+import { computeEffectiveYatraStatus } from "@jain-yatra/shared";
 import { formatYatraDateRange } from "@/src/components/YatraCard";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
@@ -22,6 +23,7 @@ import {
 import { getOrganiserBottomClearance } from "@/src/features/organiser/OrganiserBottomNavigation";
 import { OrganiserNavbar } from "@/src/features/organiser/OrganiserNavbar";
 import { supabase } from "@/src/lib/supabase";
+import { rpc } from "@/src/services/api";
 import { homeTheme } from "@/src/theme";
 
 type YatraRow = {
@@ -34,20 +36,22 @@ type YatraRow = {
   package_price: number;
 };
 
-type FilterKey = "all" | "published" | "draft" | "completed" | "cancelled";
+type FilterKey = "all" | "published" | "ongoing" | "draft" | "completed" | "cancelled";
 
-const FILTERS: { key: FilterKey; label: string }[] = [
+const BASE_FILTERS: { key: FilterKey; label: string }[] = [
   { key: "all", label: "All" },
   { key: "published", label: "Published" },
+  { key: "ongoing", label: "Ongoing" },
   { key: "draft", label: "Drafts" },
   { key: "completed", label: "Completed" },
-  { key: "cancelled", label: "Cancelled" },
 ];
 
 function statusBadgeStyle(status: string): { bg: string; fg: string } {
   switch (status) {
     case "published":
       return { bg: "#ECFDF3", fg: homeTheme.colors.SUCCESS };
+    case "ongoing":
+      return { bg: "#EFF6FF", fg: "#1D4ED8" };
     case "completed":
       return { bg: homeTheme.colors.LIGHT_LAVENDER, fg: homeTheme.colors.PRIMARY_PURPLE };
     case "cancelled":
@@ -79,13 +83,18 @@ export default function OrganiserYatras() {
       else setLoading(true);
       setError(null);
       try {
+        await rpc("sync_yatra_lifecycle_statuses", { p_yatra_id: null }).catch(() => undefined);
         const { data, error: qErr } = await supabase
           .from("yatras")
           .select("id, name, status, departure_date, return_date, total_seats, package_price")
           .eq("organiser_id", profile.organiserId)
           .order("departure_date", { ascending: false });
         if (qErr) throw qErr;
-        setRows((data ?? []) as YatraRow[]);
+        const normalized = ((data ?? []) as YatraRow[]).map((r) => ({
+          ...r,
+          status: computeEffectiveYatraStatus(r.status, r.departure_date, r.return_date),
+        }));
+        setRows(normalized);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Could not load Yatras.");
       } finally {
@@ -100,6 +109,14 @@ export default function OrganiserYatras() {
     useCallback(() => {
       void load();
     }, [load]),
+  );
+
+  const filters = useMemo(
+    () =>
+      rows.some((r) => r.status === "cancelled")
+        ? [...BASE_FILTERS, { key: "cancelled" as const, label: "Cancelled" }]
+        : BASE_FILTERS,
+    [rows],
   );
 
   const visible = useMemo(
@@ -154,7 +171,7 @@ export default function OrganiserYatras() {
           style={s.filterScroll}
           contentContainerStyle={s.filterRow}
         >
-          {FILTERS.map((item) => {
+          {filters.map((item) => {
             const active = filter === item.key;
             return (
               <Pressable

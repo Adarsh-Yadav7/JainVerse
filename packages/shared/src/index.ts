@@ -105,5 +105,6 @@ export function phoneDigits(input: string): string {
 }
 
 export * from "./dates.ts";
+export * from "./legal.ts";
 export * from "./locations.ts";
 export * from "./retention.ts";

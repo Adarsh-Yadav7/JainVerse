@@ -608,7 +608,7 @@ export default function TravellerSearch() {
           style={[s.headerGradient, { paddingTop: navbarHeight + 6 }]}
         >
           <View style={s.headerTextWrap}>
-            <Text style={s.title}>Discover Yatras</Text>
+            <Text style={s.title}>Discover Trips</Text>
             <Text style={s.subtitle}>Find upcoming journeys by route, dates & budget</Text>
           </View>
         </LinearGradient>
@@ -636,9 +636,8 @@ export default function TravellerSearch() {
                 </View>
                 <Text style={s.filterDropdownSub} numberOfLines={1}>
                   {activeFilterCount > 0
-                    ? `${selectedCityName ?? "All cities"}${
-                        selectedDestinationName ? ` → ${selectedDestinationName}` : ""
-                      }${filters.dateFrom ? ` · From ${formatShortDisplayDate(filters.dateFrom)}` : ""}`
+                    ? `${selectedCityName ?? "All cities"}${selectedDestinationName ? ` → ${selectedDestinationName}` : ""
+                    }${filters.dateFrom ? ` · From ${formatShortDisplayDate(filters.dateFrom)}` : ""}`
                     : "From city, destination, organiser, dates & budget"}
                 </Text>
               </View>
@@ -919,6 +918,7 @@ export default function TravellerSearch() {
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
+          style={s.chipScroll}
           contentContainerStyle={s.quickChipRow}
         >
           {QUICK_CHIPS.map((chip) => {
@@ -946,14 +946,14 @@ export default function TravellerSearch() {
           <Text style={s.resultCount}>
             {loading
               ? "Searching Yatras..."
-              : `${results.length} ${results.length === 1 ? "Yatra" : "Yatras"} found${
-                  selectedCityName ? ` from ${selectedCityName}` : ""
-                }`}
+              : `${results.length} ${results.length === 1 ? "Yatra" : "Yatras"} found${selectedCityName ? ` from ${selectedCityName}` : ""
+              }`}
           </Text>
 
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
+            style={s.chipScroll}
             contentContainerStyle={s.sortRow}
           >
             {SORT_OPTIONS.map((opt) => {
@@ -1371,19 +1371,26 @@ const s = StyleSheet.create({
     color: homeTheme.colors.PRIMARY_TEXT,
   },
 
+  chipScroll: {
+    flexGrow: 0,
+    flexShrink: 0,
+  },
   quickChipRow: {
     paddingHorizontal: 18,
     paddingTop: 12,
     paddingBottom: 4,
     gap: 8,
+    alignItems: "center",
   },
   quickChip: {
-    paddingHorizontal: 13,
-    paddingVertical: 7,
+    height: 34,
+    paddingHorizontal: 14,
     borderRadius: 999,
     backgroundColor: homeTheme.colors.WHITE,
     borderWidth: 1,
     borderColor: homeTheme.colors.BORDER,
+    alignItems: "center",
+    justifyContent: "center",
   },
   quickChipActive: {
     backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
@@ -1417,14 +1424,17 @@ const s = StyleSheet.create({
   },
   sortRow: {
     gap: 8,
+    alignItems: "center",
   },
   sortChip: {
-    paddingHorizontal: 11,
-    paddingVertical: 6,
+    height: 31,
+    paddingHorizontal: 12,
     borderRadius: 10,
     backgroundColor: homeTheme.colors.WHITE,
     borderWidth: 1,
     borderColor: homeTheme.colors.BORDER,
+    alignItems: "center",
+    justifyContent: "center",
   },
   sortChipActive: {
     backgroundColor: homeTheme.colors.LIGHT_LAVENDER,

@@ -36,9 +36,17 @@ import {
   useTravellerHomeNavbarScroll,
 } from "@/src/features/home/TravellerHomeNavbar";
 import { OrganiserNavbar } from "@/src/features/organiser/OrganiserNavbar";
+import {
+  InlineDocLink,
+  LegalCheckboxRow,
+} from "@/src/features/legal/LegalComponents";
+import {
+  fetchPhotoContentConsentStatus,
+  recordPhotoContentAcceptance,
+} from "@/src/features/legal/legalService";
 import { mediaUrl } from "@/src/lib/env";
 import { supabase } from "@/src/lib/supabase";
-import { prepareImageForUpload, removeStorageFiles, uploadImage } from "@/src/services/api";
+import { prepareImageForUpload, removeStorageFiles, rpc, uploadImage } from "@/src/services/api";
 import { homeTheme } from "@/src/theme";
 
 const MAX_PHOTOS = 10;
@@ -99,6 +107,9 @@ export default function OrganiserGalleryScreen() {
   const [photos, setPhotos] = useState<PhotoRow[]>([]);
   const [galleryCaption, setGalleryCaption] = useState("");
   const [photoCaptions, setPhotoCaptions] = useState<Record<string, string>>({});
+  const [photoConsentRecorded, setPhotoConsentRecorded] = useState(false);
+  const [photoConsentChecked, setPhotoConsentChecked] = useState(false);
+  const [photoPolicyVersion, setPhotoPolicyVersion] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -110,7 +121,8 @@ export default function OrganiserGalleryScreen() {
     setLoading(true);
     setError(null);
     try {
-      const [{ data: yatraData, error: yErr }, { data: galData, error: gErr }] = await Promise.all([
+      await rpc("sync_yatra_lifecycle_statuses", { p_yatra_id: yatraId }).catch(() => undefined);
+      const [{ data: yatraData, error: yErr }, { data: galData, error: gErr }, consentInfo] = await Promise.all([
         supabase
           .from("yatras")
           .select("id, name, status, completed_at, return_date, organiser_id")
@@ -121,10 +133,15 @@ export default function OrganiserGalleryScreen() {
           .select("id, yatra_id, organiser_id, caption, status, published_at")
           .eq("yatra_id", yatraId)
           .maybeSingle(),
+        fetchPhotoContentConsentStatus(yatraId).catch(() => null),
       ]);
 
       if (yErr) throw yErr;
       if (gErr) throw gErr;
+      if (consentInfo) {
+        setPhotoConsentRecorded(Boolean(consentInfo.confirmed));
+        setPhotoPolicyVersion(consentInfo.policy_version ?? null);
+      }
 
       setYatra((yatraData as YatraMeta | null) ?? null);
       const gal = (galData as GalleryRow | null) ?? null;
@@ -240,6 +257,12 @@ export default function OrganiserGalleryScreen() {
 
   async function pickAndUploadPhotos() {
     if (!canEdit || !yatraId || remainingSlots <= 0) return;
+    if (!photoConsentRecorded && !photoConsentChecked) {
+      setError(
+        "Please confirm that you have permission to upload these photos and appropriate consent from identifiable people shown.",
+      );
+      return;
+    }
     setError(null);
     setStatusMessage(null);
 
@@ -255,6 +278,10 @@ export default function OrganiserGalleryScreen() {
 
     setBusy(true);
     try {
+      if (!photoConsentRecorded) {
+        await recordPhotoContentAcceptance(yatraId);
+        setPhotoConsentRecorded(true);
+      }
       const targetGallery = await ensureGallery();
       const startOrder = photos.length > 0 ? Math.max(...photos.map((p) => p.sort_order)) + 1 : 0;
 
@@ -462,8 +489,8 @@ export default function OrganiserGalleryScreen() {
                       <Text style={styles.warnTitle}>Yatra must be completed first</Text>
                     </View>
                     <Text style={styles.warnBody}>
-                      Post-Yatra photos can only be uploaded after the Yatra is marked completed and
-                      its return date has passed.
+                      Post-Yatra photos unlock automatically once the Yatra ends and moves to the
+                      Completed state after {yatra.return_date}.
                     </Text>
                     <Pressable
                       onPress={() => router.back()}
@@ -567,16 +594,45 @@ export default function OrganiserGalleryScreen() {
                   ) : null}
                 </View>
 
+                {canEdit && !photoConsentRecorded ? (
+                  <View style={styles.card}>
+                    <Text style={styles.sectionLabel}>
+                      Photo & Content Permission{photoPolicyVersion ? ` (v${photoPolicyVersion})` : ""}
+                    </Text>
+                    <LegalCheckboxRow
+                      checked={photoConsentChecked}
+                      onToggle={() => {
+                        setPhotoConsentChecked((v) => !v);
+                        if (error) setError(null);
+                      }}
+                      disabled={busy}
+                      accessibilityLabel="I confirm that I have permission to upload these photos and appropriate consent from identifiable people shown"
+                    >
+                      <Text style={styles.consentText}>
+                        I confirm that I have permission to upload these photos and appropriate consent
+                        from identifiable people shown, in line with the{" "}
+                        <InlineDocLink
+                          label="Photo & Content Policy"
+                          documentKey="photo_content_policy"
+                        />
+                        .
+                      </Text>
+                    </LegalCheckboxRow>
+                  </View>
+                ) : null}
+
                 {canEdit ? (
                   <Pressable
-                    disabled={busy || remainingSlots <= 0}
+                    disabled={busy || remainingSlots <= 0 || (!photoConsentRecorded && !photoConsentChecked)}
                     onPress={() => {
                       if (remainingSlots > 0) void pickAndUploadPhotos();
                     }}
                     style={({ pressed }) => [
                       styles.uploadBtn,
                       pressed && { opacity: 0.9 },
-                      (busy || remainingSlots <= 0) && { opacity: 0.6 },
+                      (busy || remainingSlots <= 0 || (!photoConsentRecorded && !photoConsentChecked)) && {
+                        opacity: 0.6,
+                      },
                     ]}
                   >
                     <UploadCloud size={17} color={homeTheme.colors.WHITE} strokeWidth={2.2} />
@@ -881,6 +937,12 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 19,
     color: homeTheme.colors.DEEP_PURPLE,
+  },
+  consentText: {
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: homeTheme.colors.PRIMARY_TEXT,
   },
   badge: {
     paddingHorizontal: 9,

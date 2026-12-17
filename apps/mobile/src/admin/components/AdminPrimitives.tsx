@@ -464,7 +464,7 @@ export function inferStatusTone(status: string): BadgeTone {
   if (["blocked", "suspended", "revoked", "failed", "cancelled", "hidden", "dismissed", "removed", "rejected"].includes(sNorm)) {
     return "destructive";
   }
-  if (["action_taken", "refunded", "featured", "approved"].includes(sNorm)) {
+  if (["action_taken", "refunded", "featured", "approved", "ongoing"].includes(sNorm)) {
     return "info";
   }
   return "neutral";

@@ -176,7 +176,7 @@ export default function RequestsScreen() {
                       <Pressable
                         onPress={() =>
                           router.push({
-                            pathname: "/user/pay/[interestId]",
+                            pathname: "/user/booking-review/[interestId]",
                             params: { interestId: row.id },
                           })
                         }

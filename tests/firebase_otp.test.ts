@@ -191,6 +191,7 @@ test("firebase-phone-signin enforces traveller-only phone auth while login keeps
   assert.match(otpSrc, /firebase-phone-signin/);
   assert.match(otpSrc, /dev-phone-signin/);
   assert.match(otpSrc, /FirebaseRecaptchaModal/);
+  assert.match(otpSrc, /isTestOtpPhone/);
 
   const loginSrc = readFileSync(resolve(root, "apps/mobile/app/(auth)/login.tsx"), "utf8");
   assert.match(loginSrc, /Organiser \/ Admin Login/);

@@ -7,7 +7,7 @@ import {
   type OccupationCategory,
 } from "@jain-yatra/shared";
 import { LinearGradient } from "expo-linear-gradient";
-import { router } from "expo-router";
+import { Redirect, router } from "expo-router";
 import { AlertCircle } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import {
@@ -30,7 +30,10 @@ import { rpc } from "@/src/services/api";
 import { homeTheme } from "@/src/theme";
 
 export default function CompleteProfileScreen() {
-  const { profile, refresh } = useSession();
+  const { profile, legalStatus, refresh } = useSession();
+  if (profile?.role === "traveller" && legalStatus?.onboarding_required) {
+    return <Redirect href="/user/legal-consent" />;
+  }
   const insets = useSafeAreaInsets();
   const [name, setName] = useState(profile?.fullName ?? "");
   const [email, setEmail] = useState(profile?.email ?? "");

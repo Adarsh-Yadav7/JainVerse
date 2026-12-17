@@ -2,8 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { ExpoConfig } from "expo/config";
 
-function loadRootEnv(): void {
-  const envPath = resolve(__dirname, "../../.env");
+function loadEnvFile(envPath: string): void {
   if (!existsSync(envPath)) return;
   for (const line of readFileSync(envPath, "utf8").split("\n")) {
     const trimmed = line.trim();
@@ -16,7 +15,8 @@ function loadRootEnv(): void {
   }
 }
 
-loadRootEnv();
+loadEnvFile(resolve(__dirname, ".env"));
+loadEnvFile(resolve(__dirname, "../../.env"));
 
 const config: ExpoConfig = {
   name: "JainVerse",
@@ -40,6 +40,7 @@ const config: ExpoConfig = {
     firebaseProjectId:
       process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID ?? process.env.FIREBASE_PROJECT_ID ?? "",
     firebaseAuthDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN ?? "",
+    testOtpPhones: process.env.EXPO_PUBLIC_TEST_OTP_PHONES ?? "",
   },
   ios: {
     bundleIdentifier: "com.jainyatra.app",

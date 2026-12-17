@@ -1,3 +1,8 @@
+import {
+  computeEffectiveYatraStatus,
+  formatFoodArrangementsSummary,
+  istTodayIso,
+} from "@jain-yatra/shared";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
@@ -219,6 +224,8 @@ export default function YatraDetailScreen() {
       return;
     }
 
+    await rpc("sync_yatra_lifecycle_statuses", { p_yatra_id: id }).catch(() => undefined);
+
     const [yatraRes, galleryRes, daysRes, reviewRes] = await Promise.all([
       supabase.from("yatra_cards").select("*").eq("id", id).maybeSingle(),
       supabase.from("yatra_images").select("storage_path").eq("yatra_id", id).order("sort_order"),
@@ -362,8 +369,16 @@ export default function YatraDetailScreen() {
     const rating = Number(yatra.organiser_rating ?? 0);
     const reviewCount = Number(yatra.organiser_review_count ?? 0);
     const isVerified = yatra.verification_status === "verified";
+    const effectiveStatus = computeEffectiveYatraStatus(
+      String(yatra.status ?? ""),
+      String(yatra.departure_date ?? ""),
+      String(yatra.return_date ?? ""),
+    );
     const canExpressInterest =
-      !interestStatus && yatra.status === "published" && seatsRemaining > 0;
+      !interestStatus &&
+      effectiveStatus === "published" &&
+      String(yatra.departure_date ?? "") > istTodayIso() &&
+      seatsRemaining > 0;
 
     return {
       durationDays,
@@ -374,6 +389,7 @@ export default function YatraDetailScreen() {
       rating,
       reviewCount,
       isVerified,
+      effectiveStatus,
       canExpressInterest,
     };
   }, [yatra, interestStatus]);
@@ -780,7 +796,11 @@ export default function YatraDetailScreen() {
                     <Utensils size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
                   }
                   label="Food"
-                  value={String(yatra.food || "Not specified")}
+                  value={formatFoodArrangementsSummary(
+                    Array.isArray(yatra.food_options) ? (yatra.food_options as string[]) : null,
+                    typeof yatra.food_other_details === "string" ? yatra.food_other_details : null,
+                    typeof yatra.food === "string" ? yatra.food : null,
+                  )}
                 />
               </View>
             </View>
@@ -954,7 +974,7 @@ export default function YatraDetailScreen() {
             ) : null}
 
             {!interestStatus &&
-              (yatra.status !== "published" || metrics.seatsRemaining <= 0) ? (
+              (metrics.effectiveStatus !== "published" || metrics.seatsRemaining <= 0) ? (
               <View style={s.noticeCard}>
                 <View style={s.noticeHeader}>
                   <AlertCircle
@@ -962,10 +982,16 @@ export default function YatraDetailScreen() {
                     strokeWidth={2}
                     color={homeTheme.colors.SECONDARY_TEXT}
                   />
-                  <Text style={s.noticeTitle}>Registration Unavailable</Text>
+                  <Text style={s.noticeTitle}>
+                    {metrics.effectiveStatus === "ongoing"
+                      ? "Yatra In Progress"
+                      : "Registration Unavailable"}
+                  </Text>
                 </View>
                 <Text style={s.noticeBody}>
-                  Registration is closed or all seats are filled for this Yatra.
+                  {metrics.effectiveStatus === "ongoing"
+                    ? "This Yatra is currently ongoing. New interest requests are closed."
+                    : "Registration is closed or all seats are filled for this Yatra."}
                 </Text>
               </View>
             ) : null}
@@ -1029,7 +1055,10 @@ export default function YatraDetailScreen() {
           ) : interestStatus === "approved" && interestId ? (
             <Pressable
               onPress={() =>
-                router.push({ pathname: "/user/pay/[interestId]", params: { interestId } })
+                router.push({
+                  pathname: "/user/booking-review/[interestId]",
+                  params: { interestId },
+                })
               }
               style={({ pressed }) => [s.dockPrimaryBtn, pressed && { opacity: 0.9 }]}
             >
@@ -1047,7 +1076,7 @@ export default function YatraDetailScreen() {
               />
               <Text style={s.dockSecondaryText}>Open trip chat</Text>
             </Pressable>
-          ) : yatra.status === "completed" ? (
+          ) : metrics.effectiveStatus === "completed" ? (
             <Pressable
               onPress={() => setReviewSheetOpen(true)}
               style={({ pressed }) => [s.dockSecondaryBtn, pressed && { opacity: 0.88 }]}

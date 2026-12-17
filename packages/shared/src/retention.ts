@@ -124,7 +124,7 @@ export function canExportYatraData(params: {
 }): { allowed: boolean; reason?: string } {
   const { status, completedAt, dataDeletionAt, tempDataDeletedAt, now = new Date() } = params;
   if (status !== "completed") {
-    return { allowed: false, reason: "Export becomes available once the Yatra is marked completed." };
+    return { allowed: false, reason: "Export becomes available once the Yatra is completed." };
   }
   if (tempDataDeletedAt) {
     return {

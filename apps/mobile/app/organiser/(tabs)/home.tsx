@@ -1,4 +1,4 @@
-import { localTodayIso } from "@jain-yatra/shared";
+import { computeEffectiveYatraStatus, istTodayIso } from "@jain-yatra/shared";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
 import {
@@ -28,6 +28,7 @@ import { HomeModalRowsSkeleton } from "@/src/features/home/UserLoader";
 import { getOrganiserBottomClearance } from "@/src/features/organiser/OrganiserBottomNavigation";
 import { OrganiserNavbar } from "@/src/features/organiser/OrganiserNavbar";
 import { supabase } from "@/src/lib/supabase";
+import { rpc } from "@/src/services/api";
 import { homeTheme } from "@/src/theme";
 
 type UpcomingYatraItem = {
@@ -52,6 +53,8 @@ function yatraStatusTone(status: string): { bg: string; fg: string } {
   switch (status) {
     case "published":
       return { bg: "#ECFDF3", fg: homeTheme.colors.SUCCESS };
+    case "ongoing":
+      return { bg: "#EFF6FF", fg: "#1D4ED8" };
     case "pending_review":
       return { bg: "#FEF3C7", fg: "#92400E" };
     default:
@@ -76,7 +79,8 @@ export default function OrganiserHome() {
       else setLoading(true);
       setError(null);
       try {
-        const today = localTodayIso();
+        await rpc("sync_yatra_lifecycle_statuses", { p_yatra_id: null }).catch(() => undefined);
+        const today = istTodayIso();
         const [upcomingRes, alertsRes] = await Promise.all([
           profile?.organiserId
             ? supabase
@@ -85,8 +89,8 @@ export default function OrganiserHome() {
                   "id, name, status, departure_date, return_date, total_seats, package_price",
                 )
                 .eq("organiser_id", profile.organiserId)
-                .gte("departure_date", today)
-                .in("status", ["published", "draft", "pending_review"])
+                .gte("return_date", today)
+                .in("status", ["published", "ongoing", "draft", "pending_review"])
                 .order("departure_date", { ascending: true })
                 .limit(5)
             : Promise.resolve({ data: [], error: null }),
@@ -100,7 +104,14 @@ export default function OrganiserHome() {
         if (upcomingRes.error) throw upcomingRes.error;
         if (alertsRes.error) throw alertsRes.error;
 
-        setUpcoming((upcomingRes.data ?? []) as UpcomingYatraItem[]);
+        const normalizedUpcoming = ((upcomingRes.data ?? []) as UpcomingYatraItem[])
+          .map((item) => ({
+            ...item,
+            status: computeEffectiveYatraStatus(item.status, item.departure_date, item.return_date),
+          }))
+          .filter((item) => item.status !== "completed" && item.status !== "cancelled");
+
+        setUpcoming(normalizedUpcoming);
         setRecent((alertsRes.data ?? []) as ActivityItem[]);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Could not load organiser home.");
@@ -187,7 +198,7 @@ export default function OrganiserHome() {
               {/* Upcoming Yatras */}
               <View style={s.sectionBlock}>
                 <View style={s.sectionHeaderRow}>
-                  <Text style={s.sectionTitle}>Upcoming Yatras</Text>
+                  <Text style={s.sectionTitle}>Ongoing & Upcoming Yatras</Text>
                   <Pressable
                     onPress={() => router.push("/organiser/yatras")}
                     hitSlop={8}
@@ -208,7 +219,7 @@ export default function OrganiserHome() {
                       <Calendar size={18} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
                     </View>
                     <Text style={s.stateSub}>
-                      No upcoming Yatras scheduled yet. Tap Create a Yatra above to start one.
+                      No ongoing or upcoming Yatras scheduled yet. Tap Create a Yatra above to start one.
                     </Text>
                   </View>
                 ) : (

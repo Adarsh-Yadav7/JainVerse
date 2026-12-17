@@ -253,8 +253,8 @@ export function TravellerHomeScreen() {
 
         {homeCityId && homeCityName ? (
           <FeaturedYatrasSection
-            title={`Upcoming Yatras from ${homeCityName}`}
-            emptyTitle={`No upcoming Yatras from ${homeCityName} yet`}
+            title={`Upcoming Trips from ${homeCityName}`}
+            emptyTitle={`No upcoming Trips from ${homeCityName} yet`}
             emptyBody={`Published Yatras departing from ${homeCityName} will appear here when scheduled.`}
             yatras={cityYatras}
             loading={cityYatrasLoading}

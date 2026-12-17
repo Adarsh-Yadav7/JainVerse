@@ -1,7 +1,7 @@
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { LinearGradient } from "expo-linear-gradient";
-import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import {
   AlertCircle,
   CheckCircle2,
@@ -52,6 +52,8 @@ type Instructions = {
   transaction_reference?: string | null;
   verification_status?: string | null;
   verification_note?: string | null;
+  booking_policy_accepted?: boolean;
+  approval_copy?: string;
 };
 
 type PayResult = { result: string; receipt_number?: string; payment_id?: string };
@@ -83,6 +85,17 @@ export default function PayScreen() {
   const load = useCallback(async () => {
     if (!interestId) return;
     const data = await rpc<Instructions>("get_payment_instructions", { p_interest_id: interestId });
+    const pendingOrPaid =
+      data.payment_status === "pending" ||
+      data.payment_status === "successful" ||
+      data.status === "confirmed";
+    if (data.status === "approved" && !pendingOrPaid && data.booking_policy_accepted === false) {
+      router.replace({
+        pathname: "/user/booking-review/[interestId]",
+        params: { interestId },
+      });
+      return;
+    }
     setInfo(data);
 
     if (data.transaction_reference && !txReference) {

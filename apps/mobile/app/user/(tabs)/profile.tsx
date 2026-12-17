@@ -1,4 +1,10 @@
-import { ageYears, isoToDdmmyyyy, occupationLabel } from "@jain-yatra/shared";
+import {
+  ageYears,
+  getSeedLegalDocument,
+  isoToDdmmyyyy,
+  occupationLabel,
+  TRAVELLER_POLICY_LIST_KEYS,
+} from "@jain-yatra/shared";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
@@ -43,6 +49,7 @@ import {
   useTravellerHomeNavbarScroll,
 } from "@/src/features/home/TravellerHomeNavbar";
 import { ProfilePageSkeleton } from "@/src/features/home/UserLoader";
+import { openLegalDocumentScreen } from "@/src/features/legal/LegalComponents";
 import { ReviewSheetModal } from "@/src/features/reviews/ReviewSheetModal";
 import {
   ProfileReceiptCard,
@@ -108,6 +115,7 @@ function InfoRow({
 export default function ProfileScreen() {
   const {
     profile,
+    legalStatus,
     signOut,
     refresh,
     unreadNotificationsCount,
@@ -257,11 +265,11 @@ export default function ProfileScreen() {
         const [cardsRes, orgsRes] = await Promise.all([
           yatraIds.length
             ? supabase
-                .from("yatra_cards")
-                .select(
-                  "id, name, departure_date, return_date, status, package_price, starting_city_name, destination_name, organiser_name",
-                )
-                .in("id", yatraIds)
+              .from("yatra_cards")
+              .select(
+                "id, name, departure_date, return_date, status, package_price, starting_city_name, destination_name, organiser_name",
+              )
+              .in("id", yatraIds)
             : Promise.resolve({ data: [] }),
           orgIds.length
             ? supabase.from("organisers").select("id, organiser_name").in("id", orgIds)
@@ -700,7 +708,7 @@ export default function ProfileScreen() {
                       : `You don't have any Yatras under "${YATRA_FILTER_CHIPS.find((c) => c.key === yatraFilter)?.label}".`}
                   </Text>
                   <Pressable style={s.primaryBtn} onPress={() => router.push("/user/search")}>
-                    <Text style={s.primaryBtnText}>Discover Yatras</Text>
+                    <Text style={s.primaryBtnText}>Discover Trips</Text>
                   </Pressable>
                 </View>
               ) : (
@@ -712,7 +720,7 @@ export default function ProfileScreen() {
                     onPressPay={() =>
                       item.interestId &&
                       router.push({
-                        pathname: "/user/pay/[interestId]",
+                        pathname: "/user/booking-review/[interestId]",
                         params: { interestId: item.interestId },
                       })
                     }
@@ -849,11 +857,11 @@ export default function ProfileScreen() {
                 </View>
               </View>
 
-              {/* Privacy, Policies & Support */}
+              {/* Legal & Policies + Support */}
               <View style={s.card}>
                 <View style={s.cardTitleRow}>
                   <ShieldCheck size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
-                  <Text style={s.cardTitle}>Privacy, Policies & Support</Text>
+                  <Text style={s.cardTitle}>Legal & Policies</Text>
                 </View>
 
                 <Text style={s.privacyText}>
@@ -863,41 +871,41 @@ export default function ProfileScreen() {
                 </Text>
 
                 <View style={s.policyActionsCol}>
-                  <Pressable
-                    style={({ pressed }) => [s.policyLinkRow, pressed && { opacity: 0.8 }]}
-                    onPress={() =>
-                      setPolicyModal({
-                        title: "Privacy Policy",
-                        body:
-                          settings?.privacy ||
-                          "Your personal contact information is protected and visible only to you and verified organisers for bookings you submit.",
-                      })
-                    }
-                  >
-                    <FileText size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
-                    <Text style={s.policyLinkText}>Privacy Policy</Text>
-                    <ChevronRight
-                      size={15}
-                      strokeWidth={2}
-                      color={homeTheme.colors.SECONDARY_TEXT}
-                    />
-                  </Pressable>
+                  {TRAVELLER_POLICY_LIST_KEYS.map((docKey) => {
+                    const live = legalStatus?.documents.find((d) => d.document_key === docKey);
+                    const meta = live ?? getSeedLegalDocument(docKey);
+                    const versionLabel =
+                      docKey === "food_dietary_policy"
+                        ? `v${meta.version} · Accepted per Yatra booking`
+                        : live?.accepted_version
+                          ? `Accepted v${live.accepted_version}`
+                          : `v${meta.version}`;
+                    return (
+                      <Pressable
+                        key={docKey}
+                        style={({ pressed }) => [s.policyLinkRow, pressed && { opacity: 0.8 }]}
+                        onPress={() => openLegalDocumentScreen(docKey)}
+                      >
+                        <FileText size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+                        <View style={{ flex: 1, gap: 1 }}>
+                          <Text style={s.policyLinkText}>{meta.title}</Text>
+                          <Text style={s.supportMeta}>{versionLabel}</Text>
+                        </View>
+                        <ChevronRight
+                          size={15}
+                          strokeWidth={2}
+                          color={homeTheme.colors.SECONDARY_TEXT}
+                        />
+                      </Pressable>
+                    );
+                  })}
 
                   <Pressable
                     style={({ pressed }) => [s.policyLinkRow, pressed && { opacity: 0.8 }]}
-                    onPress={() =>
-                      setPolicyModal({
-                        title: "Terms & Cancellation",
-                        body:
-                          [settings?.terms, settings?.cancellation_policy]
-                            .filter(Boolean)
-                            .join("\n\n") ||
-                          "Standard Yatra booking terms and cancellation guidelines apply.",
-                      })
-                    }
+                    onPress={() => router.push("/user/legal-policies")}
                   >
-                    <FileText size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
-                    <Text style={s.policyLinkText}>Terms & Cancellation</Text>
+                    <ShieldCheck size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+                    <Text style={s.policyLinkText}>All Legal & Policy Settings</Text>
                     <ChevronRight
                       size={15}
                       strokeWidth={2}

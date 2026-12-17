@@ -1,3 +1,7 @@
+import {
+  canOrganiserManageInterests,
+  computeEffectiveYatraStatus,
+} from "@jain-yatra/shared";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
 import {
@@ -93,9 +97,29 @@ export default function InterestsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [reportByTraveller, setReportByTraveller] = useState<Record<string, string>>({});
+  const [yatraMeta, setYatraMeta] = useState<{
+    status: string;
+    departure_date: string;
+    return_date: string;
+  } | null>(null);
   const [reportingTarget, setReportingTarget] = useState<{ id: string; name: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const canManageInterests = yatraMeta
+    ? canOrganiserManageInterests(
+        yatraMeta.status,
+        yatraMeta.departure_date,
+        yatraMeta.return_date,
+      )
+    : true;
+  const effectiveStatus = yatraMeta
+    ? computeEffectiveYatraStatus(
+        yatraMeta.status,
+        yatraMeta.departure_date,
+        yatraMeta.return_date,
+      )
+    : null;
 
   const load = useCallback(async (isRefresh = false) => {
     if (!yatraId) return;
@@ -103,15 +127,25 @@ export default function InterestsScreen() {
     else setLoading(true);
     setError(null);
     try {
-      const [data, reportsRes] = await Promise.all([
+      await rpc("sync_yatra_lifecycle_statuses", { p_yatra_id: yatraId }).catch(() => undefined);
+      const [data, reportsRes, yatraRes] = await Promise.all([
         rpc<Interest[]>("list_organiser_interests", { p_yatra_id: yatraId }),
         supabase
           .from("traveller_reports")
           .select("traveller_id, status")
           .eq("yatra_id", yatraId)
           .neq("status", "dismissed"),
+        supabase
+          .from("yatras")
+          .select("status, departure_date, return_date")
+          .eq("id", yatraId)
+          .maybeSingle(),
       ]);
       setRows(data ?? []);
+      setYatraMeta(
+        (yatraRes.data as { status: string; departure_date: string; return_date: string } | null) ??
+          null,
+      );
       const reportMap: Record<string, string> = {};
       for (const r of (reportsRes.data ?? []) as { traveller_id: string; status: string }[]) {
         reportMap[r.traveller_id] = r.status;
@@ -330,6 +364,16 @@ export default function InterestsScreen() {
             <Text style={styles.exportBtnText}>Export filtered CSV</Text>
           </Pressable>
 
+          {!canManageInterests ? (
+            <View style={styles.warnBadge}>
+              <AlertTriangle size={15} color="#92400E" strokeWidth={2.2} />
+              <Text style={styles.warnBadgeText}>
+                This Yatra is {effectiveStatus?.replace(/_/g, " ") ?? "no longer open"}. Interest
+                requests and approvals are closed once a Yatra starts.
+              </Text>
+            </View>
+          ) : null}
+
           {message ? (
             <View style={styles.successBox}>
               <CheckCircle2 size={16} color={homeTheme.colors.SUCCESS} strokeWidth={2.2} />
@@ -392,7 +436,7 @@ export default function InterestsScreen() {
                     <Text style={styles.rejectionNote}>Rejection note: {row.rejection_reason}</Text>
                   ) : null}
 
-                  {row.status === "submitted" ? (
+                  {canManageInterests && row.status === "submitted" ? (
                     <View style={styles.actionRow}>
                       <Pressable
                         disabled={isBusy}
@@ -422,7 +466,7 @@ export default function InterestsScreen() {
                     </View>
                   ) : null}
 
-                  {row.status === "waitlisted" ? (
+                  {canManageInterests && row.status === "waitlisted" ? (
                     <Pressable
                       disabled={isBusy}
                       onPress={() => void invite(row.id)}

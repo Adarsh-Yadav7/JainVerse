@@ -234,7 +234,10 @@ export default function NotificationsScreen() {
 
     if (presentation.target.pathname === "/user/yatra/[id]") {
       router.push(presentation.target);
-    } else if (presentation.target.pathname === "/user/pay/[interestId]") {
+    } else if (
+      presentation.target.pathname === "/user/pay/[interestId]" ||
+      presentation.target.pathname === "/user/booking-review/[interestId]"
+    ) {
       router.push(presentation.target);
     } else if (presentation.target.pathname === "/chat/[threadId]") {
       router.push(presentation.target);

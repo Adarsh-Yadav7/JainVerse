@@ -262,5 +262,14 @@ test("012 migration & edge functions enforce privacy, retention, and financial r
   assert.match(exportFn, /yatra\.organiser_id !== organiser\.id/);
   assert.match(exportFn, /createSignedUrl/);
   assert.equal(/getPublicUrl/.test(exportFn), false);
+
+  const m021 = readFileSync(
+    resolve(root, "supabase/migrations/021_delete_expired_chat_threads.sql"),
+    "utf8",
+  );
+  assert.match(m021, /delete from public\.chat_threads/i);
+  assert.match(m021, /list_organiser_group_chats/);
+  assert.match(m021, /y\.temp_data_deleted_at is null/);
+  assert.match(m021, /chat_threads_select/);
 });
 

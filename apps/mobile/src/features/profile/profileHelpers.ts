@@ -1,3 +1,4 @@
+import { computeEffectiveYatraStatus } from "@jain-yatra/shared";
 import type { AppProfile } from "@/src/features/auth/SessionProvider";
 
 export type ProfileSectionTab = "yatras" | "receipts" | "reviews" | "settings";
@@ -172,19 +173,23 @@ export function buildMyYatraItems({
     const dateLabel = meta ? `${meta.departure_date} – ${meta.return_date}` : "";
     const organiserName = meta?.organiser_name ?? "Yatra Organiser";
 
+    const effectiveYatraStatus = meta
+      ? computeEffectiveYatraStatus(meta.status, meta.departure_date, meta.return_date)
+      : undefined;
+
     let category: Exclude<MyYatraStatusFilter, "all"> = "interested";
     let statusLabel = "Interested";
 
-    if (booking?.status === "cancelled" || meta?.status === "cancelled") {
+    if (booking?.status === "cancelled" || effectiveYatraStatus === "cancelled") {
       category = "cancelled";
-      statusLabel = meta?.status === "cancelled" ? "Yatra Cancelled" : "Booking Cancelled";
+      statusLabel = effectiveYatraStatus === "cancelled" ? "Yatra Cancelled" : "Booking Cancelled";
     } else if (booking?.status === "confirmed") {
-      if (meta?.status === "completed") {
+      if (effectiveYatraStatus === "completed") {
         category = "completed";
         statusLabel = "Completed";
       } else {
         category = "confirmed";
-        statusLabel = "Confirmed";
+        statusLabel = effectiveYatraStatus === "ongoing" ? "Ongoing" : "Confirmed";
       }
     } else if (interest) {
       if (interest.status === "approved") {
@@ -194,8 +199,13 @@ export function buildMyYatraItems({
         category = "waitlisted";
         statusLabel = "Waitlisted";
       } else if (interest.status === "confirmed") {
-        category = meta?.status === "completed" ? "completed" : "confirmed";
-        statusLabel = meta?.status === "completed" ? "Completed" : "Confirmed";
+        category = effectiveYatraStatus === "completed" ? "completed" : "confirmed";
+        statusLabel =
+          effectiveYatraStatus === "completed"
+            ? "Completed"
+            : effectiveYatraStatus === "ongoing"
+              ? "Ongoing"
+              : "Confirmed";
       } else if (interest.status === "cancelled" || interest.status === "rejected") {
         category = "cancelled";
         statusLabel = interest.status === "rejected" ? "Declined" : "Cancelled";

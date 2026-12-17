@@ -104,20 +104,9 @@ export default function LoginScreen() {
   }
 
   function openLegal(kind: "terms" | "privacy") {
-    if (kind === "terms") {
-      setLegalModal({
-        title: "Terms of Service",
-        body:
-          legalDocs?.terms?.trim() ||
-          "By using JainVerse, you agree to provide accurate traveller information, follow organiser yatra guidelines, and respect community conduct across all pilgrimages.",
-      });
-      return;
-    }
-    setLegalModal({
-      title: "Privacy Policy",
-      body:
-        legalDocs?.privacy?.trim() ||
-        "JainVerse collects only the details needed to verify your account, process Yatra requests, and coordinate confirmed group travel. Your phone number and private records are never shared publicly.",
+    router.push({
+      pathname: "/legal-document",
+      params: { key: kind === "terms" ? "terms_conditions" : "privacy_policy" },
     });
   }
 

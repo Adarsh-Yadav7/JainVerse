@@ -109,6 +109,79 @@ export function localTodayIso(now = new Date()): string {
 }
 
 /**
+ * Returns today's calendar date in Asia/Kolkata (IST) formatted as YYYY-MM-DD,
+ * matching backend `(now() at time zone 'Asia/Kolkata')::date` checks.
+ */
+export function istTodayIso(now = new Date()): string {
+  const ist = new Date(now.getTime() + 5.5 * 60 * 60 * 1000);
+  const yyyy = ist.getUTCFullYear();
+  const mm = String(ist.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(ist.getUTCDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+/**
+ * Computes the effective calendar-aware status for a Yatra so UI immediately
+ * reflects automatic Published -> Ongoing -> Completed transitions at IST midnight.
+ */
+export function computeEffectiveYatraStatus(
+  status: string | null | undefined,
+  departureDateIso: string | null | undefined,
+  returnDateIso: string | null | undefined,
+  todayIst = istTodayIso(),
+): string {
+  const raw = (status ?? "draft").trim();
+  const dep = departureDateIso?.slice(0, 10) ?? "";
+  const ret = returnDateIso?.slice(0, 10) ?? "";
+  if (!dep || !ret) return raw;
+
+  if (raw === "published" || raw === "registration_closed" || raw === "ongoing") {
+    if (ret < todayIst) return "completed";
+    if (dep <= todayIst && ret >= todayIst) return "ongoing";
+  }
+  return raw;
+}
+
+/**
+ * Organisers may edit a Yatra and its itinerary only before its start date
+ * (or while still in draft/pending_review). Once started (ongoing) or completed, editing is locked.
+ */
+export function canOrganiserEditYatra(
+  status: string | null | undefined,
+  departureDateIso: string | null | undefined,
+  returnDateIso?: string | null | undefined,
+  todayIst = istTodayIso(),
+): boolean {
+  const effective = computeEffectiveYatraStatus(status, departureDateIso, returnDateIso, todayIst);
+  if (effective === "draft" || effective === "pending_review") return true;
+  if (effective === "published" || effective === "registration_closed") {
+    const dep = departureDateIso?.slice(0, 10) ?? "";
+    return Boolean(dep && dep > todayIst);
+  }
+  return false;
+}
+
+/**
+ * Organisers manage interested users only before the Yatra begins (not in ongoing/completed/cancelled).
+ */
+export function canOrganiserManageInterests(
+  status: string | null | undefined,
+  departureDateIso: string | null | undefined,
+  returnDateIso?: string | null | undefined,
+  todayIst = istTodayIso(),
+): boolean {
+  const effective = computeEffectiveYatraStatus(status, departureDateIso, returnDateIso, todayIst);
+  if (effective === "ongoing" || effective === "completed" || effective === "cancelled") {
+    return false;
+  }
+  const dep = departureDateIso?.slice(0, 10) ?? "";
+  if ((effective === "published" || effective === "registration_closed") && dep && dep <= todayIst) {
+    return false;
+  }
+  return true;
+}
+
+/**
  * Validates Yatra departure & return dates in DD-MM-YYYY format and returns ISO equivalents on success.
  * When minDepartureIso is provided, rejects departure dates earlier than minDepartureIso.
  */

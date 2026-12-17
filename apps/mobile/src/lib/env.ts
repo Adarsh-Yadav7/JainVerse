@@ -1,3 +1,4 @@
+import { toE164India } from "@jain-yatra/shared";
 import Constants from "expo-constants";
 
 type Extra = {
@@ -7,19 +8,23 @@ type Extra = {
   firebaseApiKey?: string;
   firebaseProjectId?: string;
   firebaseAuthDomain?: string;
+  testOtpPhones?: string;
 };
 
 const extra = (Constants.expoConfig?.extra ?? {}) as Extra;
 
-function read(name: string, fromExtra?: string): string {
-  return (fromExtra ?? process.env[name] ?? "").trim();
+function read(staticEnv: string | undefined, fromExtra?: string): string {
+  return (fromExtra?.trim() || staticEnv?.trim() || "").trim();
 }
 
 const firebaseProjectId =
-  read("EXPO_PUBLIC_FIREBASE_PROJECT_ID", extra.firebaseProjectId) ||
-  read("FIREBASE_PROJECT_ID");
-const firebaseApiKey = read("EXPO_PUBLIC_FIREBASE_API_KEY", extra.firebaseApiKey);
-const rawFirebaseEnabled = read("EXPO_PUBLIC_FIREBASE_ENABLED", extra.firebaseEnabled).toLowerCase();
+  read(process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID, extra.firebaseProjectId) ||
+  read(process.env.FIREBASE_PROJECT_ID);
+const firebaseApiKey = read(process.env.EXPO_PUBLIC_FIREBASE_API_KEY, extra.firebaseApiKey);
+const rawFirebaseEnabled = read(
+  process.env.EXPO_PUBLIC_FIREBASE_ENABLED,
+  extra.firebaseEnabled,
+).toLowerCase();
 const firebaseEnabled =
   rawFirebaseEnabled === "false" || rawFirebaseEnabled === "0"
     ? false
@@ -27,16 +32,29 @@ const firebaseEnabled =
       ? Boolean(firebaseApiKey && firebaseProjectId)
       : Boolean(firebaseApiKey && firebaseProjectId);
 const firebaseAuthDomain =
-  read("EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN", extra.firebaseAuthDomain) ||
+  read(process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN, extra.firebaseAuthDomain) ||
   (firebaseProjectId ? `${firebaseProjectId}.firebaseapp.com` : "");
 
+const testOtpPhones = read(process.env.EXPO_PUBLIC_TEST_OTP_PHONES, extra.testOtpPhones)
+  .split(",")
+  .map((entry) => entry.trim())
+  .filter(Boolean)
+  .map((entry) => toE164India(entry));
+
+export function isTestOtpPhone(phone: string | null | undefined): boolean {
+  if (!phone || testOtpPhones.length === 0) return false;
+  const normalized = toE164India(phone);
+  return testOtpPhones.includes(normalized);
+}
+
 export const env = {
-  supabaseUrl: read("EXPO_PUBLIC_SUPABASE_URL", extra.supabaseUrl),
-  supabaseAnonKey: read("EXPO_PUBLIC_SUPABASE_ANON_KEY", extra.supabaseAnonKey),
+  supabaseUrl: read(process.env.EXPO_PUBLIC_SUPABASE_URL, extra.supabaseUrl),
+  supabaseAnonKey: read(process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY, extra.supabaseAnonKey),
   firebaseEnabled,
   firebaseApiKey,
   firebaseProjectId,
   firebaseAuthDomain,
+  testOtpPhones,
 };
 
 export const hasSupabaseKey = Boolean(env.supabaseUrl && env.supabaseAnonKey);

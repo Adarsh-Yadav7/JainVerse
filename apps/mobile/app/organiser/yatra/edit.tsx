@@ -1,8 +1,13 @@
 import {
+  canOrganiserEditYatra,
+  computeEffectiveYatraStatus,
+  formatFoodArrangementsSummary,
   isoToDdmmyyyy,
   localTodayIso,
   validateSelectedLocation,
   validateYatraDateRange,
+  YATRA_FOOD_OPTIONS,
+  type FoodOptionKey,
   type SelectedLocation,
 } from "@jain-yatra/shared";
 import * as DocumentPicker from "expo-document-picker";
@@ -16,13 +21,16 @@ import {
   ExternalLink,
   FileText,
   ImagePlus,
+  Lock,
   Plus,
   QrCode,
   Rocket,
   Save,
+  ShieldCheck,
   Trash2,
+  Utensils,
 } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -44,6 +52,16 @@ import {
   useTravellerHomeNavbarScroll,
 } from "@/src/features/home/TravellerHomeNavbar";
 import { OrganiserNavbar } from "@/src/features/organiser/OrganiserNavbar";
+import {
+  InlineDocLink,
+  LegalCheckboxRow,
+  openLegalDocumentScreen,
+} from "@/src/features/legal/LegalComponents";
+import {
+  fetchYatraComplianceStatus,
+  recordYatraComplianceAcceptance,
+  type YatraComplianceStatus,
+} from "@/src/features/legal/legalService";
 import { mediaUrl } from "@/src/lib/env";
 import { supabase } from "@/src/lib/supabase";
 import {
@@ -69,6 +87,34 @@ function formatItineraryText(days: ItineraryDay[], fallback: string): string {
     .join("\n\n");
 }
 
+function buildMaterialSignature(params: {
+  foodOptions: readonly FoodOptionKey[];
+  foodOtherDetails: string;
+  stay: string;
+  transport: string;
+  included: string;
+  excluded: string;
+  terms: string;
+  departure: string;
+  ret: string;
+  price: string;
+  itineraryText: string;
+}): string {
+  return JSON.stringify({
+    foodOptions: [...params.foodOptions].sort(),
+    foodOtherDetails: params.foodOtherDetails.trim(),
+    stay: params.stay.trim(),
+    transport: params.transport.trim(),
+    included: params.included.trim(),
+    excluded: params.excluded.trim(),
+    terms: params.terms.trim(),
+    departure: params.departure.trim(),
+    ret: params.ret.trim(),
+    price: params.price.trim(),
+    itineraryText: params.itineraryText.trim(),
+  });
+}
+
 function InputField({
   label,
   value,
@@ -77,6 +123,7 @@ function InputField({
   multiline,
   keyboardType,
   autoCapitalize,
+  editable = true,
 }: {
   label: string;
   value: string;
@@ -85,12 +132,13 @@ function InputField({
   multiline?: boolean;
   keyboardType?: "default" | "numeric";
   autoCapitalize?: "none" | "sentences";
+  editable?: boolean;
 }) {
   return (
     <View style={styles.fieldGroup}>
       <Text style={styles.fieldLabel}>{label}</Text>
       <TextInput
-        style={[styles.input, multiline && styles.inputMultiline]}
+        style={[styles.input, multiline && styles.inputMultiline, !editable && styles.inputDisabled]}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
@@ -99,6 +147,7 @@ function InputField({
         keyboardType={keyboardType}
         autoCapitalize={autoCapitalize}
         textAlignVertical={multiline ? "top" : "center"}
+        editable={editable}
       />
     </View>
   );
@@ -127,6 +176,8 @@ export default function YatraEditor() {
   const [stay, setStay] = useState("");
   const [transport, setTransport] = useState("");
   const [food, setFood] = useState("");
+  const [foodOptions, setFoodOptions] = useState<FoodOptionKey[]>([]);
+  const [foodOtherDetails, setFoodOtherDetails] = useState("");
   const [included, setIncluded] = useState("");
   const [excluded, setExcluded] = useState("");
   const [terms, setTerms] = useState("");
@@ -137,26 +188,104 @@ export default function YatraEditor() {
   const [cover, setCover] = useState<string | null>(null);
   const [itineraryPdfPath, setItineraryPdfPath] = useState<string | null>(null);
 
+  const [complianceStatus, setComplianceStatus] = useState<YatraComplianceStatus | null>(null);
+  const [initialMaterialSig, setInitialMaterialSig] = useState<string | null>(null);
+  const [confirmFoodPolicy, setConfirmFoodPolicy] = useState(false);
+  const [confirmAccuracy, setConfirmAccuracy] = useState(false);
+  const [confirmAccommTransport, setConfirmAccommTransport] = useState(false);
+  const [confirmCancellation, setConfirmCancellation] = useState(false);
+  const [confirmResponsibility, setConfirmResponsibility] = useState(false);
+  const prevMaterialChangedRef = useRef(false);
+
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [yatraId, setYatraId] = useState<string | null>(params.id ?? null);
   const [yatraStatus, setYatraStatus] = useState<string>("draft");
+  const [loadedDepartureIso, setLoadedDepartureIso] = useState<string | null>(null);
+  const [loadedReturnIso, setLoadedReturnIso] = useState<string | null>(null);
+
+  const effectiveStatus = yatraId
+    ? computeEffectiveYatraStatus(yatraStatus, loadedDepartureIso, loadedReturnIso)
+    : "draft";
+  const isEditLocked = Boolean(
+    yatraId && !canOrganiserEditYatra(yatraStatus, loadedDepartureIso, loadedReturnIso),
+  );
+  const isPublishedAlready = yatraStatus === "published" || yatraStatus === "registration_closed";
+
+  const currentMaterialSig = useMemo(
+    () =>
+      buildMaterialSignature({
+        foodOptions,
+        foodOtherDetails,
+        stay,
+        transport,
+        included,
+        excluded,
+        terms,
+        departure,
+        ret,
+        price,
+        itineraryText: formatItineraryText(days, itinerary),
+      }),
+    [
+      foodOptions,
+      foodOtherDetails,
+      stay,
+      transport,
+      included,
+      excluded,
+      terms,
+      departure,
+      ret,
+      price,
+      days,
+      itinerary,
+    ],
+  );
+
+  const hasMaterialChanges = Boolean(
+    initialMaterialSig !== null && currentMaterialSig !== initialMaterialSig,
+  );
+  const needsComplianceConfirmation =
+    !yatraId || !complianceStatus?.is_current || hasMaterialChanges;
+
+  useEffect(() => {
+    if (hasMaterialChanges && !prevMaterialChangedRef.current) {
+      setConfirmFoodPolicy(false);
+      setConfirmAccuracy(false);
+      setConfirmAccommTransport(false);
+      setConfirmCancellation(false);
+      setConfirmResponsibility(false);
+    }
+    prevMaterialChangedRef.current = hasMaterialChanges;
+  }, [hasMaterialChanges]);
 
   useEffect(() => {
     void (async () => {
       setLoading(true);
       try {
         if (params.id) {
-          const [{ data }, { data: dayRows }] = await Promise.all([
+          await rpc("sync_yatra_lifecycle_statuses", { p_yatra_id: params.id }).catch(
+            () => undefined,
+          );
+          const [{ data }, { data: dayRows }, compStatus] = await Promise.all([
             supabase.from("yatras").select("*").eq("id", params.id).maybeSingle(),
             supabase
               .from("yatra_days")
               .select("day_number, title, details")
               .eq("yatra_id", params.id)
               .order("day_number"),
+            fetchYatraComplianceStatus(params.id).catch(() => null),
           ]);
+          setComplianceStatus(compStatus);
+          const loadedDays =
+            dayRows && dayRows.length > 0
+              ? (dayRows as ItineraryDay[])
+              : [{ day_number: 1, title: "", details: "" }];
+          setDays(loadedDays);
+
           if (data) {
             setName(data.name as string);
             const [savedCity, savedDest] = await Promise.all([
@@ -167,18 +296,36 @@ export default function YatraEditor() {
             setStartingCityPlace(savedCity?.place ?? null);
             setDestinationState(savedDest?.state ?? null);
             setDestinationPlace(savedDest?.place ?? null);
-            setDeparture(isoToDdmmyyyy(data.departure_date as string));
-            setRet(isoToDdmmyyyy(data.return_date as string));
+            setLoadedDepartureIso((data.departure_date as string | null) ?? null);
+            setLoadedReturnIso((data.return_date as string | null) ?? null);
+            const depDisp = isoToDdmmyyyy(data.departure_date as string);
+            const retDisp = isoToDdmmyyyy(data.return_date as string);
+            setDeparture(depDisp);
+            setRet(retDisp);
             setSeats(String(data.total_seats));
-            setPrice(String(data.package_price));
+            const priceStr = String(data.package_price);
+            setPrice(priceStr);
             setDescription((data.description as string | null) ?? "");
-            setItinerary((data.itinerary_text as string | null) ?? "");
-            setStay((data.accommodation as string | null) ?? "");
-            setTransport((data.transportation as string | null) ?? "");
-            setFood((data.food as string | null) ?? "");
-            setIncluded((data.inclusions as string | null) ?? "");
-            setExcluded((data.exclusions as string | null) ?? "");
-            setTerms((data.terms as string | null) ?? "");
+            const itinStr = (data.itinerary_text as string | null) ?? "";
+            setItinerary(itinStr);
+            const stayStr = (data.accommodation as string | null) ?? "";
+            const transportStr = (data.transportation as string | null) ?? "";
+            const foodStr = (data.food as string | null) ?? "";
+            const rawOpts = Array.isArray(data.food_options)
+              ? (data.food_options as FoodOptionKey[])
+              : [];
+            const otherDet = (data.food_other_details as string | null) ?? "";
+            const incStr = (data.inclusions as string | null) ?? "";
+            const excStr = (data.exclusions as string | null) ?? "";
+            const termsStr = (data.terms as string | null) ?? "";
+            setStay(stayStr);
+            setTransport(transportStr);
+            setFood(foodStr);
+            setFoodOptions(rawOpts);
+            setFoodOtherDetails(otherDet);
+            setIncluded(incStr);
+            setExcluded(excStr);
+            setTerms(termsStr);
             setMinAge(data.min_age ? String(data.min_age) : "");
             setMaxAge(data.max_age ? String(data.max_age) : "");
             setUpi((data.upi_id as string | null) ?? "");
@@ -186,9 +333,22 @@ export default function YatraEditor() {
             setCover((data.cover_path as string | null) ?? null);
             setItineraryPdfPath((data.itinerary_pdf_path as string | null) ?? null);
             setYatraStatus((data.status as string | null) ?? "draft");
-          }
-          if (dayRows && dayRows.length > 0) {
-            setDays(dayRows as ItineraryDay[]);
+
+            setInitialMaterialSig(
+              buildMaterialSignature({
+                foodOptions: rawOpts,
+                foodOtherDetails: otherDet,
+                stay: stayStr,
+                transport: transportStr,
+                included: incStr,
+                excluded: excStr,
+                terms: termsStr,
+                departure: depDisp,
+                ret: retDisp,
+                price: priceStr,
+                itineraryText: formatItineraryText(loadedDays, itinStr),
+              }),
+            );
           }
         }
       } finally {
@@ -235,6 +395,27 @@ export default function YatraEditor() {
     if (min !== null && (Number.isNaN(min) || min < 0)) return "Minimum age must be 0 or higher.";
     if (max !== null && (Number.isNaN(max) || max < 0)) return "Maximum age must be 0 or higher.";
     if (min !== null && max !== null && min > max) return "Minimum age cannot exceed maximum age.";
+
+    if (forPublish || isPublishedAlready) {
+      if (foodOptions.length === 0) {
+        return "Select at least one meal arrangement option under Food & Dietary Compliance.";
+      }
+      if (foodOptions.includes("other") && !foodOtherDetails.trim()) {
+        return "Describe the other dietary arrangements before continuing.";
+      }
+      if (
+        needsComplianceConfirmation &&
+        !(
+          confirmFoodPolicy &&
+          confirmAccuracy &&
+          confirmAccommTransport &&
+          confirmCancellation &&
+          confirmResponsibility
+        )
+      ) {
+        return "Please select all Food & Dietary Policy and Yatra compliance confirmations.";
+      }
+    }
     return null;
   }
 
@@ -272,7 +453,12 @@ export default function YatraEditor() {
       itinerary_text: formatItineraryText(days, itinerary),
       accommodation: stay.trim(),
       transportation: transport.trim(),
-      food: food.trim(),
+      food_options: foodOptions,
+      food_other_details: foodOptions.includes("other") ? foodOtherDetails.trim() : null,
+      food:
+        foodOptions.length > 0
+          ? formatFoodArrangementsSummary(foodOptions, foodOtherDetails, food)
+          : food.trim(),
       inclusions: included.trim(),
       exclusions: excluded.trim(),
       terms: terms.trim(),
@@ -287,6 +473,10 @@ export default function YatraEditor() {
   }
 
   async function save(forPublish = false): Promise<string | null> {
+    if (isEditLocked) {
+      setError("Editing is locked once the Yatra has started or completed.");
+      return null;
+    }
     setError(null);
     setStatusMessage(null);
     const problem = validate(forPublish);
@@ -328,10 +518,39 @@ export default function YatraEditor() {
         setYatraId(targetId);
       }
       await syncItineraryDays(targetId);
-      setStatusMessage("Draft saved.");
+
+      if ((forPublish || isPublishedAlready) && needsComplianceConfirmation) {
+        await recordYatraComplianceAcceptance({
+          yatraId: targetId,
+          vegetarianMeal: confirmFoodPolicy,
+          dietaryDisclosure: confirmFoodPolicy,
+          listingAccuracy: confirmAccuracy,
+          accommodationTransport: confirmAccommTransport,
+          cancellationPolicy: confirmCancellation,
+          organiserResponsibility: confirmResponsibility,
+        });
+        const refreshed = await fetchYatraComplianceStatus(targetId).catch(() => null);
+        setComplianceStatus(refreshed);
+        setInitialMaterialSig(currentMaterialSig);
+        setConfirmFoodPolicy(false);
+        setConfirmAccuracy(false);
+        setConfirmAccommTransport(false);
+        setConfirmCancellation(false);
+        setConfirmResponsibility(false);
+      } else if (isPublishedAlready) {
+        setInitialMaterialSig(currentMaterialSig);
+      }
+
+      setStatusMessage(
+        isPublishedAlready
+          ? needsComplianceConfirmation
+            ? "Published Yatra updated and compliance confirmation recorded."
+            : "Yatra changes saved."
+          : "Draft saved.",
+      );
       return targetId;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save draft.");
+      setError(err instanceof Error ? err.message : "Could not save Yatra.");
       return null;
     } finally {
       setBusy(false);
@@ -339,10 +558,15 @@ export default function YatraEditor() {
   }
 
   async function publish() {
+    if (isEditLocked) {
+      setError("This Yatra can no longer be edited or published.");
+      return;
+    }
     setError(null);
     setStatusMessage(null);
     const savedId = await save(true);
     if (!savedId) return;
+    if (isPublishedAlready) return;
     setBusy(true);
     try {
       const nextStatus = await rpc<string>("publish_yatra", { p_yatra_id: savedId });
@@ -372,6 +596,10 @@ export default function YatraEditor() {
   }
 
   async function pick(kind: "cover" | "qr") {
+    if (isEditLocked) {
+      setError("Editing is locked once the Yatra has started or completed.");
+      return;
+    }
     setError(null);
     setStatusMessage(null);
     let targetId = yatraId;
@@ -408,6 +636,10 @@ export default function YatraEditor() {
   }
 
   async function pickItineraryPdf() {
+    if (isEditLocked) {
+      setError("Editing is locked once the Yatra has started or completed.");
+      return;
+    }
     setError(null);
     setStatusMessage(null);
     let targetId = yatraId;
@@ -444,6 +676,10 @@ export default function YatraEditor() {
   }
 
   async function removeItineraryPdf() {
+    if (isEditLocked) {
+      setError("Editing is locked once the Yatra has started or completed.");
+      return;
+    }
     if (!itineraryPdfPath) return;
     setError(null);
     setStatusMessage(null);
@@ -494,10 +730,12 @@ export default function YatraEditor() {
             style={[styles.hero, { paddingTop: navbarHeight + 12 }]}
           >
             <View style={styles.heroTitleRow}>
-              <Text style={styles.pageTitle}>{yatraId ? "Edit Yatra" : "Create New Yatra"}</Text>
+              <Text style={styles.pageTitle}>
+                {isEditLocked ? "View Yatra" : yatraId ? "Edit Yatra" : "Create New Yatra"}
+              </Text>
               {yatraId ? (
                 <View style={styles.statusPill}>
-                  <Text style={styles.statusPillText}>{yatraStatus.replace(/_/g, " ")}</Text>
+                  <Text style={styles.statusPillText}>{effectiveStatus.replace(/_/g, " ")}</Text>
                 </View>
               ) : null}
             </View>
@@ -507,6 +745,16 @@ export default function YatraEditor() {
           </LinearGradient>
 
           <View style={styles.body}>
+            {isEditLocked ? (
+              <View style={styles.lockBanner}>
+                <Lock size={16} color="#92400E" strokeWidth={2.2} />
+                <Text style={styles.lockBannerText}>
+                  Editing is locked because this Yatra is {effectiveStatus.replace(/_/g, " ")}.
+                  Yatra details and itinerary can only be edited before the departure date.
+                </Text>
+              </View>
+            ) : null}
+
             {statusMessage ? (
               <View style={styles.successBox}>
                 <CheckCircle2 size={16} color={homeTheme.colors.SUCCESS} strokeWidth={2.2} />
@@ -528,9 +776,14 @@ export default function YatraEditor() {
               </View>
             ) : (
               <>
-                <View style={styles.sectionCard}>
+                <View style={styles.sectionCard} pointerEvents={isEditLocked ? "none" : "auto"}>
                   <Text style={styles.sectionTitle}>Basic Details & Route</Text>
-                  <InputField label="Yatra name *" value={name} onChangeText={setName} />
+                  <InputField
+                    label="Yatra name *"
+                    value={name}
+                    onChangeText={setName}
+                    editable={!isEditLocked}
+                  />
 
                   <StatePlacePicker
                     label="Starting city *"
@@ -553,7 +806,7 @@ export default function YatraEditor() {
                   />
                 </View>
 
-                <View style={styles.sectionCard}>
+                <View style={styles.sectionCard} pointerEvents={isEditLocked ? "none" : "auto"}>
                   <Text style={styles.sectionTitle}>Dates, Capacity & Pricing</Text>
                   <DateAutoInput
                     label="Departure date * (DD-MM-YYYY)"
@@ -616,18 +869,20 @@ export default function YatraEditor() {
                 <View style={styles.sectionCard}>
                   <View style={styles.rowBetween}>
                     <Text style={styles.sectionTitle}>Day-wise Itinerary</Text>
-                    <Pressable
-                      onPress={() =>
-                        setDays((prev) => [
-                          ...prev,
-                          { day_number: prev.length + 1, title: "", details: "" },
-                        ])
-                      }
-                      style={({ pressed }) => [styles.addDayBtn, pressed && { opacity: 0.8 }]}
-                    >
-                      <Plus size={14} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2.4} />
-                      <Text style={styles.addDayText}>Add day</Text>
-                    </Pressable>
+                    {!isEditLocked ? (
+                      <Pressable
+                        onPress={() =>
+                          setDays((prev) => [
+                            ...prev,
+                            { day_number: prev.length + 1, title: "", details: "" },
+                          ])
+                        }
+                        style={({ pressed }) => [styles.addDayBtn, pressed && { opacity: 0.8 }]}
+                      >
+                        <Plus size={14} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2.4} />
+                        <Text style={styles.addDayText}>Add day</Text>
+                      </Pressable>
+                    ) : null}
                   </View>
 
                   {days.map((day, idx) => (
@@ -636,7 +891,7 @@ export default function YatraEditor() {
                         <View style={styles.dayBadge}>
                           <Text style={styles.dayHeading}>Day {idx + 1}</Text>
                         </View>
-                        {days.length > 1 ? (
+                        {!isEditLocked && days.length > 1 ? (
                           <Pressable
                             onPress={() => setDays((prev) => prev.filter((_, i) => i !== idx))}
                             style={styles.removeDayBtn}
@@ -649,20 +904,22 @@ export default function YatraEditor() {
                       </View>
 
                       <TextInput
-                        style={styles.input}
+                        style={[styles.input, isEditLocked && styles.inputDisabled]}
                         placeholder="Day title (e.g. Arrival & Darshan)"
                         placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
                         value={day.title}
                         onChangeText={(text) => updateDay(idx, { title: text })}
+                        editable={!isEditLocked}
                       />
                       <TextInput
-                        style={[styles.input, styles.dayDetailsInput]}
+                        style={[styles.input, styles.dayDetailsInput, isEditLocked && styles.inputDisabled]}
                         placeholder="Activities, darshan timings, travel notes"
                         placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
                         value={day.details}
                         onChangeText={(text) => updateDay(idx, { details: text })}
                         multiline
                         textAlignVertical="top"
+                        editable={!isEditLocked}
                       />
                     </View>
                   ))}
@@ -703,36 +960,38 @@ export default function YatraEditor() {
                           </Pressable>
                         </View>
 
-                        <View style={styles.pdfBtnRow}>
-                          <Pressable
-                            onPress={() => void pickItineraryPdf()}
-                            disabled={busy}
-                            style={({ pressed }) => [
-                              styles.secondaryActionBtn,
-                              { flex: 1 },
-                              pressed && { opacity: 0.85 },
-                              busy && { opacity: 0.6 },
-                            ]}
-                          >
-                            <FileText size={15} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2} />
-                            <Text style={styles.secondaryActionText}>Replace PDF</Text>
-                          </Pressable>
+                        {!isEditLocked ? (
+                          <View style={styles.pdfBtnRow}>
+                            <Pressable
+                              onPress={() => void pickItineraryPdf()}
+                              disabled={busy}
+                              style={({ pressed }) => [
+                                styles.secondaryActionBtn,
+                                { flex: 1 },
+                                pressed && { opacity: 0.85 },
+                                busy && { opacity: 0.6 },
+                              ]}
+                            >
+                              <FileText size={15} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2} />
+                              <Text style={styles.secondaryActionText}>Replace PDF</Text>
+                            </Pressable>
 
-                          <Pressable
-                            onPress={() => void removeItineraryPdf()}
-                            disabled={busy}
-                            style={({ pressed }) => [
-                              styles.pdfRemoveBtn,
-                              pressed && { opacity: 0.85 },
-                              busy && { opacity: 0.6 },
-                            ]}
-                          >
-                            <Trash2 size={14} color="#B4233C" strokeWidth={2} />
-                            <Text style={styles.removeDayText}>Remove</Text>
-                          </Pressable>
-                        </View>
+                            <Pressable
+                              onPress={() => void removeItineraryPdf()}
+                              disabled={busy}
+                              style={({ pressed }) => [
+                                styles.pdfRemoveBtn,
+                                pressed && { opacity: 0.85 },
+                                busy && { opacity: 0.6 },
+                              ]}
+                            >
+                              <Trash2 size={14} color="#B4233C" strokeWidth={2} />
+                              <Text style={styles.removeDayText}>Remove</Text>
+                            </Pressable>
+                          </View>
+                        ) : null}
                       </View>
-                    ) : (
+                    ) : !isEditLocked ? (
                       <Pressable
                         onPress={() => void pickItineraryPdf()}
                         disabled={busy}
@@ -747,23 +1006,207 @@ export default function YatraEditor() {
                           Upload itinerary PDF (optional)
                         </Text>
                       </Pressable>
-                    )}
+                    ) : null}
                   </View>
                 </View>
 
                 <View style={styles.sectionCard}>
                   <Text style={styles.sectionTitle}>Travel, Stay & Policies</Text>
-                  <InputField label="Accommodation" value={stay} onChangeText={setStay} />
-                  <InputField label="Transportation" value={transport} onChangeText={setTransport} />
-                  <InputField label="Food" value={food} onChangeText={setFood} />
-                  <InputField label="Included" value={included} onChangeText={setIncluded} multiline />
-                  <InputField label="Excluded" value={excluded} onChangeText={setExcluded} multiline />
                   <InputField
-                    label="Cancellation policy"
+                    label="Accommodation"
+                    value={stay}
+                    onChangeText={setStay}
+                    editable={!isEditLocked}
+                  />
+                  <InputField
+                    label="Transportation"
+                    value={transport}
+                    onChangeText={setTransport}
+                    editable={!isEditLocked}
+                  />
+                  <InputField
+                    label="Included"
+                    value={included}
+                    onChangeText={setIncluded}
+                    multiline
+                    editable={!isEditLocked}
+                  />
+                  <InputField
+                    label="Excluded"
+                    value={excluded}
+                    onChangeText={setExcluded}
+                    multiline
+                    editable={!isEditLocked}
+                  />
+                  <InputField
+                    label="Cancellation & refund policy *"
                     value={terms}
                     onChangeText={setTerms}
                     multiline
+                    editable={!isEditLocked}
+                    placeholder="Specify deadlines, applicable deductions, and refund process"
                   />
+                </View>
+
+                <View style={styles.sectionCard}>
+                  <View style={styles.rowBetween}>
+                    <View style={styles.complianceHead}>
+                      <Utensils size={16} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2} />
+                      <Text style={styles.sectionTitle}>Food & Dietary Compliance</Text>
+                    </View>
+                    <Pressable
+                      onPress={() => openLegalDocumentScreen("food_dietary_policy")}
+                      hitSlop={8}
+                    >
+                      <Text style={styles.policyLinkText}>Read Policy</Text>
+                    </Pressable>
+                  </View>
+
+                  <View style={styles.foodNoticeBox}>
+                    <Text style={styles.foodNoticeText}>
+                      • Vegetarian does not automatically mean Jain.{"\n"}
+                      • Organisers must accurately disclose actual meal arrangements.{"\n"}
+                      • All meals arranged, supplied, or included in JainVerse Yatras must meet the
+                      exclusively vegetarian requirement (no meat, poultry, fish, seafood, or eggs).
+                      {"\n"}• You must use exclusively vegetarian establishments for meals represented
+                      as JainVerse Yatra meals.
+                    </Text>
+                  </View>
+
+                  <Text style={styles.fieldLabel}>Meal arrangements provided * (select all that apply)</Text>
+                  <View style={{ gap: 8 }}>
+                    {YATRA_FOOD_OPTIONS.map((opt) => {
+                      const selected = foodOptions.includes(opt.key);
+                      return (
+                        <LegalCheckboxRow
+                          key={opt.key}
+                          checked={selected}
+                          disabled={isEditLocked || busy}
+                          accessibilityLabel={opt.label}
+                          onToggle={() => {
+                            if (isEditLocked) return;
+                            setFoodOptions((prev) =>
+                              prev.includes(opt.key)
+                                ? prev.filter((k) => k !== opt.key)
+                                : [...prev, opt.key],
+                            );
+                            if (error) setError(null);
+                          }}
+                        >
+                          <Text style={styles.optionTitle}>{opt.label}</Text>
+                          <Text style={styles.optionSub}>{opt.helper}</Text>
+                        </LegalCheckboxRow>
+                      );
+                    })}
+                  </View>
+
+                  {foodOptions.includes("other") ? (
+                    <InputField
+                      label="Other dietary arrangements description *"
+                      value={foodOtherDetails}
+                      onChangeText={setFoodOtherDetails}
+                      multiline
+                      editable={!isEditLocked}
+                      placeholder="Describe the exact vegetarian meal arrangements provided"
+                    />
+                  ) : null}
+
+                  {!needsComplianceConfirmation && complianceStatus?.is_current ? (
+                    <View style={styles.complianceValidBox}>
+                      <ShieldCheck size={16} color={homeTheme.colors.SUCCESS} strokeWidth={2.2} />
+                      <Text style={styles.complianceValidText}>
+                        Food & Dietary compliance confirmed (Revision #{complianceStatus.latest_revision}
+                        ). If you make material changes to food, travel, stay, dates, pricing, or
+                        cancellation terms, re-confirmation will be required.
+                      </Text>
+                    </View>
+                  ) : (
+                    <View style={{ gap: 9, marginTop: 4 }}>
+                      <Text style={styles.fieldLabel}>
+                        {hasMaterialChanges && complianceStatus?.has_compliance_record
+                          ? "Updated details detected — please confirm all compliance statements *"
+                          : "Mandatory Yatra & Food Policy confirmations *"}
+                      </Text>
+
+                      <LegalCheckboxRow
+                        checked={confirmFoodPolicy}
+                        onToggle={() => {
+                          setConfirmFoodPolicy((v) => !v);
+                          if (error) setError(null);
+                        }}
+                        disabled={isEditLocked || busy}
+                        accessibilityLabel="Confirm Food and Dietary Policy and exclusively vegetarian meals"
+                      >
+                        <Text style={styles.complianceCheckText}>
+                          I have read and agree to the JainVerse{" "}
+                          <InlineDocLink
+                            label="Food & Dietary Policy"
+                            documentKey="food_dietary_policy"
+                          />
+                          . I confirm that all meals arranged, supplied or included in this Yatra
+                          meet JainVerse&apos;s exclusively vegetarian requirement.
+                        </Text>
+                      </LegalCheckboxRow>
+
+                      <LegalCheckboxRow
+                        checked={confirmAccuracy}
+                        onToggle={() => {
+                          setConfirmAccuracy((v) => !v);
+                          if (error) setError(null);
+                        }}
+                        disabled={isEditLocked || busy}
+                        accessibilityLabel="Confirm itinerary, dates, pricing, inclusions and exclusions are accurate"
+                      >
+                        <Text style={styles.complianceCheckText}>
+                          I confirm that the itinerary, dates, pricing, inclusions and exclusions
+                          are accurate.
+                        </Text>
+                      </LegalCheckboxRow>
+
+                      <LegalCheckboxRow
+                        checked={confirmAccommTransport}
+                        onToggle={() => {
+                          setConfirmAccommTransport((v) => !v);
+                          if (error) setError(null);
+                        }}
+                        disabled={isEditLocked || busy}
+                        accessibilityLabel="Confirm accurate accommodation and transport details"
+                      >
+                        <Text style={styles.complianceCheckText}>
+                          I have provided accurate accommodation and transport details.
+                        </Text>
+                      </LegalCheckboxRow>
+
+                      <LegalCheckboxRow
+                        checked={confirmCancellation}
+                        onToggle={() => {
+                          setConfirmCancellation((v) => !v);
+                          if (error) setError(null);
+                        }}
+                        disabled={isEditLocked || busy}
+                        accessibilityLabel="Confirm accurate cancellation and refund terms"
+                      >
+                        <Text style={styles.complianceCheckText}>
+                          I have provided accurate cancellation and refund terms.
+                        </Text>
+                      </LegalCheckboxRow>
+
+                      <LegalCheckboxRow
+                        checked={confirmResponsibility}
+                        onToggle={() => {
+                          setConfirmResponsibility((v) => !v);
+                          if (error) setError(null);
+                        }}
+                        disabled={isEditLocked || busy}
+                        accessibilityLabel="Confirm organiser responsibility for planning and conducting Yatra"
+                      >
+                        <Text style={styles.complianceCheckText}>
+                          I understand that I am responsible for planning and conducting this Yatra
+                          and complying with applicable laws.
+                        </Text>
+                      </LegalCheckboxRow>
+                    </View>
+                  )}
                 </View>
 
                 <View style={styles.sectionCard}>
@@ -773,6 +1216,7 @@ export default function YatraEditor() {
                     value={upi}
                     onChangeText={setUpi}
                     autoCapitalize="none"
+                    editable={!isEditLocked}
                   />
 
                   {cover ? (
@@ -791,20 +1235,22 @@ export default function YatraEditor() {
                     </View>
                   ) : null}
 
-                  <Pressable
-                    onPress={() => void pick("cover")}
-                    disabled={busy}
-                    style={({ pressed }) => [
-                      styles.secondaryActionBtn,
-                      pressed && { opacity: 0.85 },
-                      busy && { opacity: 0.6 },
-                    ]}
-                  >
-                    <ImagePlus size={16} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2} />
-                    <Text style={styles.secondaryActionText}>
-                      {cover ? "Replace cover image" : "Upload cover image"}
-                    </Text>
-                  </Pressable>
+                  {!isEditLocked ? (
+                    <Pressable
+                      onPress={() => void pick("cover")}
+                      disabled={busy}
+                      style={({ pressed }) => [
+                        styles.secondaryActionBtn,
+                        pressed && { opacity: 0.85 },
+                        busy && { opacity: 0.6 },
+                      ]}
+                    >
+                      <ImagePlus size={16} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2} />
+                      <Text style={styles.secondaryActionText}>
+                        {cover ? "Replace cover image" : "Upload cover image"}
+                      </Text>
+                    </Pressable>
+                  ) : null}
 
                   {qrPath ? (
                     <View style={styles.previewWrap}>
@@ -822,20 +1268,22 @@ export default function YatraEditor() {
                     </View>
                   ) : null}
 
-                  <Pressable
-                    onPress={() => void pick("qr")}
-                    disabled={busy}
-                    style={({ pressed }) => [
-                      styles.secondaryActionBtn,
-                      pressed && { opacity: 0.85 },
-                      busy && { opacity: 0.6 },
-                    ]}
-                  >
-                    <QrCode size={16} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2} />
-                    <Text style={styles.secondaryActionText}>
-                      Upload Yatra QR override (optional)
-                    </Text>
-                  </Pressable>
+                  {!isEditLocked ? (
+                    <Pressable
+                      onPress={() => void pick("qr")}
+                      disabled={busy}
+                      style={({ pressed }) => [
+                        styles.secondaryActionBtn,
+                        pressed && { opacity: 0.85 },
+                        busy && { opacity: 0.6 },
+                      ]}
+                    >
+                      <QrCode size={16} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2} />
+                      <Text style={styles.secondaryActionText}>
+                        Upload Yatra QR override (optional)
+                      </Text>
+                    </Pressable>
+                  ) : null}
 
                   {yatraId ? (
                     <Pressable
@@ -876,25 +1324,27 @@ export default function YatraEditor() {
         </Animated.ScrollView>
       </KeyboardAvoidingView>
 
-      {!loading ? (
+      {!loading && !isEditLocked ? (
         <View
           style={[
             styles.stickyFooter,
             { paddingBottom: Math.max(insets.bottom, 14) },
           ]}
         >
-          <Pressable
-            onPress={() => void save()}
-            disabled={busy}
-            style={({ pressed }) => [
-              styles.saveDraftBtn,
-              pressed && { opacity: 0.85 },
-              busy && { opacity: 0.6 },
-            ]}
-          >
-            <Save size={16} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2.2} />
-            <Text style={styles.saveDraftText}>Save draft</Text>
-          </Pressable>
+          {!isPublishedAlready ? (
+            <Pressable
+              onPress={() => void save(false)}
+              disabled={busy}
+              style={({ pressed }) => [
+                styles.saveDraftBtn,
+                pressed && { opacity: 0.85 },
+                busy && { opacity: 0.6 },
+              ]}
+            >
+              <Save size={16} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2.2} />
+              <Text style={styles.saveDraftText}>Save draft</Text>
+            </Pressable>
+          ) : null}
 
           <Pressable
             onPress={() => void publish()}
@@ -910,7 +1360,13 @@ export default function YatraEditor() {
             ) : (
               <>
                 <Rocket size={16} color={homeTheme.colors.WHITE} strokeWidth={2.2} />
-                <Text style={styles.publishText}>Publish</Text>
+                <Text style={styles.publishText}>
+                  {isPublishedAlready
+                    ? needsComplianceConfirmation
+                      ? "Confirm & Save Changes"
+                      : "Save Changes"
+                    : "Confirm & Publish Yatra"}
+                </Text>
               </>
             )}
           </Pressable>
@@ -1028,6 +1484,24 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: "#B4233C",
   },
+  lockBanner: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    backgroundColor: "#FEF7E6",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: "#F5D999",
+  },
+  lockBannerText: {
+    flex: 1,
+    fontFamily: homeTheme.fonts.medium,
+    fontSize: 12,
+    lineHeight: 17,
+    color: "#92400E",
+  },
   sectionCard: {
     backgroundColor: homeTheme.colors.WHITE,
     borderRadius: 16,
@@ -1070,6 +1544,9 @@ const styles = StyleSheet.create({
   inputMultiline: {
     minHeight: 78,
     paddingTop: 10,
+  },
+  inputDisabled: {
+    opacity: 0.72,
   },
   dayDetailsInput: {
     minHeight: 68,
@@ -1274,5 +1751,63 @@ const styles = StyleSheet.create({
     fontFamily: homeTheme.fonts.semibold,
     fontSize: 13.5,
     color: homeTheme.colors.WHITE,
+  },
+  complianceHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+  },
+  policyLinkText: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 12,
+    color: homeTheme.colors.PRIMARY_PURPLE,
+    textDecorationLine: "underline",
+  },
+  foodNoticeBox: {
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#DFD3F7",
+    padding: 11,
+  },
+  foodNoticeText: {
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 11.5,
+    lineHeight: 17.5,
+    color: homeTheme.colors.DEEP_PURPLE,
+  },
+  optionTitle: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 13,
+    color: homeTheme.colors.PRIMARY_TEXT,
+  },
+  optionSub: {
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: homeTheme.colors.SECONDARY_TEXT,
+  },
+  complianceValidBox: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    backgroundColor: "#ECFDF3",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#BBF7D0",
+    padding: 11,
+  },
+  complianceValidText: {
+    flex: 1,
+    fontFamily: homeTheme.fonts.medium,
+    fontSize: 11.5,
+    lineHeight: 16.5,
+    color: homeTheme.colors.SUCCESS,
+  },
+  complianceCheckText: {
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 12.5,
+    lineHeight: 18.5,
+    color: homeTheme.colors.PRIMARY_TEXT,
   },
 });

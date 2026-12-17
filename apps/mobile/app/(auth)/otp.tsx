@@ -19,7 +19,7 @@ import {
   sendFirebasePhoneOtp,
   verifyFirebasePhoneOtp,
 } from "@/src/features/auth/firebasePhoneAuth";
-import { env, hasFirebasePhoneAuth } from "@/src/lib/env";
+import { env, hasFirebasePhoneAuth, isTestOtpPhone } from "@/src/lib/env";
 import { supabase } from "@/src/lib/supabase";
 import { invoke, rpc } from "@/src/services/api";
 import { colors } from "@/src/theme";
@@ -29,6 +29,7 @@ const RESEND_COOLDOWN_SECONDS = 30;
 export default function OtpScreen() {
   const { phone } = useLocalSearchParams<{ phone: string }>();
   const { refresh } = useSession();
+  const useFirebaseOtp = hasFirebasePhoneAuth && !isTestOtpPhone(phone);
 
   const [otp, setOtp] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -37,7 +38,7 @@ export default function OtpScreen() {
   const [sendingSms, setSendingSms] = useState(false);
   const [devHint, setDevHint] = useState(false);
   const [cooldown, setCooldown] = useState(
-    hasFirebasePhoneAuth ? 0 : RESEND_COOLDOWN_SECONDS,
+    useFirebaseOtp ? 0 : RESEND_COOLDOWN_SECONDS,
   );
 
   const [recaptchaSiteKey, setRecaptchaSiteKey] = useState<string | null>(null);
@@ -48,14 +49,14 @@ export default function OtpScreen() {
   const startedInitialFirebaseSendRef = useRef(false);
 
   useEffect(() => {
-    if (hasFirebasePhoneAuth) {
+    if (useFirebaseOtp) {
       setDevHint(false);
       return;
     }
     void rpc<{ allow_dev_otp?: boolean }>("get_public_settings")
       .then((settings) => setDevHint(Boolean(settings?.allow_dev_otp)))
       .catch(() => setDevHint(false));
-  }, []);
+  }, [useFirebaseOtp]);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -89,10 +90,10 @@ export default function OtpScreen() {
   }, [phone, recaptchaSiteKey]);
 
   useEffect(() => {
-    if (!hasFirebasePhoneAuth || !phone || startedInitialFirebaseSendRef.current) return;
+    if (!useFirebaseOtp || !phone || startedInitialFirebaseSendRef.current) return;
     startedInitialFirebaseSendRef.current = true;
     void startFirebaseSmsSend();
-  }, [phone, startFirebaseSmsSend]);
+  }, [useFirebaseOtp, phone, startFirebaseSmsSend]);
 
   async function handleRecaptchaVerify(recaptchaToken: string) {
     setRecaptchaVisible(false);
@@ -133,16 +134,16 @@ export default function OtpScreen() {
       return;
     }
     const cleanOtp = otp.trim();
-    if (cleanOtp.length < 4 || (hasFirebasePhoneAuth && cleanOtp.length !== 6)) {
+    if (cleanOtp.length < 4 || (useFirebaseOtp && cleanOtp.length !== 6)) {
       setError(
-        hasFirebasePhoneAuth
+        useFirebaseOtp
           ? "Please enter the 6-digit SMS code sent to your mobile."
           : "Please enter the verification code.",
       );
       return;
     }
 
-    if (hasFirebasePhoneAuth && !verificationSessionInfo) {
+    if (useFirebaseOtp && !verificationSessionInfo) {
       setError("Send an SMS verification code first, then enter the 6-digit code.");
       return;
     }
@@ -153,7 +154,7 @@ export default function OtpScreen() {
     try {
       let session: { access_token: string; refresh_token: string };
 
-      if (hasFirebasePhoneAuth && verificationSessionInfo) {
+      if (useFirebaseOtp && verificationSessionInfo) {
         const verified = await verifyFirebasePhoneOtp({
           apiKey: env.firebaseApiKey,
           sessionInfo: verificationSessionInfo,
@@ -199,7 +200,7 @@ export default function OtpScreen() {
   function handleResend() {
     if (cooldown > 0 || sendingSms || busy) return;
     setError(null);
-    if (hasFirebasePhoneAuth) {
+    if (useFirebaseOtp) {
       setOtp("");
       void startFirebaseSmsSend();
       return;
@@ -212,7 +213,7 @@ export default function OtpScreen() {
     );
   }
 
-  const awaitingFirstFirebaseSend = hasFirebasePhoneAuth && !verificationSessionInfo;
+  const awaitingFirstFirebaseSend = useFirebaseOtp && !verificationSessionInfo;
 
   return (
     <SafeAreaView style={s.safe} edges={["top", "bottom"]}>
@@ -244,7 +245,7 @@ export default function OtpScreen() {
               Enter the one-time code for <Text style={s.phoneHighlight}>{phone}</Text>
             </Text>
 
-            {!hasFirebasePhoneAuth && devHint ? (
+            {!useFirebaseOtp && devHint ? (
               <View style={s.hintBox}>
                 <Text style={s.hintText}>
                   Development OTP is enabled on this project (default code: 123456).
@@ -328,7 +329,7 @@ export default function OtpScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {hasFirebasePhoneAuth ? (
+      {useFirebaseOtp ? (
         <FirebaseRecaptchaModal
           key={recaptchaAttempt}
           visible={recaptchaVisible}

@@ -43,7 +43,7 @@ type AdminYatraRow = {
   destination_name: string;
 };
 
-type YatraFilter = "all" | "published" | "hidden" | "draft" | "completed" | "cancelled";
+type YatraFilter = "all" | "published" | "ongoing" | "hidden" | "draft" | "completed" | "cancelled";
 type DateScope = "all" | "upcoming" | "past";
 type SortOrder = "departure_asc" | "departure_desc" | "confirmed_desc" | "complaints_desc" | "price_desc";
 
@@ -252,7 +252,7 @@ export default function AdminYatrasScreen() {
       <AdminSearchBar
         value={query}
         onChangeText={setQuery}
-        placeholder="Search Yatra, destination, city, or organiser…"
+        placeholder="Search destination, city, or organiser…"
       />
 
       <AdminFilterBar
@@ -261,6 +261,7 @@ export default function AdminYatrasScreen() {
         options={[
           { key: "all", label: "All" },
           { key: "published", label: "Published" },
+          { key: "ongoing", label: "Ongoing" },
           { key: "hidden", label: "Hidden" },
           { key: "draft", label: "Draft" },
           { key: "completed", label: "Completed" },
@@ -350,33 +351,33 @@ export default function AdminYatrasScreen() {
           },
           ...(destinations.length > 0
             ? [
-                {
-                  title: "Destination",
-                  selected: destinationFilter,
-                  onSelect: setDestinationFilter,
-                  options: destinations.map((d) => ({ key: d, label: d })),
-                },
-              ]
+              {
+                title: "Destination",
+                selected: destinationFilter,
+                onSelect: setDestinationFilter,
+                options: destinations.map((d) => ({ key: d, label: d })),
+              },
+            ]
             : []),
           ...(startingCities.length > 0
             ? [
-                {
-                  title: "Departure city",
-                  selected: cityFilter,
-                  onSelect: setCityFilter,
-                  options: startingCities.map((c) => ({ key: c, label: c })),
-                },
-              ]
+              {
+                title: "Departure city",
+                selected: cityFilter,
+                onSelect: setCityFilter,
+                options: startingCities.map((c) => ({ key: c, label: c })),
+              },
+            ]
             : []),
           ...(organisers.length > 0
             ? [
-                {
-                  title: "Organiser",
-                  selected: organiserFilter,
-                  onSelect: setOrganiserFilter,
-                  options: organisers.map((o) => ({ key: o, label: o })),
-                },
-              ]
+              {
+                title: "Organiser",
+                selected: organiserFilter,
+                onSelect: setOrganiserFilter,
+                options: organisers.map((o) => ({ key: o, label: o })),
+              },
+            ]
             : []),
         ]}
       />

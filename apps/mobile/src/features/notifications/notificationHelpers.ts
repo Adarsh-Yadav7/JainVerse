@@ -46,6 +46,7 @@ export type NotificationIconKind =
 
 export type NotificationTargetRoute =
   | { pathname: "/user/yatra/[id]"; params: { id: string } }
+  | { pathname: "/user/booking-review/[interestId]"; params: { interestId: string } }
   | { pathname: "/user/pay/[interestId]"; params: { interestId: string } }
   | { pathname: "/chat/[threadId]"; params: { threadId: string } }
   | { pathname: "/user/profile" }
@@ -102,7 +103,7 @@ export function resolveNotificationTarget(row: NotificationRow): NotificationTar
     return { pathname: "/user/profile" };
   }
 
-  // Approved request / waitlist invite / failed payment -> proceed to payment screen
+  // Approved request / waitlist invite / failed payment -> review before payment
   if (
     data.interest_id &&
     (data.event === "payment_failed" ||
@@ -110,7 +111,7 @@ export function resolveNotificationTarget(row: NotificationRow): NotificationTar
       titleLower.includes("seat opened"))
   ) {
     return {
-      pathname: "/user/pay/[interestId]",
+      pathname: "/user/booking-review/[interestId]",
       params: { interestId: String(data.interest_id) },
     };
   }

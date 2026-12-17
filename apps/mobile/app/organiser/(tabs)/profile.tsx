@@ -1,4 +1,6 @@
 import {
+  getSeedLegalDocument,
+  ORGANISER_POLICY_LIST_KEYS,
   validateSelectedLocation,
   type SelectedLocation,
 } from "@jain-yatra/shared";
@@ -13,10 +15,12 @@ import {
   CheckCircle2,
   ChevronRight,
   Eye,
+  FileText,
   Globe,
   LogOut,
   Phone,
   QrCode,
+  ShieldCheck,
   Star,
   UserRound,
 } from "lucide-react-native";
@@ -43,6 +47,7 @@ import {
 } from "@/src/features/home/TravellerHomeNavbar";
 import { getOrganiserBottomClearance } from "@/src/features/organiser/OrganiserBottomNavigation";
 import { OrganiserNavbar } from "@/src/features/organiser/OrganiserNavbar";
+import { openLegalDocumentScreen } from "@/src/features/legal/LegalComponents";
 import { supabase } from "@/src/lib/supabase";
 import { prepareImageForUpload, rpc, uploadImage } from "@/src/services/api";
 import { fetchSavedLocation, resolveLocationId } from "@/src/services/locations";
@@ -67,7 +72,7 @@ type OrganiserRecord = {
 type SummaryYatra = { id: string; name: string; status: string; departure_date: string };
 
 export default function OrganiserProfile() {
-  const { profile, signOut } = useSession();
+  const { profile, legalStatus, signOut } = useSession();
   const insets = useSafeAreaInsets();
   const { backdropOpacity, onScroll } = useTravellerHomeNavbarScroll();
 
@@ -104,6 +109,7 @@ export default function OrganiserProfile() {
     else setLoading(true);
     setError(null);
     try {
+      await rpc("sync_yatra_lifecycle_statuses", { p_yatra_id: null }).catch(() => undefined);
       const row = await rpc<OrganiserRecord | null>("get_my_organiser");
       if (row) {
         setOrganiserId(row.id);
@@ -698,6 +704,58 @@ export default function OrganiserProfile() {
                   ))}
                 </View>
               ) : null}
+
+              {/* Legal & Policies */}
+              <View style={s.card}>
+                <View style={s.cardTitleRow}>
+                  <ShieldCheck size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+                  <Text style={s.cardTitle}>Legal & Policies</Text>
+                </View>
+
+                {ORGANISER_POLICY_LIST_KEYS.map((docKey) => {
+                  const live = legalStatus?.documents.find((d) => d.document_key === docKey);
+                  const meta = live ?? getSeedLegalDocument(docKey);
+                  const sub =
+                    docKey === "food_dietary_policy"
+                      ? `v${meta.version} · Confirmed per Yatra`
+                      : live?.accepted_version
+                        ? `Accepted v${live.accepted_version}`
+                        : `v${meta.version}`;
+                  return (
+                    <Pressable
+                      key={docKey}
+                      onPress={() => openLegalDocumentScreen(docKey)}
+                      style={({ pressed }) => [s.yatraLinkRow, pressed && { opacity: 0.8 }]}
+                    >
+                      <FileText size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={s.yatraLinkName}>{meta.title}</Text>
+                        <Text style={s.mutedText}>{sub}</Text>
+                      </View>
+                      <ChevronRight
+                        size={14}
+                        strokeWidth={2}
+                        color={homeTheme.colors.SECONDARY_TEXT}
+                      />
+                    </Pressable>
+                  );
+                })}
+
+                <Pressable
+                  onPress={() => router.push("/organiser/legal-policies")}
+                  style={({ pressed }) => [s.yatraLinkRow, pressed && { opacity: 0.8 }]}
+                >
+                  <ShieldCheck size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.yatraLinkName}>Open All Legal & Policies</Text>
+                  </View>
+                  <ChevronRight
+                    size={14}
+                    strokeWidth={2}
+                    color={homeTheme.colors.PRIMARY_PURPLE}
+                  />
+                </Pressable>
+              </View>
 
               {/* Log Out */}
               <Pressable

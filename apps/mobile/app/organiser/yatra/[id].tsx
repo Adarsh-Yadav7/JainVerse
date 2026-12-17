@@ -1,3 +1,8 @@
+import {
+  canOrganiserEditYatra,
+  canOrganiserManageInterests,
+  computeEffectiveYatraStatus,
+} from "@jain-yatra/shared";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import {
@@ -13,7 +18,6 @@ import {
   Lock,
   UserCheck,
   Users,
-  XCircle,
 } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import {
@@ -53,6 +57,8 @@ function statusStyle(status: string) {
   switch (status) {
     case "published":
       return { bg: "#E8F7EF", fg: homeTheme.colors.SUCCESS };
+    case "ongoing":
+      return { bg: "#EFF6FF", fg: "#1D4ED8" };
     case "completed":
       return { bg: homeTheme.colors.LIGHT_LAVENDER, fg: homeTheme.colors.PRIMARY_PURPLE };
     case "cancelled":
@@ -85,6 +91,7 @@ export default function OrganiserYatraScreen() {
     setLoading(true);
     setError(null);
     try {
+      await rpc("sync_yatra_lifecycle_statuses", { p_yatra_id: id }).catch(() => undefined);
       const [{ data: yData, error: yErr }, { data: cardData }, { data: galData }, { count: pCount }] =
         await Promise.all([
           supabase
@@ -119,14 +126,14 @@ export default function OrganiserYatraScreen() {
     }, [load]),
   );
 
-  async function lifecycle(next: "registration_closed" | "cancelled" | "completed" | "draft") {
+  async function closeRegistration() {
     setBusy(true);
     setError(null);
     setMessage(null);
     try {
-      await rpc("set_yatra_lifecycle", { p_yatra_id: id, p_status: next });
+      await rpc("set_yatra_lifecycle", { p_yatra_id: id, p_status: "registration_closed" });
       await load();
-      setMessage(`Yatra marked ${next.replace(/_/g, " ")}.`);
+      setMessage("Yatra marked registration closed.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update status.");
     } finally {
@@ -134,23 +141,31 @@ export default function OrganiserYatraScreen() {
     }
   }
 
-  function confirmLifecycle(
-    next: "registration_closed" | "cancelled" | "completed",
-    label: string,
-    detail: string,
-  ) {
-    Alert.alert(label, detail, [
-      { text: "Keep as is", style: "cancel" },
-      {
-        text: "Confirm",
-        style: next === "cancelled" ? "destructive" : "default",
-        onPress: () => void lifecycle(next),
-      },
-    ]);
+  function confirmCloseRegistration() {
+    Alert.alert(
+      "Close registration?",
+      "New travellers will not be able to submit interest requests.",
+      [
+        { text: "Keep as is", style: "cancel" },
+        {
+          text: "Confirm",
+          onPress: () => void closeRegistration(),
+        },
+      ],
+    );
   }
 
-  const isCompleted = yatra?.status === "completed";
-  const badge = yatra ? statusStyle(yatra.status) : null;
+  const effectiveStatus = yatra
+    ? computeEffectiveYatraStatus(yatra.status, yatra.departure_date, yatra.return_date)
+    : "draft";
+  const canEditYatra = yatra
+    ? canOrganiserEditYatra(yatra.status, yatra.departure_date, yatra.return_date)
+    : false;
+  const canManageInterests = yatra
+    ? canOrganiserManageInterests(yatra.status, yatra.departure_date, yatra.return_date)
+    : false;
+  const isCompleted = effectiveStatus === "completed";
+  const badge = yatra ? statusStyle(effectiveStatus) : null;
 
   return (
     <View style={styles.root}>
@@ -185,7 +200,7 @@ export default function OrganiserYatraScreen() {
                 {badge ? (
                   <View style={[styles.statusBadge, { backgroundColor: badge.bg }]}>
                     <Text style={[styles.statusBadgeText, { color: badge.fg }]}>
-                      {yatra.status.replace(/_/g, " ")}
+                      {effectiveStatus.replace(/_/g, " ")}
                     </Text>
                   </View>
                 ) : null}
@@ -248,35 +263,43 @@ export default function OrganiserYatraScreen() {
               <View style={styles.card}>
                 <Text style={styles.sectionTitle}>Manage Yatra</Text>
 
-                <Pressable
-                  onPress={() => router.push({ pathname: "/organiser/yatra/edit", params: { id } })}
-                  style={({ pressed }) => [styles.menuRow, styles.menuRowPrimary, pressed && { opacity: 0.9 }]}
-                >
-                  <View style={[styles.menuIconBox, styles.menuIconPrimary]}>
-                    <FileEdit size={17} color={homeTheme.colors.WHITE} strokeWidth={2} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.menuTitlePrimary}>Edit Yatra & itinerary</Text>
-                    <Text style={styles.menuSubPrimary}>Route, dates, pricing, cover & UPI QR</Text>
-                  </View>
-                  <ChevronRight size={18} color={homeTheme.colors.WHITE} />
-                </Pressable>
+                {canEditYatra ? (
+                  <Pressable
+                    onPress={() => router.push({ pathname: "/organiser/yatra/edit", params: { id } })}
+                    style={({ pressed }) => [
+                      styles.menuRow,
+                      styles.menuRowPrimary,
+                      pressed && { opacity: 0.9 },
+                    ]}
+                  >
+                    <View style={[styles.menuIconBox, styles.menuIconPrimary]}>
+                      <FileEdit size={17} color={homeTheme.colors.WHITE} strokeWidth={2} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.menuTitlePrimary}>Edit Yatra & itinerary</Text>
+                      <Text style={styles.menuSubPrimary}>Route, dates, pricing, cover & UPI QR</Text>
+                    </View>
+                    <ChevronRight size={18} color={homeTheme.colors.WHITE} />
+                  </Pressable>
+                ) : null}
 
-                <Pressable
-                  onPress={() =>
-                    router.push({ pathname: "/organiser/interests/[yatraId]", params: { yatraId: id } })
-                  }
-                  style={({ pressed }) => [styles.menuRow, pressed && { opacity: 0.85 }]}
-                >
-                  <View style={styles.menuIconBox}>
-                    <UserCheck size={17} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.menuTitle}>Interested users</Text>
-                    <Text style={styles.menuSub}>Review, approve or reject interest requests</Text>
-                  </View>
-                  <ChevronRight size={18} color={homeTheme.colors.SECONDARY_TEXT} />
-                </Pressable>
+                {canManageInterests ? (
+                  <Pressable
+                    onPress={() =>
+                      router.push({ pathname: "/organiser/interests/[yatraId]", params: { yatraId: id } })
+                    }
+                    style={({ pressed }) => [styles.menuRow, pressed && { opacity: 0.85 }]}
+                  >
+                    <View style={styles.menuIconBox}>
+                      <UserCheck size={17} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.menuTitle}>Interested users</Text>
+                      <Text style={styles.menuSub}>Review, approve or reject interest requests</Text>
+                    </View>
+                    <ChevronRight size={18} color={homeTheme.colors.SECONDARY_TEXT} />
+                  </Pressable>
+                ) : null}
 
                 <Pressable
                   onPress={() =>
@@ -301,7 +324,11 @@ export default function OrganiserYatraScreen() {
                       params: { yatraId: id },
                     })
                   }
-                  style={({ pressed }) => [styles.menuRow, pressed && { opacity: 0.85 }]}
+                  style={({ pressed }) => [
+                    styles.menuRow,
+                    !isCompleted && styles.menuRowLast,
+                    pressed && { opacity: 0.85 },
+                  ]}
                 >
                   <View style={styles.menuIconBox}>
                     <Users size={17} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2} />
@@ -313,49 +340,56 @@ export default function OrganiserYatraScreen() {
                   <ChevronRight size={18} color={homeTheme.colors.SECONDARY_TEXT} />
                 </Pressable>
 
-                <Pressable
-                  onPress={() =>
-                    router.push({ pathname: "/organiser/gallery/[yatraId]", params: { yatraId: id } })
-                  }
-                  style={({ pressed }) => [
-                    styles.menuRow,
-                    styles.menuRowLast,
-                    isCompleted && styles.menuRowHighlight,
-                    pressed && { opacity: 0.85 },
-                  ]}
-                >
-                  <View style={styles.menuIconBox}>
-                    <Camera size={17} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.menuTitle}>
-                      {isCompleted
-                        ? `Post-Yatra photos (${photoCount}/10 · ${galleryStatus ?? "draft"})`
-                        : "Post-Yatra photos"}
-                    </Text>
-                    <Text style={styles.menuSub}>
-                      {isCompleted
-                        ? "Upload and publish memories to your public profile"
-                        : "Unlocks after Yatra is marked completed"}
-                    </Text>
-                  </View>
-                  <ChevronRight size={18} color={homeTheme.colors.SECONDARY_TEXT} />
-                </Pressable>
+                {isCompleted ? (
+                  <Pressable
+                    onPress={() =>
+                      router.push({ pathname: "/organiser/gallery/[yatraId]", params: { yatraId: id } })
+                    }
+                    style={({ pressed }) => [
+                      styles.menuRow,
+                      styles.menuRowLast,
+                      styles.menuRowHighlight,
+                      pressed && { opacity: 0.85 },
+                    ]}
+                  >
+                    <View style={styles.menuIconBox}>
+                      <Camera size={17} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.menuTitle}>
+                        {`Post-Yatra photos (${photoCount}/10 · ${galleryStatus ?? "draft"})`}
+                      </Text>
+                      <Text style={styles.menuSub}>
+                        Upload and publish memories to your public profile
+                      </Text>
+                    </View>
+                    <ChevronRight size={18} color={homeTheme.colors.SECONDARY_TEXT} />
+                  </Pressable>
+                ) : null}
               </View>
 
               <View style={styles.card}>
                 <Text style={styles.sectionTitle}>Lifecycle & Visibility</Text>
+                {effectiveStatus === "ongoing" ? (
+                  <View style={styles.lifecycleInfoBox}>
+                    <Text style={styles.lifecycleInfoText}>
+                      This Yatra is currently ongoing. Editing and interest requests are locked, and
+                      it will move to Completed automatically after {yatra.return_date}.
+                    </Text>
+                  </View>
+                ) : effectiveStatus === "published" ? (
+                  <View style={styles.lifecycleInfoBox}>
+                    <Text style={styles.lifecycleInfoText}>
+                      Moves automatically to Ongoing on {yatra.departure_date} and Completed after{" "}
+                      {yatra.return_date}.
+                    </Text>
+                  </View>
+                ) : null}
                 <View style={styles.actionStack}>
-                  {yatra.status === "published" ? (
+                  {effectiveStatus === "published" && canEditYatra ? (
                     <Pressable
                       disabled={busy}
-                      onPress={() =>
-                        confirmLifecycle(
-                          "registration_closed",
-                          "Close registration?",
-                          "New travellers will not be able to submit interest requests.",
-                        )
-                      }
+                      onPress={confirmCloseRegistration}
                       style={({ pressed }) => [
                         styles.secondaryBtn,
                         pressed && { opacity: 0.85 },
@@ -364,52 +398,6 @@ export default function OrganiserYatraScreen() {
                     >
                       <Lock size={15} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2.2} />
                       <Text style={styles.secondaryBtnText}>Close registration</Text>
-                    </Pressable>
-                  ) : null}
-
-                  {yatra.status !== "completed" && yatra.status !== "cancelled" ? (
-                    <Pressable
-                      disabled={busy}
-                      onPress={() =>
-                        confirmLifecycle(
-                          "completed",
-                          "Mark Yatra completed?",
-                          "Once completed, eligible travellers can review and you can upload up to 10 post-Yatra photos.",
-                        )
-                      }
-                      style={({ pressed }) => [
-                        styles.secondaryBtn,
-                        pressed && { opacity: 0.85 },
-                        busy && { opacity: 0.6 },
-                      ]}
-                    >
-                      <CheckCircle2
-                        size={15}
-                        color={homeTheme.colors.PRIMARY_PURPLE}
-                        strokeWidth={2.2}
-                      />
-                      <Text style={styles.secondaryBtnText}>Mark completed</Text>
-                    </Pressable>
-                  ) : null}
-
-                  {yatra.status !== "cancelled" && yatra.status !== "completed" ? (
-                    <Pressable
-                      disabled={busy}
-                      onPress={() =>
-                        confirmLifecycle(
-                          "cancelled",
-                          "Cancel this Yatra?",
-                          "Confirmed participants will be notified and refunds may be required.",
-                        )
-                      }
-                      style={({ pressed }) => [
-                        styles.dangerBtn,
-                        pressed && { opacity: 0.85 },
-                        busy && { opacity: 0.6 },
-                      ]}
-                    >
-                      <XCircle size={15} color="#B4233C" strokeWidth={2.2} />
-                      <Text style={styles.dangerBtnText}>Cancel Yatra</Text>
                     </Pressable>
                   ) : null}
 
@@ -427,7 +415,7 @@ export default function OrganiserYatraScreen() {
                 </View>
               </View>
 
-              <YatraDataRetentionCard yatra={yatra} />
+              <YatraDataRetentionCard yatra={{ ...yatra, status: effectiveStatus }} />
             </>
           ) : null}
         </View>
@@ -657,6 +645,20 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     color: homeTheme.colors.SECONDARY_TEXT,
     marginTop: 1,
+  },
+  lifecycleInfoBox: {
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
+    borderRadius: 11,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+  },
+  lifecycleInfoText: {
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: homeTheme.colors.SECONDARY_TEXT,
   },
   actionStack: {
     gap: 8,

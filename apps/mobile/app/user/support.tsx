@@ -1,6 +1,6 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
-import { CheckCircle2, Headphones, ShieldCheck } from "lucide-react-native";
+import { CheckCircle2, FileText, Headphones, ShieldCheck } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
@@ -94,6 +94,14 @@ export default function SupportScreen() {
                 This opens a private support ticket reviewed by our Admin team. It is never posted publicly.
               </Text>
             </View>
+
+            <Pressable
+              onPress={() => router.push("/user/legal-policies")}
+              style={({ pressed }) => [s.policyBtn, pressed && { opacity: 0.86 }]}
+            >
+              <FileText size={15} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+              <Text style={s.policyBtnText}>View Legal & Policy Documents</Text>
+            </Pressable>
 
             {done ? (
               <View style={s.successCard}>
@@ -223,6 +231,23 @@ const s = StyleSheet.create({
     fontSize: 11.5,
     lineHeight: 16.5,
     color: homeTheme.colors.DEEP_PURPLE,
+  },
+  policyBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: homeTheme.colors.WHITE,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+    height: 44,
+  },
+  policyBtnText: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    fontSize: 13,
+    color: homeTheme.colors.PRIMARY_PURPLE,
   },
   card: {
     backgroundColor: homeTheme.colors.WHITE,

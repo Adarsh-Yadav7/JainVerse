@@ -11,7 +11,7 @@ import {
   type ReactNode,
   type SetStateAction,
 } from "react";
-import type { AppRole } from "@jain-yatra/shared";
+import type { AppRole, LegalConsentStatusResponse } from "@jain-yatra/shared";
 import { supabase } from "@/src/lib/supabase";
 import { registerPushToken } from "@/src/services/push";
 
@@ -37,8 +37,10 @@ export type AppProfile = {
 type SessionValue = {
   session: Session | null;
   profile: AppProfile | null;
+  legalStatus: LegalConsentStatusResponse | null;
   loading: boolean;
   refresh: (overrideSession?: Session | null) => Promise<AppProfile | null>;
+  refreshLegalConsent: () => Promise<LegalConsentStatusResponse | null>;
   signOut: () => Promise<void>;
   unreadNotificationsCount: number;
   setUnreadNotificationsCount: Dispatch<SetStateAction<number>>;
@@ -114,11 +116,27 @@ async function loadProfile(userId: string): Promise<AppProfile | null> {
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<AppProfile | null>(null);
+  const [legalStatus, setLegalStatus] = useState<LegalConsentStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [unreadNotificationsCount, setUnreadNotificationsCount] = useState(0);
 
   const userIdRef = useRef<string | null>(null);
   const inFlightRefreshRef = useRef<{ userId: string | null; promise: Promise<AppProfile | null> } | null>(null);
+
+  const refreshLegalConsent = useCallback(async (role?: AppRole): Promise<LegalConsentStatusResponse | null> => {
+    const activeRole = role ?? profile?.role;
+    if (!activeRole || activeRole === "admin") {
+      setLegalStatus(null);
+      return null;
+    }
+    const { data, error } = await supabase.rpc("get_my_legal_consent_status");
+    if (error || !data) {
+      return null;
+    }
+    const parsed = data as LegalConsentStatusResponse;
+    setLegalStatus(parsed);
+    return parsed;
+  }, [profile?.role]);
 
   const refreshUnreadNotifications = useCallback(async (explicitUserId?: string) => {
     const uid = explicitUserId ?? userIdRef.current;
@@ -159,6 +177,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           userIdRef.current = null;
           setSession(null);
           setProfile(null);
+          setLegalStatus(null);
           setUnreadNotificationsCount(0);
           return null;
         }
@@ -171,6 +190,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           userIdRef.current = null;
           setSession(null);
           setProfile(null);
+          setLegalStatus(null);
           setUnreadNotificationsCount(0);
           return loaded;
         }
@@ -178,7 +198,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         userIdRef.current = next.user.id;
         setSession(next);
         setProfile(loaded);
-        await refreshUnreadNotifications(next.user.id);
+        await Promise.all([
+          refreshUnreadNotifications(next.user.id),
+          refreshLegalConsent(loaded.role),
+        ]);
         void registerPushToken(next.user.id);
         return loaded;
       })();
@@ -193,7 +216,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [refreshUnreadNotifications],
+    [refreshUnreadNotifications, refreshLegalConsent],
   );
 
   useEffect(() => {
@@ -203,6 +226,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         userIdRef.current = null;
         setSession(null);
         setProfile(null);
+        setLegalStatus(null);
         setUnreadNotificationsCount(0);
         return;
       }
@@ -259,20 +283,32 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     () => ({
       session,
       profile,
+      legalStatus,
       loading,
       refresh,
+      refreshLegalConsent: () => refreshLegalConsent(),
       signOut: async () => {
         userIdRef.current = null;
         await supabase.auth.signOut();
         setSession(null);
         setProfile(null);
+        setLegalStatus(null);
         setUnreadNotificationsCount(0);
       },
       unreadNotificationsCount,
       setUnreadNotificationsCount,
       refreshUnreadNotifications: () => refreshUnreadNotifications(),
     }),
-    [session, profile, loading, refresh, unreadNotificationsCount, refreshUnreadNotifications],
+    [
+      session,
+      profile,
+      legalStatus,
+      loading,
+      refresh,
+      refreshLegalConsent,
+      unreadNotificationsCount,
+      refreshUnreadNotifications,
+    ],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
