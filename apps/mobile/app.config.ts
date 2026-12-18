@@ -48,7 +48,7 @@ const config: ExpoConfig = {
   },
   ios: {
     bundleIdentifier: "com.jainyatra.app",
-    buildNumber: "1",
+    buildNumber: "2",
     supportsTablet: true,
     icon: "./assets/icon.png",
     infoPlist: {
@@ -59,7 +59,7 @@ const config: ExpoConfig = {
   },
   android: {
     package: "com.jainyatra.app",
-    versionCode: 1,
+    versionCode: 2,
     adaptiveIcon: {
       foregroundImage: "./assets/adaptive-icon.png",
       backgroundColor: "#4E15A0",

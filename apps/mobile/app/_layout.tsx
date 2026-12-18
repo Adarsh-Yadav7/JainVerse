@@ -16,6 +16,8 @@ import { SessionProvider } from "@/src/features/auth/SessionProvider";
 import { hasSupabaseKey } from "@/src/lib/env";
 import { homeTheme } from "@/src/theme";
 
+export { ErrorBoundary } from "expo-router";
+
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {

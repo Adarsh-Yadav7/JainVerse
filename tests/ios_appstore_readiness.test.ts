@@ -23,11 +23,28 @@ test("iOS app icon is 1024x1024 opaque RGB PNG without alpha transparency", () =
 test("app.config.ts includes iOS buildNumber, export compliance, and photo library permission", () => {
   const configSrc = readFileSync(resolve(ROOT, "apps/mobile/app.config.ts"), "utf8");
   assert.match(configSrc, /bundleIdentifier:\s*"com\.jainyatra\.app"/);
-  assert.match(configSrc, /buildNumber:\s*"1"/);
+  assert.match(configSrc, /buildNumber:\s*"[1-9]\d*"/);
+  assert.match(configSrc, /versionCode:\s*[2-9]\d*/);
   assert.match(configSrc, /ITSAppUsesNonExemptEncryption:\s*false/);
   assert.match(configSrc, /NSPhotoLibraryUsageDescription:/);
   assert.match(configSrc, /"expo-image-picker"/);
   assert.match(configSrc, /cameraPermission:\s*false/);
+});
+
+test("apps/mobile/package.json includes all native UI packages for autolinking", () => {
+  const mobilePkg = JSON.parse(readFileSync(resolve(ROOT, "apps/mobile/package.json"), "utf8"));
+  for (const dep of [
+    "react-native-svg",
+    "lucide-react-native",
+    "@expo-google-fonts/poppins",
+    "expo-file-system",
+    "expo-font",
+    "react-native-webview",
+  ]) {
+    assert.ok(mobilePkg.dependencies[dep], `${dep} must be in apps/mobile/package.json`);
+  }
+  const layoutSrc = readFileSync(resolve(ROOT, "apps/mobile/app/_layout.tsx"), "utf8");
+  assert.match(layoutSrc, /export\s*\{\s*ErrorBoundary\s*\}\s*from\s*"expo-router"/);
 });
 
 test("in-app account deletion UI and Supabase delete-account Edge Function are wired", () => {
