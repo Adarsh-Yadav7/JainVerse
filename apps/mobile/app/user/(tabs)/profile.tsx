@@ -22,6 +22,7 @@ import {
   Receipt,
   ShieldCheck,
   Star,
+  Trash2,
   UserRound,
   X,
 } from "lucide-react-native";
@@ -40,6 +41,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { DeleteAccountModal } from "@/src/components/DeleteAccountModal";
 import { useSession } from "@/src/features/auth/SessionProvider";
 import { initialsForName } from "@/src/features/chat/chatHelpers";
 import { getTravellerBottomClearance } from "@/src/features/home/TravellerBottomNavigation";
@@ -141,6 +143,7 @@ export default function ProfileScreen() {
   const [error, setError] = useState<string | null>(null);
   const [prefsBusy, setPrefsBusy] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
 
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [selectedReceipt, setSelectedReceipt] = useState<ReceiptViewItem | null>(null);
@@ -957,6 +960,16 @@ export default function ProfileScreen() {
               </>
             )}
           </Pressable>
+
+          {/* Delete Account CTA */}
+          <Pressable
+            style={({ pressed }) => [s.deleteAccountBtn, pressed && { opacity: 0.78 }]}
+            onPress={() => setDeleteModalOpen(true)}
+            disabled={logoutBusy}
+          >
+            <Trash2 size={14} strokeWidth={2} color={homeTheme.colors.SECONDARY_TEXT} />
+            <Text style={s.deleteAccountBtnText}>Delete Account</Text>
+          </Pressable>
         </View>
       </Animated.ScrollView>
 
@@ -1064,6 +1077,17 @@ export default function ProfileScreen() {
         isEditing={reviewModalTarget?.isEditing}
         onClose={() => setReviewModalTarget(null)}
         onSubmitted={() => load(true)}
+      />
+
+      <DeleteAccountModal
+        visible={deleteModalOpen}
+        roleLabel="Traveller"
+        onClose={() => setDeleteModalOpen(false)}
+        onDeleted={async () => {
+          setDeleteModalOpen(false);
+          await signOut();
+          router.replace("/login");
+        }}
       />
     </View>
   );
@@ -1644,6 +1668,20 @@ const s = StyleSheet.create({
     fontFamily: homeTheme.fonts.semibold,
     fontWeight: "600",
     color: "#B42318",
+  },
+  deleteAccountBtn: {
+    height: 40,
+    borderRadius: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  deleteAccountBtnText: {
+    fontSize: 12.5,
+    fontFamily: homeTheme.fonts.medium,
+    fontWeight: "500",
+    color: homeTheme.colors.SECONDARY_TEXT,
   },
 
   modalBackdrop: {

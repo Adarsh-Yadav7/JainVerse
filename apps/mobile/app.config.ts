@@ -48,8 +48,14 @@ const config: ExpoConfig = {
   },
   ios: {
     bundleIdentifier: "com.jainyatra.app",
+    buildNumber: "1",
     supportsTablet: true,
     icon: "./assets/icon.png",
+    infoPlist: {
+      ITSAppUsesNonExemptEncryption: false,
+      NSPhotoLibraryUsageDescription:
+        "JainVerse accesses your photo library so you can upload profile photos, Trip cover images, payment proofs, and group chat pictures.",
+    },
   },
   android: {
     package: "com.jainyatra.app",
@@ -63,6 +69,15 @@ const config: ExpoConfig = {
     "expo-router",
     "expo-notifications",
     "expo-image",
+    [
+      "expo-image-picker",
+      {
+        photosPermission:
+          "JainVerse accesses your photo library so you can upload profile photos, Trip cover images, payment proofs, and group chat pictures.",
+        cameraPermission: false,
+        microphonePermission: false,
+      },
+    ],
     "expo-status-bar",
     [
       "expo-splash-screen",

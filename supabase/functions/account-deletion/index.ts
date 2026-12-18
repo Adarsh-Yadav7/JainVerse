@@ -140,8 +140,8 @@ Deno.serve(async (req) => {
     <section class="card">
       <h2>1. How to Request Account Deletion</h2>
       <ol>
-        <li><strong>In the JainVerse app:</strong> Sign in, open <strong>Profile → Contact Support</strong>, and submit a request stating <em>"Delete my account and associated data"</em>.</li>
-        <li><strong>By email (if you cannot access the app):</strong> Send a deletion request from your registered email or include your registered mobile number to the support contact below.</li>
+        <li><strong>Directly in the JainVerse app:</strong> Sign in, open <strong>Profile</strong>, tap <strong>Delete Account</strong> at the bottom of your profile screen, and confirm permanent deletion.</li>
+        <li><strong>Via in-app support or email (if you cannot access your profile):</strong> Open <strong>Profile → Contact Support</strong> or send a deletion request from your registered email / mobile number to the support contact below.</li>
       </ol>
     </section>
 
