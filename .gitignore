@@ -12,3 +12,6 @@ apps/mobile/android/
 apps/mobile/ios/
 supabase/.temp/
 .supabase/
+*.jks
+*.keystore
+credentials.json
