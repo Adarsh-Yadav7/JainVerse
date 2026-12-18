@@ -21,6 +21,7 @@ loadEnvFile(resolve(__dirname, "../../.env"));
 const config: ExpoConfig = {
   name: "JainVerse",
   slug: "jain-yatra",
+  owner: "aadishsanghvi",
   version: "0.1.0",
   orientation: "portrait",
   scheme: "jainyatra",
@@ -41,6 +42,9 @@ const config: ExpoConfig = {
       process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID ?? process.env.FIREBASE_PROJECT_ID ?? "",
     firebaseAuthDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN ?? "",
     testOtpPhones: process.env.EXPO_PUBLIC_TEST_OTP_PHONES ?? "",
+    eas: {
+      projectId: "ab59cd9e-e447-47ee-bb2b-56a4bb00561e",
+    },
   },
   ios: {
     bundleIdentifier: "com.jainyatra.app",
