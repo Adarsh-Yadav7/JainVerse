@@ -48,7 +48,7 @@ const config: ExpoConfig = {
   },
   ios: {
     bundleIdentifier: "com.jainyatra.app",
-    buildNumber: "2",
+    buildNumber: "3",
     supportsTablet: true,
     icon: "./assets/icon.png",
     infoPlist: {
