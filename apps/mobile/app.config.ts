@@ -59,7 +59,7 @@ const config: ExpoConfig = {
   },
   android: {
     package: "com.jainyatra.app",
-    versionCode: 2,
+    versionCode: 3,
     adaptiveIcon: {
       foregroundImage: "./assets/adaptive-icon.png",
       backgroundColor: "#4E15A0",

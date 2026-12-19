@@ -6,17 +6,40 @@
   "build": {
     "development": {
       "developmentClient": true,
-      "distribution": "internal"
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://foggmrkwkqjziqxrrbtv.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZvZ2dtcmt3a3FqemlxeHJyYnR2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ5MjE2MzIsImV4cCI6MjExMDQ5NzYzMn0.fvzjgFni2BymqxmMQosc1_Ot2p7ftni_zx79KdkDJ1I",
+        "EXPO_PUBLIC_FIREBASE_ENABLED": "true",
+        "EXPO_PUBLIC_FIREBASE_API_KEY": "AIzaSyDTA8aUD9DPAHCMPT0oCsxqRWdL-EqcT4s",
+        "EXPO_PUBLIC_FIREBASE_PROJECT_ID": "jainverse-app",
+        "EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN": "jainverse-app.firebaseapp.com"
+      }
     },
     "preview": {
       "distribution": "internal",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://foggmrkwkqjziqxrrbtv.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZvZ2dtcmt3a3FqemlxeHJyYnR2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ5MjE2MzIsImV4cCI6MjExMDQ5NzYzMn0.fvzjgFni2BymqxmMQosc1_Ot2p7ftni_zx79KdkDJ1I",
+        "EXPO_PUBLIC_FIREBASE_ENABLED": "true",
+        "EXPO_PUBLIC_FIREBASE_API_KEY": "AIzaSyDTA8aUD9DPAHCMPT0oCsxqRWdL-EqcT4s",
+        "EXPO_PUBLIC_FIREBASE_PROJECT_ID": "jainverse-app",
+        "EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN": "jainverse-app.firebaseapp.com"
       }
     },
     "production": {
       "android": {
         "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://foggmrkwkqjziqxrrbtv.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZvZ2dtcmt3a3FqemlxeHJyYnR2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ5MjE2MzIsImV4cCI6MjExMDQ5NzYzMn0.fvzjgFni2BymqxmMQosc1_Ot2p7ftni_zx79KdkDJ1I",
+        "EXPO_PUBLIC_FIREBASE_ENABLED": "true",
+        "EXPO_PUBLIC_FIREBASE_API_KEY": "AIzaSyDTA8aUD9DPAHCMPT0oCsxqRWdL-EqcT4s",
+        "EXPO_PUBLIC_FIREBASE_PROJECT_ID": "jainverse-app",
+        "EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN": "jainverse-app.firebaseapp.com"
       }
     }
   },
