@@ -24,6 +24,7 @@ function parseTokensFromUrl(url: string | null): {
   accessToken?: string;
   refreshToken?: string;
   tokenHash?: string;
+  errorDescription?: string;
 } {
   if (!url) return {};
   const fragmentIndex = url.indexOf("#");
@@ -40,6 +41,8 @@ function parseTokensFromUrl(url: string | null): {
     accessToken: params.get("access_token") ?? undefined,
     refreshToken: params.get("refresh_token") ?? undefined,
     tokenHash: params.get("token_hash") ?? undefined,
+    errorDescription:
+      params.get("error_description") ?? params.get("error") ?? undefined,
   };
 }
 
@@ -50,53 +53,98 @@ export default function SetPasswordScreen() {
     access_token?: string;
     refresh_token?: string;
     token_hash?: string;
+    error_description?: string;
+    error?: string;
   }>();
   const incomingUrl = Linking.useURL();
 
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [sessionReady, setSessionReady] = useState(false);
+  const [targetEmail, setTargetEmail] = useState<string | null>(null);
+  const [existingAccountEmail, setExistingAccountEmail] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     void (async () => {
-      const fromUrl = parseTokensFromUrl(incomingUrl);
+      const initialUrl = await Linking.getInitialURL().catch(() => null);
+      const fromUrl = parseTokensFromUrl(incomingUrl ?? initialUrl);
       const accessToken = params.access_token ?? fromUrl.accessToken;
       const refreshToken = params.refresh_token ?? fromUrl.refreshToken;
       const tokenHash = params.token_hash ?? fromUrl.tokenHash;
+      const urlError =
+        params.error_description ?? params.error ?? fromUrl.errorDescription;
 
       try {
+        if (urlError) {
+          if (!active) return;
+          setSessionReady(false);
+          setTargetEmail(null);
+          setError(decodeURIComponent(urlError.replace(/\+/g, " ")));
+          return;
+        }
         if (accessToken && refreshToken) {
-          const { error: sessErr } = await supabase.auth.setSession({
+          const { data, error: sessErr } = await supabase.auth.setSession({
             access_token: accessToken,
             refresh_token: refreshToken,
           });
           if (sessErr) throw sessErr;
+          if (!active) return;
+          setTargetEmail(data.user?.email ?? data.session?.user?.email ?? null);
+          setExistingAccountEmail(null);
+          setError(null);
           setSessionReady(true);
           return;
         }
         if (tokenHash) {
-          const { error: otpErr } = await supabase.auth.verifyOtp({
+          const { data, error: otpErr } = await supabase.auth.verifyOtp({
             token_hash: tokenHash,
             type: "recovery",
           });
           if (otpErr) throw otpErr;
+          if (!active) return;
+          setTargetEmail(data.user?.email ?? data.session?.user?.email ?? null);
+          setExistingAccountEmail(null);
+          setError(null);
           setSessionReady(true);
           return;
         }
+
+        // Never reuse an unrelated signed-in session (e.g. Admin/Traveller) as a recovery session.
         const { data } = await supabase.auth.getSession();
-        setSessionReady(Boolean(data.session));
+        if (!active) return;
+        setSessionReady(false);
+        setTargetEmail(null);
+        setExistingAccountEmail(data.session?.user?.email ?? null);
       } catch (err) {
+        if (!active) return;
+        setSessionReady(false);
+        setTargetEmail(null);
         setError(err instanceof Error ? err.message : "Invalid or expired setup link.");
       }
     })();
-  }, [incomingUrl, params.access_token, params.refresh_token, params.token_hash]);
+    return () => {
+      active = false;
+    };
+  }, [
+    incomingUrl,
+    params.access_token,
+    params.refresh_token,
+    params.token_hash,
+    params.error_description,
+    params.error,
+  ]);
 
   async function savePassword() {
     setError(null);
     setStatusMessage(null);
+    if (!sessionReady || !targetEmail) {
+      setError("Open a valid one-time setup link first before setting a password.");
+      return;
+    }
     if (password.length < 8) {
       setError("Password must be at least 8 characters.");
       return;
@@ -166,11 +214,20 @@ export default function SetPasswordScreen() {
                   <Text style={s.cardTitle}>Setup link required</Text>
                 </View>
                 <Text style={s.mutedText}>
-                  Open this screen using the one-time setup link shared by your JainVerse Admin, or sign in first.
+                  Open this screen using a valid one-time setup link shared by your JainVerse Admin.
+                  {existingAccountEmail
+                    ? ` (You are currently signed in as ${existingAccountEmail}; this screen will not overwrite your current account's password.)`
+                    : ""}
                 </Text>
               </View>
             ) : (
               <View style={s.card}>
+                <View style={s.accountPill}>
+                  <Text style={s.accountPillText}>
+                    Setting password for: <Text style={s.accountPillEmail}>{targetEmail}</Text>
+                  </Text>
+                </View>
+
                 <View style={s.field}>
                   <Text style={s.label}>New password</Text>
                   <TextInput
@@ -315,6 +372,25 @@ const s = StyleSheet.create({
     fontSize: 12.5,
     lineHeight: 18,
     color: homeTheme.colors.SECONDARY_TEXT,
+  },
+  accountPill: {
+    backgroundColor: "#F2EDFA",
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+    borderRadius: 10,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+  },
+  accountPillText: {
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 12,
+    lineHeight: 17,
+    color: homeTheme.colors.DEEP_PURPLE,
+  },
+  accountPillEmail: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontWeight: "600",
+    color: homeTheme.colors.DEEP_PURPLE,
   },
   field: { gap: 6 },
   label: {
