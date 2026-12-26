@@ -5,15 +5,16 @@ import {
   Poppins_700Bold,
   useFonts,
 } from "@expo-google-fonts/poppins";
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { BrandSplash } from "@/src/features/launch/BrandSplash";
-import { SessionProvider } from "@/src/features/auth/SessionProvider";
+import { SessionProvider, useSession } from "@/src/features/auth/SessionProvider";
 import { hasSupabaseKey } from "@/src/lib/env";
+import { resolvePushTapRoute, subscribeToPushTaps } from "@/src/services/push";
 import { homeTheme } from "@/src/theme";
 
 export { ErrorBoundary } from "expo-router";
@@ -49,11 +50,27 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <SessionProvider>
         <StatusBar style="dark" />
+        <PushNotificationListener />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: homeTheme.colors.SOFT_BACKGROUND } }} />
         <LaunchSplash />
       </SessionProvider>
     </SafeAreaProvider>
   );
+}
+
+function PushNotificationListener() {
+  const { profile } = useSession();
+
+  useEffect(() => {
+    if (!profile) return;
+    return subscribeToPushTaps(({ title, body, data }) => {
+      const target = resolvePushTapRoute({ title, body, data, role: profile.role });
+      if (!target) return;
+      router.push(target as never);
+    });
+  }, [profile?.userId, profile?.role]);
+
+  return null;
 }
 
 function LaunchSplash() {
