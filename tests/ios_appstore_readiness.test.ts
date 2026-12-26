@@ -54,6 +54,7 @@ test("in-app account deletion UI and Supabase delete-account Edge Function are w
   assert.match(edgeSrc, /profile\.role === "admin"/);
   assert.match(edgeSrc, /admin\.auth\.admin\.deleteUser\(userId\)/);
   assert.match(edgeSrc, /admin\.auth\.admin\.updateUserById\(userId/);
+  assert.match(edgeSrc, /release_deleted_auth_phone/);
 
   const modalSrc = readFileSync(resolve(ROOT, "apps/mobile/src/components/DeleteAccountModal.tsx"), "utf8");
   assert.match(modalSrc, /invoke<.*>\("delete-account",\s*\{\s*confirm:\s*true\s*\}\)/);

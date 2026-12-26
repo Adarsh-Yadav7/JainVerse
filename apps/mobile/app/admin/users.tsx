@@ -32,6 +32,7 @@ type UserRow = {
   full_name: string;
   phone: string | null;
   email: string | null;
+  photo_path: string | null;
   is_active: boolean;
   account_status: string;
   blocked_reason: string | null;
@@ -226,7 +227,11 @@ export default function AdminTravellersScreen() {
                     }
                     style={({ pressed }) => [s.headerPress, pressed && { opacity: 0.78 }]}
                   >
-                    <AdminAvatar name={row.full_name || "Traveller"} size={42} />
+                    <AdminAvatar
+                      name={row.full_name || "Traveller"}
+                      path={row.photo_path}
+                      size={42}
+                    />
                     <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                       <Text style={adminType.cardHeading} numberOfLines={1}>
                         {row.full_name || "Unnamed traveller"}

@@ -869,8 +869,7 @@ export default function ProfileScreen() {
 
                 <Text style={s.privacyText}>
                   Public Trip profiles only display your photo, full name, home city, and
-                  occupation. Phone number, email, date of birth, and emergency contact details
-                  stay private.
+                  occupation. Phone number, email, and date of birth stay private.
                 </Text>
 
                 <View style={s.policyActionsCol}>

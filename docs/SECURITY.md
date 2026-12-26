@@ -3,7 +3,7 @@
 ## Roles & Provisioning
 
 - **Roles:** `traveller`, `organiser`, `admin`.
-- **No self-service organiser or admin signup:** Travellers self-register via OTP (`dev-phone-signin` in dev, `firebase-phone-signin` in production). Organiser accounts are created exclusively by an authenticated Admin via `create-organiser`, which generates a one-time recovery/setup link (`jainyatra://set-password`) and logs `organiser_invites` + `audit_logs`.
+- **No self-service organiser or admin signup:** Travellers self-register via OTP (`dev-phone-signin` in dev, `firebase-phone-signin` in production). Organiser accounts are created exclusively by an authenticated Admin via `create-organiser`, which provisions the account with an admin-supplied temporary password (never returned or logged) and logs `organiser_invites` + `audit_logs`. Organisers update their password by requesting a recovery link (`jainyatra://set-password`) sent to their registered email address.
 - **Column-level privacy on `organisers`:** Sensitive columns (`email`, `mobile`, `upi_id`, `upi_qr_path`, `admin_notes`, `blocked_reason`) are not granted to general `authenticated` `SELECT`; they are accessed only through authorized `SECURITY DEFINER` RPCs (`get_my_organiser`, `get_payment_instructions`, `admin_list_organisers`, `admin_get_organiser_detail`).
 
 ## Backend Authorization & RLS

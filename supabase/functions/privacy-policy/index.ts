@@ -51,7 +51,7 @@ Deno.serve(async (req) => {
 
   let version = "1.0.0";
   let updatedAt = "2026-12-17";
-  let supportEmail = "support@jainyatra.app";
+  let supportEmail = "jainverse1113@gmail.com";
   let supportPhone = "";
   let supportWhatsapp = "";
 

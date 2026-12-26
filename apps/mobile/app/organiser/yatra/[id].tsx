@@ -335,7 +335,7 @@ export default function OrganiserYatraScreen() {
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.menuTitle}>Confirmed participants & group</Text>
-                    <Text style={styles.menuSub}>Emergency contacts, notes & group chat access</Text>
+                    <Text style={styles.menuSub}>Participant details, notes & group chat access</Text>
                   </View>
                   <ChevronRight size={18} color={homeTheme.colors.SECONDARY_TEXT} />
                 </Pressable>

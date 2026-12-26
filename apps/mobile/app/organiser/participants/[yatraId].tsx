@@ -6,7 +6,6 @@ import {
   Download,
   Flag,
   MessageCircle,
-  PhoneCall,
   Search,
   StickyNote,
   UserMinus,
@@ -46,8 +45,6 @@ type Person = {
   email: string | null;
   age_years: number | null;
   home_city: string | null;
-  emergency_contact_name: string | null;
-  emergency_contact_phone: string | null;
   internal_note: string | null;
   receipt_number: string | null;
 };
@@ -291,8 +288,7 @@ export default function ParticipantsScreen() {
                     "name,phone,city,receipt,in_group",
                     ...visible.map(
                       (row) =>
-                        `${row.full_name},${row.phone ?? ""},${row.home_city ?? ""},${
-                          row.receipt_number ?? ""
+                        `${row.full_name},${row.phone ?? ""},${row.home_city ?? ""},${row.receipt_number ?? ""
                         },${groupMemberIds.includes(row.user_id) ? "yes" : "no"}`,
                     ),
                   ].join("\n"),
@@ -409,14 +405,6 @@ export default function ParticipantsScreen() {
                     {row.phone || "No phone"} · {row.email || "No email"} · Age{" "}
                     {row.age_years ?? "—"} · {row.home_city || "No city"}
                   </Text>
-
-                  <View style={styles.emergencyBox}>
-                    <PhoneCall size={13} color={homeTheme.colors.PRIMARY_PURPLE} strokeWidth={2} />
-                    <Text style={styles.emergencyText}>
-                      Emergency: {row.emergency_contact_name || "—"}{" "}
-                      {row.emergency_contact_phone || ""}
-                    </Text>
-                  </View>
 
                   <Text style={styles.receiptText}>Receipt: {row.receipt_number || "—"}</Text>
                   {row.internal_note ? (
@@ -840,23 +828,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 17,
     color: homeTheme.colors.SECONDARY_TEXT,
-  },
-  emergencyBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderWidth: 1,
-    borderColor: homeTheme.colors.BORDER,
-  },
-  emergencyText: {
-    flex: 1,
-    fontFamily: homeTheme.fonts.medium,
-    fontSize: 11.5,
-    color: homeTheme.colors.PRIMARY_TEXT,
   },
   receiptText: {
     fontFamily: homeTheme.fonts.medium,

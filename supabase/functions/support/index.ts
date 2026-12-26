@@ -14,7 +14,7 @@ Deno.serve(async (req) => {
     return new Response("Method not allowed", { status: 405 });
   }
 
-  let supportEmail = "aadishsanghvi1008@gmail.com";
+  let supportEmail = "jainverse1113@gmail.com";
   let supportPhone = "";
   let supportWhatsapp = "";
 

@@ -9,8 +9,8 @@ type TravellerTabBarProps = Parameters<
   NonNullable<ComponentProps<typeof Tabs>["tabBar"]>
 >[0];
 
-export const TRAVELLER_TAB_BAR_HEIGHT = 50;
-export const TRAVELLER_TAB_BOTTOM_MARGIN = 2;
+export const TRAVELLER_TAB_BAR_HEIGHT = 54;
+export const TRAVELLER_TAB_BOTTOM_MARGIN = 8;
 
 type TabKey = "home" | "search" | "chats" | "profile";
 
@@ -40,8 +40,12 @@ function renderTabIcon(name: TabKey, active: boolean) {
   }
 }
 
+export function getTravellerBottomOffset(bottomInset: number): number {
+  return bottomInset > 0 ? bottomInset + TRAVELLER_TAB_BOTTOM_MARGIN : 12;
+}
+
 export function getTravellerBottomClearance(bottomInset: number): number {
-  return TRAVELLER_TAB_BAR_HEIGHT + Math.max(bottomInset - 12, 6);
+  return TRAVELLER_TAB_BAR_HEIGHT + getTravellerBottomOffset(bottomInset);
 }
 
 /**
@@ -55,7 +59,7 @@ export function TravellerBottomNavigation({
   navigateToTab,
 }: TravellerTabBarProps) {
   const insets = useSafeAreaInsets();
-  const bottomOffset = Math.max(insets.bottom - 12, 6);
+  const bottomOffset = getTravellerBottomOffset(insets.bottom);
 
   const visibleRoutes = state.routes.filter(
     (route): route is typeof route & { name: TabKey } =>
@@ -132,7 +136,7 @@ const styles = StyleSheet.create({
   },
   capsule: {
     height: TRAVELLER_TAB_BAR_HEIGHT,
-    borderRadius: 28,
+    borderRadius: 27,
     backgroundColor: homeTheme.colors.WHITE,
     borderWidth: 1,
     borderColor: homeTheme.colors.BORDER,
@@ -162,16 +166,14 @@ const styles = StyleSheet.create({
   },
   tabLabel: {
     fontSize: 11,
-    lineHeight: 13,
+    lineHeight: 15,
   },
   tabLabelActive: {
     fontFamily: homeTheme.fonts.semibold,
-    fontWeight: "600",
     color: homeTheme.colors.PRIMARY_PURPLE,
   },
   tabLabelInactive: {
     fontFamily: homeTheme.fonts.medium,
-    fontWeight: "500",
     color: homeTheme.colors.SECONDARY_TEXT,
   },
 });

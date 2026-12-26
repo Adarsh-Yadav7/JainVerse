@@ -1,6 +1,7 @@
 import * as ImagePicker from "expo-image-picker";
+import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, Share, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { StorageImage } from "@/src/components/StorageImage";
 import {
   AdminBanner,
@@ -22,6 +23,9 @@ export default function AdminOrganiserFormScreen() {
   const [contact, setContact] = useState("");
   const [mobile, setMobile] = useState("");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [business, setBusiness] = useState("");
   const [description, setDescription] = useState("");
   const [notes, setNotes] = useState("");
@@ -29,7 +33,7 @@ export default function AdminOrganiserFormScreen() {
   const [qrPath, setQrPath] = useState<string | null>(null);
   const [cityId, setCityId] = useState<string | null>(null);
   const [cities, setCities] = useState<City[]>([]);
-  const [setupLink, setSetupLink] = useState<string | null>(null);
+  const [createdOrganiserId, setCreatedOrganiserId] = useState<string | null>(null);
   const [createdEmail, setCreatedEmail] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -69,7 +73,8 @@ export default function AdminOrganiserFormScreen() {
 
   async function create() {
     setError(null);
-    setSetupLink(null);
+    setCreatedOrganiserId(null);
+    setCreatedEmail(null);
     const trimmedName = name.trim();
     const trimmedEmail = email.trim().toLowerCase();
     if (!trimmedName) {
@@ -80,15 +85,24 @@ export default function AdminOrganiserFormScreen() {
       setError("Enter a valid email address.");
       return;
     }
+    if (password.length < 8 || password.trim().length === 0) {
+      setError("Temporary password must be at least 8 characters.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError("Temporary passwords do not match.");
+      return;
+    }
 
     setBusy(true);
     try {
-      const result = await invoke<{ email: string; setup_link: string }>("create-organiser", {
+      const result = await invoke<{ organiser_id: string; email: string }>("create-organiser", {
         action: "create",
         organiser_name: trimmedName,
         contact_person: contact.trim() || trimmedName,
         mobile: mobile.trim(),
         email: trimmedEmail,
+        password,
         city_id: cityId,
         business_name: business.trim(),
         description: description.trim(),
@@ -96,8 +110,21 @@ export default function AdminOrganiserFormScreen() {
         upi_id: upiId.trim(),
         upi_qr_path: qrPath,
       });
+      setCreatedOrganiserId(result.organiser_id);
       setCreatedEmail(result.email);
-      setSetupLink(result.setup_link);
+      setName("");
+      setContact("");
+      setMobile("");
+      setEmail("");
+      setPassword("");
+      setConfirmPassword("");
+      setShowPassword(false);
+      setBusiness("");
+      setDescription("");
+      setNotes("");
+      setUpiId("");
+      setQrPath(null);
+      setCityId(null);
     } catch (err) {
       setError(
         err instanceof Error
@@ -115,7 +142,7 @@ export default function AdminOrganiserFormScreen() {
       header={
         <AdminPageHeader
           title="New organiser"
-          subtitle="Provision an account, attach default UPI / QR, and generate a one-time setup link."
+          subtitle="Provision an account with a temporary login password and default UPI / QR."
         />
       }
     >
@@ -141,6 +168,45 @@ export default function AdminOrganiserFormScreen() {
           keyboardType="email-address"
           placeholder="organiser@domain.com"
         />
+      </AdminCard>
+
+      <AdminSectionHeader
+        title="Temporary login password"
+        subtitle="Organiser signs in with this password and can update it via email from Profile"
+      />
+      <AdminCard>
+        <AdminInput
+          label="Temporary password *"
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry={!showPassword}
+          autoCapitalize="none"
+          autoCorrect={false}
+          textContentType="newPassword"
+          placeholder="At least 8 characters"
+        />
+        <AdminInput
+          label="Confirm temporary password *"
+          value={confirmPassword}
+          onChangeText={setConfirmPassword}
+          secureTextEntry={!showPassword}
+          autoCapitalize="none"
+          autoCorrect={false}
+          textContentType="newPassword"
+          placeholder="Re-enter temporary password"
+          helper="Share this temporary password privately with the organiser."
+        />
+        <Pressable
+          onPress={() => setShowPassword((prev) => !prev)}
+          hitSlop={8}
+          style={s.togglePasswordBtn}
+          accessibilityRole="button"
+          accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+        >
+          <Text style={s.togglePasswordText}>
+            {showPassword ? "Hide password" : "Show password"}
+          </Text>
+        </Pressable>
       </AdminCard>
 
       <AdminSectionHeader title="Organisation details" />
@@ -204,24 +270,27 @@ export default function AdminOrganiserFormScreen() {
       </AdminCard>
 
       <AdminButton
-        label="Create organiser & generate setup link"
+        label="Create organiser"
         busy={busy}
         onPress={() => void create()}
       />
 
-      {setupLink ? (
+      {createdOrganiserId && createdEmail ? (
         <AdminCard variant="tinted">
           <Text style={[adminType.cardHeading, { color: adminColors.deepPurple }]}>
-            Organiser provisioned: {createdEmail}
+            Organiser created: {createdEmail}
           </Text>
           <Text style={adminType.supporting}>
-            Share this one-time setup link privately so the organiser can set their own password.
+            The organiser can log in right away using {createdEmail} and the temporary password you
+            set. To change it later, they can use Update Password in their profile to receive a
+            setup link on their registered email.
           </Text>
           <AdminButton
-            label="Share setup link"
+            label="View organiser"
             onPress={() =>
-              void Share.share({
-                message: `JainVerse organiser account setup for ${createdEmail}: ${setupLink}`,
+              router.replace({
+                pathname: "/admin/organiser/[id]",
+                params: { id: createdOrganiserId },
               })
             }
           />
@@ -263,5 +332,14 @@ const s = StyleSheet.create({
     fontFamily: adminFonts.semibold,
     fontWeight: "600",
     color: adminColors.primaryForeground,
+  },
+  togglePasswordBtn: {
+    alignSelf: "flex-start",
+    paddingVertical: 2,
+  },
+  togglePasswordText: {
+    fontFamily: adminFonts.semibold,
+    fontSize: 12,
+    color: adminColors.primary,
   },
 });

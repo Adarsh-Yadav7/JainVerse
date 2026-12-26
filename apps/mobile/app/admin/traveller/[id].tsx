@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { StorageImage } from "@/src/components/StorageImage";
 import {
   AdminEmptyState,
   AdminErrorState,
@@ -28,6 +29,7 @@ type TravellerDetail = {
     full_name: string;
     phone: string | null;
     email: string | null;
+    photo_path: string | null;
     is_active: boolean;
     account_status: string;
     blocked_reason: string | null;
@@ -36,8 +38,6 @@ type TravellerDetail = {
     age_years: number | null;
     occupation_category: string | null;
     occupation_detail: string | null;
-    emergency_contact_name: string | null;
-    emergency_contact_phone: string | null;
     profile_completed_at: string | null;
     created_at: string;
   };
@@ -81,6 +81,7 @@ export default function AdminTravellerDetailScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirmMode, setConfirmMode] = useState<"block" | "unblock" | null>(null);
+  const [photoPreviewOpen, setPhotoPreviewOpen] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -165,7 +166,20 @@ export default function AdminTravellerDetailScreen() {
         <>
           <AdminCard>
             <View style={s.profileTop}>
-              <AdminAvatar name={user.full_name || "Traveller"} size={50} />
+              <Pressable
+                onPress={() => {
+                  if (user.photo_path) setPhotoPreviewOpen(true);
+                }}
+                disabled={!user.photo_path}
+                accessibilityRole={user.photo_path ? "button" : undefined}
+                accessibilityLabel={user.photo_path ? "View traveller profile photo" : undefined}
+              >
+                <AdminAvatar
+                  name={user.full_name || "Traveller"}
+                  path={user.photo_path}
+                  size={50}
+                />
+              </Pressable>
               <View style={{ flex: 1, gap: 6 }}>
                 <View style={s.badgeRow}>
                   <AdminStatusBadge label={isActive ? "Active" : user.account_status} />
@@ -184,10 +198,6 @@ export default function AdminTravellerDetailScreen() {
             <View style={{ gap: 3 }}>
               <Text style={adminType.supporting}>Mobile: {user.phone || "—"}</Text>
               <Text style={adminType.supporting}>Email: {user.email || "—"}</Text>
-              <Text style={adminType.supporting}>
-                Emergency contact: {user.emergency_contact_name || "—"}{" "}
-                {user.emergency_contact_phone || ""}
-              </Text>
             </View>
 
             {isActive ? (
@@ -313,6 +323,30 @@ export default function AdminTravellerDetailScreen() {
         </>
       )}
 
+      <Modal
+        visible={photoPreviewOpen && Boolean(user?.photo_path)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPhotoPreviewOpen(false)}
+      >
+        <Pressable style={s.photoBackdrop} onPress={() => setPhotoPreviewOpen(false)}>
+          <View style={s.photoModalCard}>
+            <StorageImage
+              path={user?.photo_path}
+              style={s.photoFull}
+              contentFit="contain"
+              fallback={<Text style={adminType.supporting}>Profile photo unavailable.</Text>}
+            />
+            <AdminButton
+              label="Close"
+              variant="outline"
+              size="sm"
+              onPress={() => setPhotoPreviewOpen(false)}
+            />
+          </View>
+        </Pressable>
+      </Modal>
+
       <AdminConfirmationDialog
         visible={Boolean(confirmMode)}
         title={confirmMode === "block" ? "Block traveller?" : "Unblock traveller?"}
@@ -343,5 +377,23 @@ const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
+  },
+  photoBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(24, 18, 34, 0.78)",
+    justifyContent: "center",
+    padding: 20,
+  },
+  photoModalCard: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 18,
+    padding: 14,
+    gap: 12,
+  },
+  photoFull: {
+    width: "100%",
+    height: 360,
+    borderRadius: 12,
+    backgroundColor: "#F5F2FA",
   },
 });

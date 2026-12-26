@@ -10,6 +10,7 @@ type Body = {
   contact_person?: string;
   mobile?: string;
   email?: string;
+  password?: string;
   city_id?: string | null;
   business_name?: string;
   description?: string;
@@ -17,12 +18,6 @@ type Body = {
   upi_id?: string;
   upi_qr_path?: string | null;
 };
-
-function randomBootstrapPassword(): string {
-  const bytes = new Uint8Array(24);
-  crypto.getRandomValues(bytes);
-  return `Jy!${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
-}
 
 Deno.serve(async (req) => {
   const cors = handleCors(req);
@@ -53,26 +48,65 @@ Deno.serve(async (req) => {
       if (!body.organiser_id) return jsonError("Organiser id is required.", 400, "VALIDATION");
       const { data: organiser } = await admin
         .from("organisers")
-        .select("profile_id, email")
+        .select("profile_id, email, account_status")
         .eq("id", body.organiser_id)
         .maybeSingle();
-      if (!organiser?.profile_id || !organiser.email) {
+      if (!organiser?.profile_id) {
         return jsonError("Organiser not found.", 404, "NOT_FOUND");
       }
 
-      const { data: linkData, error: linkErr } = await admin.auth.admin.generateLink({
-        type: "recovery",
-        email: organiser.email,
-        options: { redirectTo: "jainyatra://set-password" },
+      const organiserEmail = (organiser.email ?? "").trim().toLowerCase();
+      if (!organiserEmail || organiserEmail.endsWith("@phone.jainyatra.local")) {
+        return jsonError(
+          "No registered organiser email address is saved for this organiser.",
+          404,
+          "NO_REGISTERED_EMAIL",
+        );
+      }
+
+      const { data: orgProfile } = await admin
+        .from("profiles")
+        .select("role")
+        .eq("id", organiser.profile_id)
+        .maybeSingle();
+      if (orgProfile?.role !== "organiser") {
+        return jsonError("Linked account is not an organiser account.", 400, "VALIDATION");
+      }
+
+      const { data: authUserData, error: authUserErr } = await admin.auth.admin.getUserById(
+        organiser.profile_id,
+      );
+      const targetEmail = authUserData?.user?.email?.trim().toLowerCase() ?? "";
+      if (authUserErr || !targetEmail || targetEmail.endsWith("@phone.jainyatra.local")) {
+        return jsonError(
+          authUserErr?.message ?? "Registered organiser email not found.",
+          404,
+          "NOT_FOUND",
+        );
+      }
+      if (organiserEmail !== targetEmail) {
+        return jsonError(
+          "Organiser email does not match the linked login email. Update it before sending a reset link.",
+          409,
+          "EMAIL_MISMATCH",
+        );
+      }
+
+      const { error: resetErr } = await admin.auth.resetPasswordForEmail(targetEmail, {
+        redirectTo: "jainyatra://set-password",
       });
-      if (linkErr || !linkData?.properties?.action_link) {
-        return jsonError(linkErr?.message ?? "Could not generate setup link.", 500, "RESET_FAILED");
+      if (resetErr) {
+        return jsonError(
+          resetErr.message ?? "Could not send password setup link.",
+          500,
+          "RESET_FAILED",
+        );
       }
 
       await admin.from("organiser_invites").insert({
         organiser_id: body.organiser_id,
         invited_by: authData.user.id,
-        channel: "recovery_link",
+        channel: "reset_email",
       });
 
       await admin.from("audit_logs").insert({
@@ -80,25 +114,29 @@ Deno.serve(async (req) => {
         action: "reset_organiser_access",
         entity_type: "organiser",
         entity_id: body.organiser_id,
-        payload: { channel: "recovery_link" },
+        payload: { email: targetEmail, channel: "reset_email" },
       });
 
       return jsonResponse({
-        email: organiser.email,
-        setup_link: linkData.properties.action_link,
+        email: targetEmail,
+        sent: true,
       });
     }
 
     const email = (body.email ?? "").trim().toLowerCase();
     const name = (body.organiser_name ?? "").trim();
+    const password = typeof body.password === "string" ? body.password : "";
     if (!email || !name) return jsonError("Organiser name and email are required.", 400, "VALIDATION");
+    if (password.length < 8 || password.trim().length === 0) {
+      return jsonError("Temporary password must be at least 8 characters.", 400, "VALIDATION");
+    }
     const phone = body.mobile ? toE164(body.mobile) : null;
 
-    // Provision with an unshared high-entropy bootstrap secret, then issue a one-time setup link
-    // so no plain-text password is ever returned or transmitted.
+    // Provision the organiser with the admin-supplied temporary password.
+    // Never echo, return, or log the password; organisers can later update it via email link.
     const { data: created, error: createError } = await admin.auth.admin.createUser({
       email,
-      password: randomBootstrapPassword(),
+      password,
       email_confirm: true,
       phone: phone ?? undefined,
       phone_confirm: phone ? true : undefined,
@@ -108,7 +146,7 @@ Deno.serve(async (req) => {
       return jsonError(createError?.message ?? "Could not create the login.", 500, "USER_CREATE_FAILED");
     }
 
-    await admin
+    const { error: profileError } = await admin
       .from("profiles")
       .update({
         role: "organiser",
@@ -117,6 +155,10 @@ Deno.serve(async (req) => {
         is_active: true,
       })
       .eq("id", created.user.id);
+    if (profileError) {
+      await admin.auth.admin.deleteUser(created.user.id).catch(() => undefined);
+      return jsonError(profileError.message, 500, "PROFILE_UPDATE_FAILED");
+    }
 
     const { data: organiser, error: orgError } = await admin
       .from("organisers")
@@ -138,25 +180,15 @@ Deno.serve(async (req) => {
       .select("id")
       .single();
 
-    if (orgError) return jsonError(orgError.message, 500, "ORGANISER_CREATE_FAILED");
-
-    const { data: linkData, error: linkErr } = await admin.auth.admin.generateLink({
-      type: "recovery",
-      email,
-      options: { redirectTo: "jainyatra://set-password" },
-    });
-    if (linkErr || !linkData?.properties?.action_link) {
-      return jsonError(
-        linkErr?.message ?? "Account created, but setup link could not be generated.",
-        500,
-        "LINK_FAILED",
-      );
+    if (orgError) {
+      await admin.auth.admin.deleteUser(created.user.id).catch(() => undefined);
+      return jsonError(orgError.message, 500, "ORGANISER_CREATE_FAILED");
     }
 
     await admin.from("organiser_invites").insert({
       organiser_id: organiser.id,
       invited_by: authData.user.id,
-      channel: "setup_link",
+      channel: "temp_password",
     });
 
     await admin.from("audit_logs").insert({
@@ -164,13 +196,12 @@ Deno.serve(async (req) => {
       action: "create_organiser",
       entity_type: "organiser",
       entity_id: organiser.id,
-      payload: { email, channel: "setup_link" },
+      payload: { email, channel: "temp_password" },
     });
 
     return jsonResponse({
       organiser_id: organiser.id,
       email,
-      setup_link: linkData.properties.action_link,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unexpected server error.";

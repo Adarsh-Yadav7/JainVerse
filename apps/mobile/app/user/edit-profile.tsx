@@ -56,13 +56,17 @@ function CityPickerModal({
   visible,
   options,
   selectedId,
+  isOtherSelected,
   onSelect,
+  onSelectOther,
   onClose,
 }: {
   visible: boolean;
   options: CityOption[];
   selectedId: string | null;
+  isOtherSelected: boolean;
   onSelect: (id: string) => void;
+  onSelectOther: () => void;
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
@@ -149,6 +153,28 @@ function CityPickerModal({
               );
             }}
             ListEmptyComponent={<Text style={s.modalEmpty}>No matching cities found</Text>}
+            ListFooterComponent={
+              <Pressable
+                style={({ pressed }) => [
+                  s.modalOption,
+                  isOtherSelected && s.modalOptionActive,
+                  pressed && { opacity: 0.8 },
+                ]}
+                onPress={() => {
+                  onSelectOther();
+                  onClose();
+                }}
+              >
+                <Text style={[s.modalOptionText, isOtherSelected && s.modalOptionTextActive]}>
+                  Other (type city name)
+                </Text>
+                {isOtherSelected ? (
+                  <View style={s.modalCheckCircle}>
+                    <Check size={13} strokeWidth={2.5} color={homeTheme.colors.WHITE} />
+                  </View>
+                ) : null}
+              </Pressable>
+            }
           />
         </Pressable>
       </Pressable>
@@ -156,17 +182,30 @@ function CityPickerModal({
   );
 }
 
+function splitFullName(fullName: string | null | undefined): { first: string; last: string } {
+  const trimmed = (fullName ?? "").trim();
+  if (!trimmed) return { first: "", last: "" };
+  const idx = trimmed.indexOf(" ");
+  if (idx === -1) return { first: trimmed, last: "" };
+  return { first: trimmed.slice(0, idx).trim(), last: trimmed.slice(idx + 1).trim() };
+}
+
 export default function EditProfileScreen() {
   const { profile, refresh, unreadNotificationsCount, refreshUnreadNotifications } = useSession();
   const insets = useSafeAreaInsets();
   const { backdropOpacity, onScroll } = useTravellerHomeNavbarScroll();
 
-  const [name, setName] = useState(profile?.fullName ?? "");
+  const initialName = splitFullName(profile?.fullName);
+  const [firstName, setFirstName] = useState(initialName.first);
+  const [lastName, setLastName] = useState(initialName.last);
+  const combinedName = [firstName.trim(), lastName.trim()].filter(Boolean).join(" ");
   const [email, setEmail] = useState(profile?.email ?? "");
   const [dob, setDob] = useState(() =>
     profile?.dateOfBirth ? isoToDdmmyyyy(profile.dateOfBirth) : "",
   );
   const [cityId, setCityId] = useState<string | null>(profile?.homeCityId ?? null);
+  const [isOtherCity, setIsOtherCity] = useState(false);
+  const [customCityName, setCustomCityName] = useState("");
   const [cities, setCities] = useState<CityOption[]>([]);
   const [photo, setPhoto] = useState<string | null>(profile?.photoPath ?? null);
   const [occupationCategory, setOccupationCategory] = useState<OccupationCategory | null>(
@@ -241,13 +280,23 @@ export default function EditProfileScreen() {
     setBusy(true);
     setError(null);
     try {
-      if (!name.trim()) throw new Error("Full name is required.");
+      if (!firstName.trim()) throw new Error("First name is required.");
+      if (!lastName.trim()) throw new Error("Last name is required.");
       const dobIso = ddmmyyyyToIso(dob.trim());
       if (!dobIso) {
         throw new Error("Enter a valid date of birth (DD-MM-YYYY).");
       }
-      if (!cityId) throw new Error("Please select your home city.");
-      if (!photo) throw new Error("Profile photo is required.");
+      let effectiveCityId = cityId;
+      if (isOtherCity) {
+        const trimmedCity = customCityName.trim();
+        if (trimmedCity.length < 2) {
+          throw new Error("Please enter your home city name.");
+        }
+        effectiveCityId = await rpc<string>("resolve_user_home_city", {
+          p_city_name: trimmedCity,
+        });
+      }
+      if (!effectiveCityId) throw new Error("Please select your home city.");
       if (!occupationCategory) throw new Error("Please select your occupation category.");
       const catMeta = OCCUPATION_CATEGORIES.find((c) => c.key === occupationCategory);
       if (catMeta?.requiresDetail && !occupationDetail.trim()) {
@@ -255,11 +304,11 @@ export default function EditProfileScreen() {
       }
 
       await rpc("complete_user_profile", {
-        p_full_name: name.trim(),
+        p_full_name: combinedName,
         p_dob: dobIso,
         p_email: email.trim(),
-        p_home_city_id: cityId,
-        p_photo_path: photo,
+        p_home_city_id: effectiveCityId,
+        p_photo_path: photo || null,
         p_emergency_name: "",
         p_emergency_phone: "",
         p_occupation_category: occupationCategory,
@@ -326,7 +375,7 @@ export default function EditProfileScreen() {
                 ) : (
                   <View style={s.avatarFallback}>
                     <Text style={s.avatarInitials}>
-                      {initialsForName(name || profile?.fullName || "Traveller")}
+                      {initialsForName(combinedName || profile?.fullName || "Traveller")}
                     </Text>
                   </View>
                 )}
@@ -340,10 +389,7 @@ export default function EditProfileScreen() {
               </Pressable>
 
               <View style={s.photoMetaCol}>
-                <Text style={s.photoTitle}>Profile Photo *</Text>
-                <Text style={s.photoHint}>
-                  Tap the photo to {photo ? "update" : "upload"} your profile picture.
-                </Text>
+                <Text style={s.photoTitle}>Profile Photo (optional)</Text>
               </View>
             </View>
           </LinearGradient>
@@ -356,17 +402,33 @@ export default function EditProfileScreen() {
                 <Text style={s.cardTitle}>Basic Information</Text>
               </View>
 
-              <View style={s.fieldBlock}>
-                <Text style={s.fieldLabel}>Full Name *</Text>
-                <View style={s.inputWrap}>
-                  <UserRound size={14} strokeWidth={2} color={homeTheme.colors.SECONDARY_TEXT} />
-                  <TextInput
-                    value={name}
-                    onChangeText={setName}
-                    placeholder="Enter your full name"
-                    placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
-                    style={s.input}
-                  />
+              <View style={s.nameRow}>
+                <View style={[s.fieldBlock, { flex: 1 }]}>
+                  <Text style={s.fieldLabel}>First Name *</Text>
+                  <View style={s.inputWrap}>
+                    <UserRound size={14} strokeWidth={2} color={homeTheme.colors.SECONDARY_TEXT} />
+                    <TextInput
+                      value={firstName}
+                      onChangeText={setFirstName}
+                      placeholder="First name"
+                      placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
+                      style={s.input}
+                    />
+                  </View>
+                </View>
+
+                <View style={[s.fieldBlock, { flex: 1 }]}>
+                  <Text style={s.fieldLabel}>Last Name *</Text>
+                  <View style={s.inputWrap}>
+                    <UserRound size={14} strokeWidth={2} color={homeTheme.colors.SECONDARY_TEXT} />
+                    <TextInput
+                      value={lastName}
+                      onChangeText={setLastName}
+                      placeholder="Last name"
+                      placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
+                      style={s.input}
+                    />
+                  </View>
                 </View>
               </View>
 
@@ -426,11 +488,24 @@ export default function EditProfileScreen() {
                       cityId ? homeTheme.colors.PRIMARY_PURPLE : homeTheme.colors.SECONDARY_TEXT
                     }
                   />
-                  <Text style={[s.selectText, !selectedCityName && s.selectPlaceholder]}>
-                    {selectedCityName ?? "Select home city"}
+                  <Text style={[s.selectText, !selectedCityName && !isOtherCity && s.selectPlaceholder]}>
+                    {isOtherCity ? "Other city" : selectedCityName ?? "Select home city"}
                   </Text>
                   <ChevronDown size={15} strokeWidth={2} color={homeTheme.colors.SECONDARY_TEXT} />
                 </Pressable>
+                {isOtherCity ? (
+                  <View style={s.inputWrap}>
+                    <MapPin size={14} strokeWidth={2} color={homeTheme.colors.SECONDARY_TEXT} />
+                    <TextInput
+                      value={customCityName}
+                      onChangeText={setCustomCityName}
+                      placeholder="Enter your city name"
+                      placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
+                      autoCapitalize="words"
+                      style={s.input}
+                    />
+                  </View>
+                ) : null}
               </View>
             </View>
 
@@ -531,7 +606,16 @@ export default function EditProfileScreen() {
         visible={cityPickerOpen}
         options={cities}
         selectedId={cityId}
-        onSelect={setCityId}
+        isOtherSelected={isOtherCity}
+        onSelect={(id) => {
+          setCityId(id);
+          setIsOtherCity(false);
+          setCustomCityName("");
+        }}
+        onSelectOther={() => {
+          setIsOtherCity(true);
+          setCityId(null);
+        }}
         onClose={() => setCityPickerOpen(false)}
       />
     </View>
@@ -697,6 +781,10 @@ const s = StyleSheet.create({
 
   fieldBlock: {
     gap: 4,
+  },
+  nameRow: {
+    flexDirection: "row",
+    gap: 10,
   },
   fieldLabel: {
     fontSize: 11.5,

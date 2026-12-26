@@ -5,6 +5,7 @@ import { AlertCircle, ArrowLeft, CheckCircle2, KeyRound } from "lucide-react-nat
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -18,6 +19,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { JainVerseMark } from "@/src/components/JainVerseMark";
 import { useSession } from "@/src/features/auth/SessionProvider";
 import { supabase } from "@/src/lib/supabase";
+import { invoke } from "@/src/services/api";
 import { homeTheme } from "@/src/theme";
 
 function parseTokensFromUrl(url: string | null): {
@@ -60,6 +62,8 @@ export default function SetPasswordScreen() {
 
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [requestEmail, setRequestEmail] = useState("");
+  const [requestBusy, setRequestBusy] = useState(false);
   const [sessionReady, setSessionReady] = useState(false);
   const [targetEmail, setTargetEmail] = useState<string | null>(null);
   const [existingAccountEmail, setExistingAccountEmail] = useState<string | null>(null);
@@ -138,6 +142,45 @@ export default function SetPasswordScreen() {
     params.error,
   ]);
 
+  async function requestResetLink() {
+    if (requestBusy) return;
+    Keyboard.dismiss();
+    setError(null);
+    setStatusMessage(null);
+    const trimmed = requestEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      setError("Enter a valid registered organiser or admin email address.");
+      return;
+    }
+
+    setRequestBusy(true);
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timeoutId = setTimeout(
+          () => reject(new Error("Request timed out. Please check your connection and try again.")),
+          15000,
+        );
+      });
+      await Promise.race([
+        invoke<{ sent: boolean }>("set-password", {
+          action: "request_reset",
+          email: trimmed,
+        }),
+        timeoutPromise,
+      ]);
+      setStatusMessage(
+        `Password setup link sent to ${trimmed}. Open the link from your email to update your password.`,
+      );
+      setRequestEmail("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not send password setup link.");
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+      setRequestBusy(false);
+    }
+  }
+
   async function savePassword() {
     setError(null);
     setStatusMessage(null);
@@ -193,7 +236,7 @@ export default function SetPasswordScreen() {
                 hitSlop={8}
               >
                 <ArrowLeft size={16} strokeWidth={2} color={homeTheme.colors.DEEP_PURPLE} />
-                <Text style={s.backText}>Back to login</Text>
+                <Text style={s.backText}>Back</Text>
               </Pressable>
               <JainVerseMark size={22} />
             </View>
@@ -211,14 +254,47 @@ export default function SetPasswordScreen() {
                   <View style={s.iconBox}>
                     <KeyRound size={16} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
                   </View>
-                  <Text style={s.cardTitle}>Setup link required</Text>
+                  <Text style={s.cardTitle}>Request password setup link</Text>
                 </View>
                 <Text style={s.mutedText}>
-                  Open this screen using a valid one-time setup link shared by your JainVerse Admin.
+                  Enter your registered organiser or admin email address to receive a one-time
+                  password setup link, or open the link already sent to your inbox.
                   {existingAccountEmail
-                    ? ` (You are currently signed in as ${existingAccountEmail}; this screen will not overwrite your current account's password.)`
+                    ? ` (You are currently signed in as ${existingAccountEmail}; this screen will not overwrite your current account's password until you open the email link.)`
                     : ""}
                 </Text>
+
+                <View style={s.field}>
+                  <Text style={s.label}>Registered email</Text>
+                  <TextInput
+                    value={requestEmail}
+                    onChangeText={setRequestEmail}
+                    placeholder="organiser@domain.com"
+                    placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    keyboardType="email-address"
+                    returnKeyType="send"
+                    onSubmitEditing={() => void requestResetLink()}
+                    style={s.input}
+                  />
+                </View>
+
+                <Pressable
+                  onPress={() => void requestResetLink()}
+                  disabled={requestBusy}
+                  style={({ pressed }) => [
+                    s.primaryBtn,
+                    requestBusy && { opacity: 0.65 },
+                    pressed && !requestBusy && { opacity: 0.9 },
+                  ]}
+                >
+                  {requestBusy ? (
+                    <ActivityIndicator size="small" color={homeTheme.colors.WHITE} />
+                  ) : (
+                    <Text style={s.primaryBtnText}>Send setup link to email</Text>
+                  )}
+                </Pressable>
               </View>
             ) : (
               <View style={s.card}>
@@ -426,7 +502,7 @@ const s = StyleSheet.create({
   },
   successBox: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     gap: 8,
     backgroundColor: "#ECFDF3",
     borderRadius: 12,
@@ -435,8 +511,10 @@ const s = StyleSheet.create({
     borderColor: "#BBF7D0",
   },
   successText: {
+    flex: 1,
     fontFamily: homeTheme.fonts.semibold,
     fontSize: 12.5,
+    lineHeight: 18,
     color: homeTheme.colors.SUCCESS,
   },
   errorBox: {

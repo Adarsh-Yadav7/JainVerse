@@ -82,8 +82,14 @@ export function UserScreenLoader({ message = "Preparing your workspace…" }: { 
     >
       <View style={s.brandLoaderCard}>
         <JainVerseMark size={30} />
-        <ShimmerBone width={150} height={6} radius={999} progress={progress} />
-        <Text style={s.brandLoaderText}>{message}</Text>
+        <ShimmerBone width={168} height={6} radius={999} progress={progress} />
+        <Text
+          style={s.brandLoaderText}
+          numberOfLines={2}
+          textBreakStrategy="simple"
+        >
+          {message}
+        </Text>
       </View>
     </LinearGradient>
   );
@@ -411,9 +417,11 @@ const s = StyleSheet.create({
     paddingHorizontal: 24,
   },
   brandLoaderCard: {
+    width: "100%",
+    maxWidth: 280,
     alignItems: "center",
     gap: 14,
-    paddingHorizontal: 28,
+    paddingHorizontal: 24,
     paddingVertical: 24,
     borderRadius: 20,
     backgroundColor: homeTheme.colors.WHITE,
@@ -426,9 +434,13 @@ const s = StyleSheet.create({
     elevation: 2,
   },
   brandLoaderText: {
+    width: "100%",
     fontFamily: homeTheme.fonts.medium,
-    fontSize: 12.5,
+    fontSize: 13,
+    lineHeight: 20,
+    textAlign: "center",
     color: homeTheme.colors.SECONDARY_TEXT,
+    paddingVertical: 2,
   },
   stack: { gap: 12 },
   bone: {

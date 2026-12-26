@@ -6,7 +6,6 @@ import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -73,34 +72,35 @@ export default function OrganiserLegalConsentScreen() {
 
   return (
     <SafeAreaView style={s.safe} edges={["top"]}>
-      <ScrollView
-        style={s.scroll}
-        contentContainerStyle={[s.content, { paddingBottom: Math.max(insets.bottom, 16) + 28 }]}
-        showsVerticalScrollIndicator={false}
+      <View
+        style={[
+          s.screen,
+          { paddingBottom: Math.max(insets.bottom, 10) + 10 },
+        ]}
       >
+        <View style={s.topGroup}>
         <LinearGradient
           colors={["#F6F2FC", "#EFE8FA", homeTheme.colors.SOFT_BACKGROUND]}
           start={{ x: 0.5, y: 0 }}
           end={{ x: 0.5, y: 1 }}
           style={s.hero}
         >
-          <JainVerseMark size={26} />
-          <View style={s.badge}>
-            <ShieldCheck size={14} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
-            <Text style={s.badgeText}>Organiser Onboarding</Text>
+          <View style={s.heroTopRow}>
+            <JainVerseMark size={20} />
+            <View style={s.badge}>
+              <ShieldCheck size={11} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+              <Text style={s.badgeText}>Organiser Onboarding</Text>
+            </View>
           </View>
           <Text style={s.title}>Organiser Terms & Responsibilities</Text>
-          <Text style={s.subtitle}>
-            Welcome to JainVerse. Before publishing Trips or uploading media, please review and
-            accept your organiser responsibilities. Food & Dietary compliance is confirmed per Trip
-            when creating or editing listings.
+          <Text style={s.subtitle} numberOfLines={2}>
+            Review and accept your organiser responsibilities before publishing Trips. Food & Dietary compliance is confirmed per Trip.
           </Text>
         </LinearGradient>
 
         <View style={s.body}>
           <View style={s.card}>
             <Text style={s.cardHeading}>Documents to review</Text>
-            <Text style={s.cardSub}>Tap any agreement below to open and read the full text.</Text>
             <View style={s.pillWrap}>
               {(
                 [
@@ -214,11 +214,14 @@ export default function OrganiserLegalConsentScreen() {
 
           {error ? (
             <View style={s.errorBox}>
-              <AlertCircle size={16} strokeWidth={2} color="#B42318" />
-              <Text style={s.errorText}>{error}</Text>
+              <AlertCircle size={14} strokeWidth={2} color="#B42318" />
+              <Text style={s.errorText} numberOfLines={2}>{error}</Text>
             </View>
           ) : null}
+        </View>
+        </View>
 
+        <View style={s.bottomGroup}>
           <Pressable
             onPress={() => void submit()}
             disabled={busy || !allChecked}
@@ -242,7 +245,7 @@ export default function OrganiserLegalConsentScreen() {
               onPress={() => router.push("/organiser/profile")}
               style={({ pressed }) => [s.footerBtn, pressed && { opacity: 0.75 }]}
             >
-              <UserRound size={14} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+              <UserRound size={13} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
               <Text style={s.footerBtnText}>View Organiser Profile</Text>
             </Pressable>
 
@@ -250,92 +253,99 @@ export default function OrganiserLegalConsentScreen() {
               onPress={() => void signOut().then(() => router.replace("/login"))}
               style={({ pressed }) => [s.footerBtn, pressed && { opacity: 0.75 }]}
             >
-              <LogOut size={14} strokeWidth={2} color="#B42318" />
+              <LogOut size={13} strokeWidth={2} color="#B42318" />
               <Text style={[s.footerBtnText, { color: "#B42318" }]}>Sign out</Text>
             </Pressable>
           </View>
         </View>
-      </ScrollView>
+      </View>
     </SafeAreaView>
   );
 }
 
 const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: "#F6F2FC" },
-  scroll: { flex: 1, backgroundColor: homeTheme.colors.SOFT_BACKGROUND },
-  content: { flexGrow: 1 },
+  screen: {
+    flex: 1,
+    justifyContent: "space-between",
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
+  },
+  topGroup: {
+    flex: 1,
+    justifyContent: "space-between",
+  },
   hero: {
-    paddingHorizontal: 20,
-    paddingTop: 14,
-    paddingBottom: 18,
+    paddingHorizontal: 18,
+    paddingTop: 12,
+    paddingBottom: 14,
+    gap: 6,
+  },
+  heroTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     gap: 8,
   },
   badge: {
-    alignSelf: "flex-start",
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 4,
     backgroundColor: homeTheme.colors.WHITE,
     borderWidth: 1,
     borderColor: homeTheme.colors.BORDER,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
     borderRadius: 8,
-    marginTop: 4,
   },
   badgeText: {
     fontFamily: homeTheme.fonts.semibold,
-    fontWeight: "600",
-    fontSize: 11.5,
+    fontSize: 10.5,
     color: homeTheme.colors.PRIMARY_PURPLE,
   },
   title: {
     fontFamily: homeTheme.fonts.bold,
-    fontWeight: "700",
-    fontSize: 22,
-    lineHeight: 28,
+    fontSize: 19,
+    lineHeight: 24,
     color: homeTheme.colors.DEEP_PURPLE,
-    letterSpacing: -0.3,
+    marginTop: 4,
   },
   subtitle: {
     fontFamily: homeTheme.fonts.regular,
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: 12,
+    lineHeight: 16.5,
     color: homeTheme.colors.SECONDARY_TEXT,
   },
   body: {
-    paddingHorizontal: 20,
-    gap: 14,
+    flex: 1,
+    justifyContent: "space-evenly",
+    paddingHorizontal: 18,
+    paddingTop: 1,
+    paddingBottom: 10,
+    gap: 10,
   },
   card: {
     backgroundColor: homeTheme.colors.WHITE,
-    borderRadius: 16,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: homeTheme.colors.BORDER,
-    padding: 15,
-    gap: 10,
+    padding: 12,
+    gap: 8,
   },
   cardHeading: {
     fontFamily: homeTheme.fonts.semibold,
-    fontWeight: "600",
-    fontSize: 15,
+    fontSize: 13.5,
     color: homeTheme.colors.DEEP_PURPLE,
-  },
-  cardSub: {
-    fontFamily: homeTheme.fonts.regular,
-    fontSize: 12.5,
-    color: homeTheme.colors.SECONDARY_TEXT,
   },
   pillWrap: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 8,
+    gap: 6,
   },
   docLinkChip: {
     backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
-    borderRadius: 10,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
     borderWidth: 1,
     borderColor: "#DFD3F7",
   },
@@ -344,36 +354,39 @@ const s = StyleSheet.create({
   },
   docLinkChipText: {
     fontFamily: homeTheme.fonts.semibold,
-    fontWeight: "600",
-    fontSize: 12,
+    fontSize: 11,
     color: homeTheme.colors.PRIMARY_PURPLE,
   },
   checkText: {
     fontFamily: homeTheme.fonts.regular,
-    fontSize: 13.5,
-    lineHeight: 20,
+    fontSize: 12,
+    lineHeight: 16.5,
     color: homeTheme.colors.PRIMARY_TEXT,
   },
   errorBox: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 6,
     backgroundColor: "#FEF3F2",
     borderWidth: 1,
     borderColor: "#FECDCA",
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
   },
   errorText: {
     flex: 1,
     fontFamily: homeTheme.fonts.medium,
-    fontWeight: "500",
-    fontSize: 12.5,
+    fontSize: 11.5,
     color: "#B42318",
   },
+  bottomGroup: {
+    paddingHorizontal: 18,
+    paddingTop: 14,
+    gap: 8,
+  },
   primaryBtn: {
-    height: 48,
+    height: 46,
     borderRadius: 12,
     backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
     alignItems: "center",
@@ -384,8 +397,7 @@ const s = StyleSheet.create({
   },
   primaryBtnText: {
     fontFamily: homeTheme.fonts.semibold,
-    fontWeight: "600",
-    fontSize: 14.5,
+    fontSize: 14,
     color: homeTheme.colors.WHITE,
   },
   footerLinks: {
@@ -397,13 +409,12 @@ const s = StyleSheet.create({
   footerBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    paddingVertical: 6,
+    gap: 5,
+    paddingVertical: 5,
   },
   footerBtnText: {
     fontFamily: homeTheme.fonts.semibold,
-    fontWeight: "600",
-    fontSize: 12.5,
+    fontSize: 12,
     color: homeTheme.colors.PRIMARY_PURPLE,
   },
 });

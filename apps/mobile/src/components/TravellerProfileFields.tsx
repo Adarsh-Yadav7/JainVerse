@@ -22,6 +22,10 @@ type Props = {
   cities: CityOption[];
   cityId: string | null;
   onChangeCity: (id: string) => void;
+  isOtherCity: boolean;
+  onSelectOtherCity: () => void;
+  customCityName: string;
+  onChangeCustomCityName: (text: string) => void;
   photoPath: string | null;
   onChangePhoto: (path: string) => void;
   occupationCategory: OccupationCategory | null;
@@ -40,6 +44,10 @@ export function TravellerProfileFields({
   cities,
   cityId,
   onChangeCity,
+  isOtherCity,
+  onSelectOtherCity,
+  customCityName,
+  onChangeCustomCityName,
   photoPath,
   onChangePhoto,
   occupationCategory,
@@ -87,15 +95,11 @@ export function TravellerProfileFields({
           <Image source={{ uri: previewUrl }} style={styles.avatar} contentFit="cover" />
         ) : (
           <View style={styles.avatarPlaceholder}>
-            <Camera size={18} strokeWidth={1.9} color={homeTheme.colors.PRIMARY_PURPLE} />
-            <Text style={styles.avatarPlaceholderText}>Required</Text>
+            <Camera size={22} strokeWidth={1.9} color={homeTheme.colors.PRIMARY_PURPLE} />
           </View>
         )}
         <View style={{ flex: 1, gap: 6 }}>
-          <Text style={styles.label}>Profile photo *</Text>
-          <Text style={styles.hint}>
-            Required so fellow group travellers and organisers can identify you.
-          </Text>
+          <Text style={styles.label}>Profile photo (optional)</Text>
           <Pressable
             onPress={() => void pickPhoto()}
             disabled={uploading}
@@ -120,7 +124,7 @@ export function TravellerProfileFields({
         <Text style={styles.label}>Home city *</Text>
         <View style={styles.chipWrap}>
           {cities.map((city) => {
-            const active = cityId === city.id;
+            const active = !isOtherCity && cityId === city.id;
             return (
               <Pressable
                 key={city.id}
@@ -131,7 +135,23 @@ export function TravellerProfileFields({
               </Pressable>
             );
           })}
+          <Pressable
+            onPress={onSelectOtherCity}
+            style={[styles.chip, isOtherCity && styles.chipActive]}
+          >
+            <Text style={[styles.chipText, isOtherCity && styles.chipTextActive]}>Other</Text>
+          </Pressable>
         </View>
+        {isOtherCity ? (
+          <TextInput
+            placeholder="Enter your city name"
+            placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
+            value={customCityName}
+            onChangeText={onChangeCustomCityName}
+            autoCapitalize="words"
+            style={styles.input}
+          />
+        ) : null}
       </View>
 
       <View style={styles.section}>
@@ -174,20 +194,20 @@ export function TravellerProfileFields({
 }
 
 const styles = StyleSheet.create({
-  container: { gap: 14 },
-  photoRow: { flexDirection: "row", alignItems: "center", gap: 14 },
+  container: { gap: 10 },
+  photoRow: { flexDirection: "row", alignItems: "center", gap: 11 },
   avatar: {
-    width: 74,
-    height: 74,
-    borderRadius: 37,
+    width: 58,
+    height: 58,
+    borderRadius: 29,
     backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     borderWidth: 1,
     borderColor: homeTheme.colors.BORDER,
   },
   avatarPlaceholder: {
-    width: 74,
-    height: 74,
-    borderRadius: 37,
+    width: 58,
+    height: 58,
+    borderRadius: 29,
     backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     borderWidth: 1,
     borderColor: "#DECFF6",
@@ -197,42 +217,39 @@ const styles = StyleSheet.create({
   },
   avatarPlaceholderText: {
     fontFamily: homeTheme.fonts.semibold,
-    fontSize: 10.5,
-    fontWeight: "600",
+    fontSize: 9.5,
     color: homeTheme.colors.PRIMARY_PURPLE,
   },
   label: {
     fontFamily: homeTheme.fonts.semibold,
     color: homeTheme.colors.PRIMARY_TEXT,
-    fontWeight: "600",
-    fontSize: 13,
+    fontSize: 12,
   },
   hint: {
     fontFamily: homeTheme.fonts.regular,
-    fontSize: 11.5,
-    lineHeight: 16,
+    fontSize: 11,
+    lineHeight: 14.5,
     color: homeTheme.colors.SECONDARY_TEXT,
   },
   uploadBtn: {
     alignSelf: "flex-start",
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
     backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
-    minWidth: 112,
+    minWidth: 98,
     alignItems: "center",
   },
   uploadBtnText: {
     fontFamily: homeTheme.fonts.semibold,
-    fontSize: 12,
-    fontWeight: "600",
+    fontSize: 11.5,
     color: homeTheme.colors.PRIMARY_PURPLE,
   },
-  section: { gap: 8 },
-  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  section: { gap: 6 },
+  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: homeTheme.colors.BORDER,
@@ -244,24 +261,22 @@ const styles = StyleSheet.create({
   },
   chipText: {
     fontFamily: homeTheme.fonts.medium,
-    fontSize: 12,
+    fontSize: 11,
     color: homeTheme.colors.PRIMARY_TEXT,
-    fontWeight: "500",
   },
   chipTextActive: {
     fontFamily: homeTheme.fonts.semibold,
     color: homeTheme.colors.DEEP_PURPLE,
-    fontWeight: "600",
   },
   input: {
-    borderRadius: 12,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: homeTheme.colors.BORDER,
     backgroundColor: "#FAF9FD",
-    paddingHorizontal: 13,
-    paddingVertical: 11,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
     fontFamily: homeTheme.fonts.regular,
-    fontSize: 13.5,
+    fontSize: 12.5,
     color: homeTheme.colors.PRIMARY_TEXT,
   },
 });

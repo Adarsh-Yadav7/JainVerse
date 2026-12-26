@@ -26,14 +26,14 @@ export default function UserTabs() {
         name="search"
         options={{
           title: "Search",
-          sceneStyle: { backgroundColor: homeTheme.colors.WHITE, paddingBottom: tabClearance },
+          sceneStyle: { backgroundColor: homeTheme.colors.WHITE },
         }}
       />
       <Tabs.Screen
         name="chats"
         options={{
           title: "Chats",
-          sceneStyle: { backgroundColor: homeTheme.colors.WHITE, paddingBottom: tabClearance },
+          sceneStyle: { backgroundColor: homeTheme.colors.WHITE },
         }}
       />
       <Tabs.Screen
@@ -48,7 +48,7 @@ export default function UserTabs() {
         name="profile"
         options={{
           title: "Profile",
-          sceneStyle: { backgroundColor: homeTheme.colors.WHITE, paddingBottom: tabClearance },
+          sceneStyle: { backgroundColor: homeTheme.colors.WHITE },
         }}
       />
     </Tabs>

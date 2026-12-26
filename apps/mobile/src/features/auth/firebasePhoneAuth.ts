@@ -165,12 +165,18 @@ export function buildFirebaseRecaptchaHtml(siteKey: string): string {
         margin: 0;
         padding: 0;
         width: 100%;
-        height: 100%;
+        min-height: 100%;
+        background-color: #FFFFFF;
+        overflow-x: hidden;
+        overflow-y: auto;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+      body {
         display: flex;
         align-items: center;
         justify-content: center;
-        background-color: #FFFFFF;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        padding: 16px 8px;
+        box-sizing: border-box;
       }
       #recaptcha-container {
         display: flex;

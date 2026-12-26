@@ -10,7 +10,7 @@ const RETENTION_TABLES = [
   { table: "payments", column: "user_id" },
   { table: "chat_messages", column: "sender_id" },
   { table: "chat_reports", column: "reporter_id" },
-  { table: "yatra_export_logs", column: "exported_by" },
+  { table: "yatra_exports", column: "exported_by" },
   { table: "audit_logs", column: "actor_id" },
   { table: "organiser_invites", column: "invited_by" },
   { table: "traveller_reports", column: "reviewed_by" },
@@ -240,6 +240,15 @@ Deno.serve(async (req) => {
     });
     if (authScrubErr) {
       throw new Error(`Could not finalise account deletion: ${authScrubErr.message}`);
+    }
+
+    // GoTrue ignores phone: "" in updateUserById, so explicitly release auth.users.phone
+    // and remove phone identities so the number can register again from scratch.
+    const { error: releaseErr } = await admin.rpc("release_deleted_auth_phone", {
+      p_user_id: userId,
+    });
+    if (releaseErr) {
+      throw new Error(`Could not release mobile number for re-registration: ${releaseErr.message}`);
     }
 
     await admin.from("audit_logs").insert({

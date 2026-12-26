@@ -5,6 +5,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -40,6 +41,8 @@ export function FirebaseRecaptchaModal({
   onError,
 }: Props) {
   const [widgetLoading, setWidgetLoading] = useState(true);
+  const { height: windowHeight } = useWindowDimensions();
+  const webHeight = Math.min(Math.max(Math.round(windowHeight * 0.7), 460), 600);
 
   const html = useMemo(
     () => (siteKey ? buildFirebaseRecaptchaHtml(siteKey) : ""),
@@ -96,13 +99,15 @@ export function FirebaseRecaptchaModal({
             </Pressable>
           </View>
 
-          <View style={s.webWrap}>
+          <View style={[s.webWrap, { height: webHeight }]}>
             {html ? (
               <WebView
                 style={s.webView}
                 originWhitelist={["*"]}
                 javaScriptEnabled
                 domStorageEnabled
+                scrollEnabled
+                nestedScrollEnabled
                 source={{
                   html,
                   baseUrl: `https://${authDomain}`,
@@ -131,7 +136,8 @@ const s = StyleSheet.create({
     flex: 1,
     backgroundColor: "rgba(33, 24, 43, 0.55)",
     justifyContent: "center",
-    paddingHorizontal: 18,
+    paddingHorizontal: 10,
+    paddingVertical: 16,
   },
   sheet: {
     backgroundColor: colors.white,
@@ -139,6 +145,7 @@ const s = StyleSheet.create({
     overflow: "hidden",
     borderWidth: 1,
     borderColor: colors.line,
+    maxHeight: "94%",
   },
   header: {
     flexDirection: "row",
@@ -177,7 +184,8 @@ const s = StyleSheet.create({
     color: colors.purpleDark,
   },
   webWrap: {
-    height: 190,
+    minHeight: 420,
+    flexShrink: 1,
     backgroundColor: colors.white,
     position: "relative",
   },

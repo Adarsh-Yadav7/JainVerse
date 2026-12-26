@@ -2,11 +2,11 @@ import { toE164India } from "@jain-yatra/shared";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import { useEffect, useState } from "react";
+import { Calendar, MessageCircle, Mountain, UsersRound } from "lucide-react-native";
+import { Fragment, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -16,18 +16,19 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import Svg, { Path } from "react-native-svg";
 import { useSession } from "@/src/features/auth/SessionProvider";
 import { supabase } from "@/src/lib/supabase";
-import { rpc } from "@/src/services/api";
-import { colors } from "@/src/theme";
+import { colors, homeTheme } from "@/src/theme";
 
-const SHIKHARJI_BANNER = require("../../assets/banners/shikharji.jpg");
 const BRAND_MARK = require("../../assets/brand-mark.png");
 
-type PublicLegalSettings = {
-  terms?: string | null;
-  privacy?: string | null;
-};
+const HIGHLIGHTS = [
+  { key: "trips", label: "Trips &\nYatras", Icon: Mountain },
+  { key: "connections", label: "Good\nConnections", Icon: UsersRound },
+  { key: "chat", label: "Connect\n& Chat", Icon: MessageCircle },
+  { key: "events", label: "Events &\nMeetups", Icon: Calendar },
+] as const;
 
 export default function LoginScreen() {
   const { refresh } = useSession();
@@ -37,15 +38,6 @@ export default function LoginScreen() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  const [legalDocs, setLegalDocs] = useState<PublicLegalSettings | null>(null);
-  const [legalModal, setLegalModal] = useState<{ title: string; body: string } | null>(null);
-
-  useEffect(() => {
-    void rpc<PublicLegalSettings>("get_public_settings")
-      .then((data) => setLegalDocs(data))
-      .catch(() => setLegalDocs(null));
-  }, []);
 
   function handlePhoneChange(text: string) {
     const digitsOnly = text.replace(/\D/g, "").slice(0, 10);
@@ -110,65 +102,115 @@ export default function LoginScreen() {
     });
   }
 
+  const isStaff = mode === "staff";
+
   return (
-    <SafeAreaView style={s.safe} edges={["top", "bottom"]}>
-      <KeyboardAvoidingView
-        style={s.flex}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-      >
-        <ScrollView
-          style={s.flex}
-          contentContainerStyle={s.scrollContent}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
+    <View style={s.root}>
+      <LinearGradient
+        colors={["#FFFFFF", "#FFFFFF", "#F8F4FD"]}
+        locations={[0, 0.42, 1]}
+        style={StyleSheet.absoluteFill}
+      />
+
+      <View style={s.waveWrap} pointerEvents="none">
+        <Svg
+          width="100%"
+          height="100%"
+          viewBox="0 0 390 100"
+          preserveAspectRatio="none"
         >
-          {/* ── TOP BRANDING ─────────────────────────────────────────────── */}
-          <View style={s.brandHeader}>
-            <View style={s.brandRow}>
-              <View style={s.logoWrap}>
-                <Image source={BRAND_MARK} style={s.logoImg} contentFit="contain" />
-              </View>
-              <Text style={s.brandName}>JainVerse</Text>
-            </View>
+          <Path
+            d="M0 44 Q98 8 196 42 T390 28 L390 100 L0 100 Z"
+            fill="rgba(229, 217, 248, 0.55)"
+          />
+          <Path
+            d="M0 62 Q120 96 245 48 T390 56 L390 100 L0 100 Z"
+            fill="rgba(221, 206, 246, 0.65)"
+          />
+        </Svg>
+      </View>
 
-            <Text style={s.headline}>Your next group trip begins here.</Text>
-            <Text style={s.supporting}>
-              Discover memorable destinations and travel together with trusted organisers.
-            </Text>
-          </View>
-
-          {/* ── COMPACT DESTINATION VISUAL ───────────────────────────────── */}
-          <View style={s.visualCard}>
-            <Image source={SHIKHARJI_BANNER} style={StyleSheet.absoluteFill} contentFit="cover" />
-            <LinearGradient
-              colors={["transparent", "rgba(24, 10, 44, 0.72)"]}
-              style={StyleSheet.absoluteFill}
-            />
-            <View style={s.visualCaptionWrap}>
-              <Text style={s.visualTag}>FEATURED DESTINATIONS</Text>
-              <Text style={s.visualCaption}>Shikharji · Palitana · Girnar · Ranakpur</Text>
-            </View>
-          </View>
-
-          {/* ── AUTHENTICATION CARD ──────────────────────────────────────── */}
-          {mode === "phone" ? (
-            <View style={s.authCard}>
-              <Text style={s.cardTitle}>Welcome to JainVerse</Text>
-              <Text style={s.cardSubtitle}>
-                Sign in or create your traveller account to explore Trips.
+      <SafeAreaView style={s.safe} edges={["top", "bottom"]}>
+        <KeyboardAvoidingView
+          style={s.flex}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
+          <ScrollView
+            style={s.flex}
+            contentContainerStyle={[s.scrollContent, isStaff && s.scrollContentStaff]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            {/* ── CENTERED BRAND HERO ────────────────────────────────────── */}
+            <View style={[s.hero, isStaff && s.heroStaff]}>
+              <Image
+                source={BRAND_MARK}
+                style={[s.logoImg, isStaff && s.logoImgStaff]}
+                contentFit="contain"
+                accessibilityLabel="JainVerse logo"
+              />
+              <Text
+                style={[s.brandName, isStaff && s.brandNameStaff]}
+                numberOfLines={1}
+                textBreakStrategy="simple"
+              >
+                JainVerse
               </Text>
+              <Text style={[s.tagline, isStaff && s.taglineStaff]}>
+                A Connected Jain Community
+              </Text>
+              {!isStaff ? (
+                <Text style={s.supporting}>
+                  Discover memorable destinations and travel together with trusted organisers.
+                </Text>
+              ) : null}
+            </View>
 
-              <View style={s.fieldGroup}>
-                <Text style={s.fieldLabel}>Mobile Number</Text>
-                <View style={[s.phoneRow, error ? s.inputErrorBorder : null]}>
-                  <View style={s.countryBadge}>
-                    <Text style={s.countryText}>🇮🇳 +91</Text>
+            {/* ── COMMUNITY HIGHLIGHTS ───────────────────────────────────── */}
+            <View style={s.highlightsRow}>
+              {HIGHLIGHTS.map(({ key, label, Icon }, index) => (
+                <Fragment key={key}>
+                  {index > 0 ? (
+                    <View style={[s.highlightDivider, isStaff && s.highlightDividerStaff]} />
+                  ) : null}
+                  <View style={[s.highlightCard, isStaff && s.highlightCardStaff]}>
+                    <Icon
+                      size={isStaff ? 18 : 22}
+                      color="#4A217B"
+                      strokeWidth={1.85}
+                    />
+                    <Text
+                      style={[s.highlightLabel, isStaff && s.highlightLabelStaff]}
+                      textBreakStrategy="simple"
+                    >
+                      {label}
+                    </Text>
                   </View>
+                </Fragment>
+              ))}
+            </View>
+
+            {/* ── AUTHENTICATION CARD ────────────────────────────────────── */}
+            {!isStaff ? (
+              <View style={s.authCard}>
+                <View style={s.cardHeader}>
+                  <Text style={s.cardTitle}>Continue with Mobile</Text>
+                  <Text style={s.cardSubtitle}>
+                    Sign in or create your traveller account
+                  </Text>
+                </View>
+
+                <View style={[s.phoneRow, error ? s.inputErrorBorder : null]}>
+                  <View style={s.countryPrefix}>
+                    <Text style={s.flagText}>🇮🇳</Text>
+                    <Text style={s.countryCode}>+91</Text>
+                  </View>
+                  <View style={s.phoneDivider} />
                   <TextInput
                     value={phone}
                     onChangeText={handlePhoneChange}
                     placeholder="Enter your mobile number"
-                    placeholderTextColor={colors.muted}
+                    placeholderTextColor="#9187A0"
                     keyboardType="number-pad"
                     maxLength={10}
                     returnKeyType="done"
@@ -176,256 +218,293 @@ export default function LoginScreen() {
                     style={s.phoneInput}
                   />
                 </View>
-              </View>
 
-              {error ? <Text style={s.errorText}>{error}</Text> : null}
+                {error ? <Text style={s.errorText}>{error}</Text> : null}
 
-              <Pressable
-                onPress={continuePhone}
-                style={({ pressed }) => [s.primaryBtn, pressed && s.primaryBtnPressed]}
-                accessibilityRole="button"
-                accessibilityLabel="Continue with Mobile"
-              >
-                <Text style={s.primaryBtnText}>Continue with Mobile</Text>
-              </Pressable>
-            </View>
-          ) : (
-            <View style={s.authCard}>
-              <View style={s.staffHeaderRow}>
-                <Text style={s.cardTitle}>Organiser / Admin Login</Text>
                 <Pressable
-                  onPress={() => {
-                    setMode("phone");
-                    setError(null);
-                  }}
-                  hitSlop={8}
+                  onPress={continuePhone}
+                  style={({ pressed }) => [s.primaryBtn, pressed && s.primaryBtnPressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Continue with Mobile"
                 >
-                  <Text style={s.backLink}>Traveller Login</Text>
+                  <Text style={s.primaryBtnText}>Continue</Text>
                 </Pressable>
               </View>
-              <Text style={s.cardSubtitle}>
-                Sign in with your assigned staff email and password. Organiser accounts are created
-                by an admin.
-              </Text>
+            ) : (
+              <View style={[s.authCard, s.authCardStaff]}>
+                <View style={s.staffHeaderRow}>
+                  <Text style={s.staffCardTitle} numberOfLines={1} textBreakStrategy="simple">
+                    Organiser Login
+                  </Text>
+                  <Pressable
+                    onPress={() => {
+                      setMode("phone");
+                      setError(null);
+                    }}
+                    hitSlop={8}
+                    style={s.backLinkBtn}
+                  >
+                    <Text style={s.backLink}>Traveller Login</Text>
+                  </Pressable>
+                </View>
+                <Text style={s.staffCardSubtitle}>
+                  Sign in with your assigned staff email and password. Organiser accounts are created
+                  by an admin.
+                </Text>
 
-              <View style={s.fieldGroup}>
-                <Text style={s.fieldLabel}>Email Address</Text>
-                <TextInput
-                  value={email}
-                  onChangeText={(v) => {
-                    setEmail(v);
-                    if (error) setError(null);
-                  }}
-                  placeholder="name@jainyatra.app"
-                  placeholderTextColor={colors.muted}
-                  autoCapitalize="none"
-                  keyboardType="email-address"
-                  returnKeyType="next"
-                  style={s.textInput}
-                />
+                <View style={s.staffFieldGroup}>
+                  <Text style={s.fieldLabel}>Email Address</Text>
+                  <TextInput
+                    value={email}
+                    onChangeText={(v) => {
+                      setEmail(v);
+                      if (error) setError(null);
+                    }}
+                    placeholder="name@jainyatra.app"
+                    placeholderTextColor="#9187A0"
+                    autoCapitalize="none"
+                    keyboardType="email-address"
+                    returnKeyType="next"
+                    style={s.staffTextInput}
+                  />
+                </View>
+
+                <View style={s.staffFieldGroup}>
+                  <Text style={s.fieldLabel}>Password</Text>
+                  <TextInput
+                    value={password}
+                    onChangeText={(v) => {
+                      setPassword(v);
+                      if (error) setError(null);
+                    }}
+                    placeholder="Enter your password"
+                    placeholderTextColor="#9187A0"
+                    secureTextEntry
+                    returnKeyType="done"
+                    onSubmitEditing={() => void staffLogin()}
+                    style={s.staffTextInput}
+                  />
+                </View>
+
+                {error ? <Text style={s.errorText}>{error}</Text> : null}
+
+                <Pressable
+                  onPress={() => void staffLogin()}
+                  disabled={busy}
+                  style={({ pressed }) => [
+                    s.staffPrimaryBtn,
+                    busy && s.btnDisabled,
+                    pressed && !busy && s.primaryBtnPressed,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Sign in as Organiser or Admin"
+                >
+                  {busy ? (
+                    <ActivityIndicator color={colors.white} />
+                  ) : (
+                    <Text style={s.primaryBtnText}>Sign In</Text>
+                  )}
+                </Pressable>
+
+                <Pressable
+                  onPress={() => router.push("/set-password")}
+                  style={({ pressed }) => [s.staffForgotBtn, pressed && s.secondaryBtnPressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Forgot or update password"
+                >
+                  <Text style={s.staffForgotBtnText}>Forgot / update password?</Text>
+                </Pressable>
               </View>
+            )}
 
-              <View style={s.fieldGroup}>
-                <Text style={s.fieldLabel}>Password</Text>
-                <TextInput
-                  value={password}
-                  onChangeText={(v) => {
-                    setPassword(v);
-                    if (error) setError(null);
-                  }}
-                  placeholder="Enter your password"
-                  placeholderTextColor={colors.muted}
-                  secureTextEntry
-                  returnKeyType="done"
-                  onSubmitEditing={() => void staffLogin()}
-                  style={s.textInput}
-                />
-              </View>
-
-              {error ? <Text style={s.errorText}>{error}</Text> : null}
-
+            {/* ── SECONDARY STAFF ENTRY ──────────────────────────────────── */}
+            {!isStaff ? (
               <Pressable
-                onPress={() => void staffLogin()}
-                disabled={busy}
-                style={({ pressed }) => [
-                  s.primaryBtn,
-                  busy && s.btnDisabled,
-                  pressed && !busy && s.primaryBtnPressed,
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel="Sign in as Organiser or Admin"
-              >
-                {busy ? (
-                  <ActivityIndicator color={colors.white} />
-                ) : (
-                  <Text style={s.primaryBtnText}>Sign In</Text>
-                )}
-              </Pressable>
-
-              <Pressable
-                onPress={() => router.push("/set-password")}
+                onPress={() => {
+                  setMode("staff");
+                  setError(null);
+                }}
                 style={({ pressed }) => [s.secondaryBtn, pressed && s.secondaryBtnPressed]}
                 accessibilityRole="button"
-                accessibilityLabel="Set password from invite link"
+                accessibilityLabel="Organiser or Admin Login"
               >
-                <Text style={s.secondaryBtnText}>Set password from invite link</Text>
+                <UsersRound size={19} color="#582394" strokeWidth={1.9} />
+                <Text style={s.secondaryBtnText}>Organiser Login</Text>
               </Pressable>
-            </View>
-          )}
+            ) : null}
 
-          {/* ── SECONDARY STAFF ENTRY ────────────────────────────────────── */}
-          {mode === "phone" ? (
-            <Pressable
-              onPress={() => {
-                setMode("staff");
-                setError(null);
-              }}
-              style={({ pressed }) => [s.secondaryBtn, pressed && s.secondaryBtnPressed]}
-              accessibilityRole="button"
-              accessibilityLabel="Organiser or Admin Login"
-            >
-              <Text style={s.secondaryBtnText}>Organiser / Admin Login</Text>
-            </Pressable>
-          ) : null}
-
-          {/* ── LEGAL FOOTER ─────────────────────────────────────────────── */}
-          <View style={s.footer}>
-            <Text style={s.footerText}>
-              By continuing, you agree to our{" "}
-              <Text style={s.footerLink} onPress={() => openLegal("terms")}>
-                Terms of Service
-              </Text>{" "}
-              and{" "}
-              <Text style={s.footerLink} onPress={() => openLegal("privacy")}>
-                Privacy Policy
+            {/* ── LEGAL FOOTER ───────────────────────────────────────────── */}
+            <View style={[s.footer, isStaff && s.footerStaff]}>
+              <Text style={s.footerText}>
+                By continuing, you agree to our{"\n"}
+                <Text style={s.footerLink} onPress={() => openLegal("terms")}>
+                  Terms of Service
+                </Text>{" "}
+                and{" "}
+                <Text style={s.footerLink} onPress={() => openLegal("privacy")}>
+                  Privacy Policy
+                </Text>
+                .
               </Text>
-              .
-            </Text>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-
-      {/* ── LEGAL MODAL ──────────────────────────────────────────────────── */}
-      <Modal
-        visible={Boolean(legalModal)}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setLegalModal(null)}
-      >
-        <Pressable style={s.modalBackdrop} onPress={() => setLegalModal(null)}>
-          <Pressable style={s.modalCard} onPress={() => undefined}>
-            <View style={s.modalHeader}>
-              <Text style={s.modalTitle}>{legalModal?.title}</Text>
-              <Pressable onPress={() => setLegalModal(null)} hitSlop={8}>
-                <Text style={s.modalClose}>Close</Text>
-              </Pressable>
             </View>
-            <ScrollView style={{ maxHeight: 320 }} showsVerticalScrollIndicator={false}>
-              <Text style={s.modalBody}>{legalModal?.body}</Text>
-            </ScrollView>
-          </Pressable>
-        </Pressable>
-      </Modal>
-    </SafeAreaView>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </View>
   );
 }
 
 const s = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bgSoft },
-  flex: { flex: 1 },
+  root: {
+    flex: 1,
+    backgroundColor: colors.white,
+  },
+  waveWrap: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 100,
+  },
+  safe: {
+    flex: 1,
+    backgroundColor: "transparent",
+  },
+  flex: {
+    flex: 1,
+  },
   scrollContent: {
     flexGrow: 1,
-    paddingHorizontal: 20,
-    paddingTop: 14,
-    paddingBottom: 24,
+    paddingHorizontal: 18,
+    paddingTop: 18,
+    paddingBottom: 20,
     justifyContent: "space-between",
-    gap: 16,
+    gap: 18,
+  },
+  scrollContentStaff: {
+    paddingTop: 10,
+    paddingBottom: 12,
+    justifyContent: "space-evenly",
+    gap: 12,
   },
 
-  // Branding
-  brandHeader: {
-    gap: 6,
-  },
-  brandRow: {
-    flexDirection: "row",
+  // Hero branding
+  hero: {
     alignItems: "center",
-    gap: 10,
-    marginBottom: 4,
+    paddingTop: 6,
   },
-  logoWrap: {
-    width: 38,
-    height: 38,
-    borderRadius: 11,
-    backgroundColor: colors.purpleSoft,
-    borderWidth: 1,
-    borderColor: "#E4D5F5",
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
+  heroStaff: {
+    paddingTop: 2,
   },
   logoImg: {
-    width: 28,
-    height: 28,
+    width: 162,
+    height: 90,
+  },
+  logoImgStaff: {
+    width: 122,
+    height: 68,
   },
   brandName: {
-    fontSize: 20,
-    fontWeight: "800",
-    color: colors.purpleDark,
-    letterSpacing: -0.3,
+    fontFamily: homeTheme.fonts.bold,
+    fontSize: 30,
+    lineHeight: 38,
+    color: "#2D1252",
+    marginTop: 2,
+    textAlign: "center",
+    paddingHorizontal: 4,
   },
-  headline: {
-    fontSize: 24,
-    lineHeight: 30,
-    fontWeight: "800",
-    color: colors.ink,
-    letterSpacing: -0.4,
+  brandNameStaff: {
+    fontSize: 25,
+    lineHeight: 31,
+    marginTop: 0,
+  },
+  tagline: {
+    fontFamily: homeTheme.fonts.medium,
+    fontSize: 13,
+    lineHeight: 19,
+    color: "#5E566B",
+    textAlign: "center",
+  },
+  taglineStaff: {
+    fontSize: 12,
+    lineHeight: 17,
   },
   supporting: {
+    fontFamily: homeTheme.fonts.regular,
     fontSize: 13.5,
-    lineHeight: 19.5,
-    color: colors.muted,
+    lineHeight: 20,
+    color: "#5A5267",
+    textAlign: "center",
+    maxWidth: 305,
+    marginTop: 12,
   },
 
-  // Pilgrimage visual
-  visualCard: {
-    height: 124,
-    borderRadius: 18,
-    overflow: "hidden",
-    backgroundColor: colors.purpleDark,
-    borderWidth: 1,
-    borderColor: colors.line,
-    justifyContent: "flex-end",
+  // Highlights row
+  highlightsRow: {
+    flexDirection: "row",
+    alignItems: "center",
   },
-  visualCaptionWrap: {
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    gap: 2,
+  highlightDivider: {
+    width: 1,
+    height: 44,
+    backgroundColor: "#E5DDF4",
+    marginHorizontal: 4,
   },
-  visualTag: {
+  highlightDividerStaff: {
+    height: 34,
+  },
+  highlightCard: {
+    flex: 1,
+    backgroundColor: "#F4EFFB",
+    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 2,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    minHeight: 82,
+  },
+  highlightCardStaff: {
+    borderRadius: 12,
+    paddingVertical: 8,
+    gap: 4,
+    minHeight: 62,
+  },
+  highlightLabel: {
+    fontFamily: homeTheme.fonts.semibold,
     fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 1,
-    color: "rgba(255,255,255,0.8)",
+    lineHeight: 13.5,
+    color: "#2D1252",
+    textAlign: "center",
   },
-  visualCaption: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: colors.white,
+  highlightLabelStaff: {
+    fontSize: 9.5,
+    lineHeight: 12.5,
   },
 
   // Auth card
   authCard: {
     backgroundColor: colors.white,
-    borderRadius: 20,
-    padding: 18,
+    borderRadius: 22,
+    paddingHorizontal: 20,
+    paddingVertical: 20,
     borderWidth: 1,
-    borderColor: colors.line,
-    gap: 12,
-    shadowColor: "#21182B",
-    shadowOpacity: 0.04,
-    shadowOffset: { width: 0, height: 3 },
-    shadowRadius: 10,
-    elevation: 2,
+    borderColor: "#EFEAF7",
+    gap: 14,
+    shadowColor: "#38245F",
+    shadowOpacity: 0.06,
+    shadowOffset: { width: 0, height: 6 },
+    shadowRadius: 16,
+    elevation: 3,
+  },
+  authCardStaff: {
+    borderRadius: 20,
+    paddingHorizontal: 18,
+    paddingVertical: 16,
+    gap: 10,
+  },
+  cardHeader: {
+    gap: 3,
   },
   staffHeaderRow: {
     flexDirection: "row",
@@ -433,82 +512,125 @@ const s = StyleSheet.create({
     justifyContent: "space-between",
     gap: 8,
   },
+  backLinkBtn: {
+    flexShrink: 0,
+  },
   backLink: {
-    fontSize: 12.5,
-    fontWeight: "700",
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 11.5,
+    lineHeight: 16,
     color: colors.purple,
   },
   cardTitle: {
-    fontSize: 18,
-    fontWeight: "800",
-    color: colors.ink,
-    letterSpacing: -0.2,
+    fontFamily: homeTheme.fonts.bold,
+    fontSize: 21,
+    lineHeight: 28,
+    color: "#2D1252",
+  },
+  staffCardTitle: {
+    fontFamily: homeTheme.fonts.bold,
+    fontSize: 16,
+    lineHeight: 22,
+    color: "#2D1252",
+    flexShrink: 1,
   },
   cardSubtitle: {
+    fontFamily: homeTheme.fonts.regular,
     fontSize: 13,
-    lineHeight: 18,
-    color: colors.muted,
-    marginTop: -4,
+    lineHeight: 18.5,
+    color: "#6B6378",
   },
-  fieldGroup: {
-    gap: 6,
+  staffCardSubtitle: {
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 12,
+    lineHeight: 17,
+    color: "#6B6378",
+    marginTop: -2,
+  },
+  staffFieldGroup: {
+    gap: 4,
   },
   fieldLabel: {
-    fontSize: 12.5,
-    fontWeight: "700",
-    color: colors.ink,
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 12,
+    lineHeight: 17,
+    color: "#2D1252",
   },
   phoneRow: {
-    minHeight: 50,
+    minHeight: 52,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: colors.bgSoft,
+    backgroundColor: "#FCFAFF",
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: "#E0D9EC",
     borderRadius: 14,
-    paddingHorizontal: 10,
-    gap: 10,
+    overflow: "hidden",
   },
   inputErrorBorder: {
     borderColor: colors.danger,
   },
-  countryBadge: {
-    backgroundColor: colors.purpleSoft,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 10,
+  countryPrefix: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingLeft: 14,
+    paddingRight: 11,
+    gap: 6,
   },
-  countryText: {
-    fontSize: 13.5,
-    fontWeight: "700",
-    color: colors.purpleDark,
+  flagText: {
+    fontSize: 16,
+    lineHeight: 20,
+  },
+  countryCode: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 14,
+    lineHeight: 20,
+    color: "#2D1252",
+  },
+  phoneDivider: {
+    width: 1,
+    height: 26,
+    backgroundColor: "#E3DCEB",
   },
   phoneInput: {
     flex: 1,
-    fontSize: 15.5,
-    fontWeight: "600",
-    color: colors.ink,
-    paddingVertical: 10,
-  },
-  textInput: {
-    minHeight: 48,
-    backgroundColor: colors.bgSoft,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 14,
-    paddingHorizontal: 14,
+    fontFamily: homeTheme.fonts.medium,
     fontSize: 14.5,
-    color: colors.ink,
+    lineHeight: 20,
+    color: homeTheme.colors.PRIMARY_TEXT,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+  },
+  staffTextInput: {
+    minHeight: 44,
+    backgroundColor: "#FCFAFF",
+    borderWidth: 1,
+    borderColor: "#E0D9EC",
+    borderRadius: 12,
+    paddingHorizontal: 13,
+    paddingVertical: 10,
+    fontFamily: homeTheme.fonts.regular,
+    fontSize: 14,
+    lineHeight: 19,
+    color: homeTheme.colors.PRIMARY_TEXT,
   },
   errorText: {
-    fontSize: 12.5,
-    fontWeight: "600",
+    fontFamily: homeTheme.fonts.medium,
+    fontSize: 12,
+    lineHeight: 17,
     color: colors.danger,
   },
   primaryBtn: {
-    minHeight: 50,
+    minHeight: 52,
     borderRadius: 14,
-    backgroundColor: colors.purple,
+    backgroundColor: "#531993",
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 2,
+  },
+  staffPrimaryBtn: {
+    minHeight: 46,
+    borderRadius: 13,
+    backgroundColor: "#531993",
     alignItems: "center",
     justifyContent: "center",
     marginTop: 2,
@@ -520,78 +642,70 @@ const s = StyleSheet.create({
     opacity: 0.65,
   },
   primaryBtnText: {
+    fontFamily: homeTheme.fonts.semibold,
     fontSize: 15,
-    fontWeight: "800",
+    lineHeight: 21,
     color: colors.white,
   },
 
   // Secondary staff button
   secondaryBtn: {
-    minHeight: 48,
+    minHeight: 50,
     borderRadius: 14,
-    backgroundColor: colors.purpleSoft,
+    backgroundColor: "#F6F1FC",
     borderWidth: 1,
-    borderColor: "#DFCAF6",
+    borderColor: "#DFCEF7",
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 9,
     paddingHorizontal: 16,
   },
+  staffForgotBtn: {
+    minHeight: 42,
+    borderRadius: 12,
+    backgroundColor: "#F6F1FC",
+    borderWidth: 1,
+    borderColor: "#DFCEF7",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 14,
+  },
+  staffForgotBtnText: {
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 13.5,
+    lineHeight: 19,
+    color: "#2D1252",
+  },
   secondaryBtnPressed: {
-    opacity: 0.85,
+    opacity: 0.86,
   },
   secondaryBtnText: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: colors.purpleDark,
+    fontFamily: homeTheme.fonts.semibold,
+    fontSize: 14.5,
+    lineHeight: 20,
+    color: "#2D1252",
   },
 
   // Footer
   footer: {
-    paddingTop: 4,
+    paddingTop: 2,
+    paddingBottom: 6,
     paddingHorizontal: 8,
   },
+  footerStaff: {
+    paddingTop: 0,
+    paddingBottom: 2,
+  },
   footerText: {
+    fontFamily: homeTheme.fonts.regular,
     fontSize: 12,
-    lineHeight: 17.5,
-    color: colors.muted,
+    lineHeight: 18,
+    color: "#766D84",
     textAlign: "center",
   },
   footerLink: {
+    fontFamily: homeTheme.fonts.semibold,
     color: colors.purple,
-    fontWeight: "700",
-  },
-
-  // Modal
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(33, 24, 43, 0.45)",
-    justifyContent: "center",
-    padding: 20,
-  },
-  modalCard: {
-    backgroundColor: colors.white,
-    borderRadius: 18,
-    padding: 18,
-    gap: 12,
-  },
-  modalHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  modalTitle: {
-    fontSize: 17,
-    fontWeight: "800",
-    color: colors.ink,
-  },
-  modalClose: {
-    fontSize: 13.5,
-    fontWeight: "700",
-    color: colors.purple,
-  },
-  modalBody: {
-    fontSize: 13.5,
-    lineHeight: 20,
-    color: colors.muted,
   },
 });

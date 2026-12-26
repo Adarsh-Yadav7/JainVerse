@@ -40,7 +40,7 @@ export function LegalCheckboxRow({
       ]}
     >
       <View style={[s.checkbox, checked && s.checkboxChecked]}>
-        {checked ? <Check size={14} strokeWidth={2.7} color={homeTheme.colors.WHITE} /> : null}
+        {checked ? <Check size={12} strokeWidth={2.7} color={homeTheme.colors.WHITE} /> : null}
       </View>
       <View style={s.checkLabelWrap}>{children}</View>
     </Pressable>
@@ -123,10 +123,11 @@ export function LegalDocumentRow({
 const s = StyleSheet.create({
   checkRow: {
     flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 11,
-    padding: 13,
-    borderRadius: 14,
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 11,
+    paddingVertical: 10,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: homeTheme.colors.BORDER,
     backgroundColor: homeTheme.colors.WHITE,
@@ -136,15 +137,14 @@ const s = StyleSheet.create({
     backgroundColor: "#FAF7FF",
   },
   checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: 7,
-    borderWidth: 1.8,
+    width: 19,
+    height: 19,
+    borderRadius: 6,
+    borderWidth: 1.6,
     borderColor: "#B7AECB",
     backgroundColor: homeTheme.colors.WHITE,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: 1,
   },
   checkboxChecked: {
     borderColor: homeTheme.colors.PRIMARY_PURPLE,
@@ -152,12 +152,11 @@ const s = StyleSheet.create({
   },
   checkLabelWrap: {
     flex: 1,
-    gap: 2,
+    gap: 1,
   },
   inlineLink: {
     color: homeTheme.colors.PRIMARY_PURPLE,
     fontFamily: homeTheme.fonts.semibold,
-    fontWeight: "600",
     textDecorationLine: "underline",
   },
   docCard: {

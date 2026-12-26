@@ -34,13 +34,42 @@ test("database migrations enforce RLS, max 10 photos, and atomic seat allocation
   assert.match(phase1, /for update of y;/i);
 });
 
-test("create-organiser uses one-time setup links and never returns a plain-text password", () => {
+test("create-organiser uses admin-supplied temporary passwords and set-password verifies registered emails server-side", () => {
   const fn = readRepoFile("supabase/functions/create-organiser/index.ts");
-  assert.match(fn, /generateLink/);
-  assert.match(fn, /setup_link/);
+  assert.match(fn, /password\.length < 8/);
+  assert.match(fn, /channel: "temp_password"/);
+  assert.match(fn, /resetPasswordForEmail/);
+  assert.match(fn, /organiserEmail !== targetEmail/);
   assert.match(fn, /jainyatra:\/\/set-password/);
+  assert.equal(/generateLink/.test(fn), false);
+  assert.equal(/setup_link/.test(fn), false);
   assert.equal(/temporary_password/.test(fn), false);
-  assert.equal(existsSync(resolve(root, "apps/mobile/app/(auth)/set-password.tsx")), true);
+
+  const resetFn = readRepoFile("supabase/functions/set-password/index.ts");
+  assert.match(resetFn, /PHONE_EMAIL_SUFFIX\s*=\s*"@phone\.jainyatra\.local"/);
+  assert.match(resetFn, /\.from\("organisers"\)/);
+  assert.match(resetFn, /orgProfile\?\.role !== "organiser"/);
+  assert.match(resetFn, /registeredEmail !== authEmail/);
+  assert.match(resetFn, /if \(!matchedTarget\)\s*\{\s*return jsonError\(/);
+  assert.match(resetFn, /NOT_REGISTERED/);
+  assert.match(resetFn, /resetPasswordForEmail/);
+
+  const config = readRepoFile("supabase/config.toml");
+  assert.match(config, /\[functions\.set-password\]\s*verify_jwt\s*=\s*false/);
+
+  const form = readRepoFile("apps/mobile/app/admin/organiser-form.tsx");
+  assert.match(form, /Temporary password \*/);
+  assert.equal(/setup_link|Share\.share/.test(form), false);
+
+  const orgProfile = readRepoFile("apps/mobile/app/organiser/(tabs)/profile.tsx");
+  assert.match(orgProfile, /Update Password/);
+  assert.match(orgProfile, /invoke<[^>]+>\("set-password"/);
+  assert.equal(/resetPasswordForEmail/.test(orgProfile), false);
+
+  const setPw = readRepoFile("apps/mobile/app/(auth)/set-password.tsx");
+  assert.match(setPw, /invoke<[^>]+>\("set-password"/);
+  assert.equal(/resetPasswordForEmail/.test(setPw), false);
+  assert.match(setPw, /updateUser\(\{ password \}\)/);
 });
 
 test("organiser-level QR fallback migration keeps private UPI fields off public grants", () => {

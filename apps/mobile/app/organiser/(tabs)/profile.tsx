@@ -18,7 +18,9 @@ import {
   FileText,
   Globe,
   Images,
+  KeyRound,
   LogOut,
+  Mail,
   MapPin,
   Pencil,
   ShieldCheck,
@@ -32,6 +34,7 @@ import {
   Animated,
   Easing,
   Linking,
+  Modal,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -56,7 +59,7 @@ import {
   normalizeExternalUrl,
 } from "@/src/features/organiser/socialLinkHelpers";
 import { supabase } from "@/src/lib/supabase";
-import { prepareImageForUpload, rpc, uploadImage } from "@/src/services/api";
+import { invoke, prepareImageForUpload, rpc, uploadImage } from "@/src/services/api";
 import { fetchSavedLocation } from "@/src/services/locations";
 import { homeTheme } from "@/src/theme";
 
@@ -72,6 +75,7 @@ type OrganiserRecord = {
   upi_id: string | null;
   upi_qr_path: string | null;
   mobile: string | null;
+  email: string | null;
   verification_status: string;
   account_status: string;
 };
@@ -251,7 +255,7 @@ function SocialExternalLinkRow({
 }
 
 export default function OrganiserProfile() {
-  const { profile, legalStatus, signOut } = useSession();
+  const { profile, session, legalStatus, signOut } = useSession();
   const insets = useSafeAreaInsets();
   const { backdropOpacity, onScroll } = useTravellerHomeNavbarScroll();
 
@@ -267,6 +271,7 @@ export default function OrganiserProfile() {
   const [upiId, setUpiId] = useState("");
   const [upiQrPath, setUpiQrPath] = useState<string | null>(null);
   const [mobile, setMobile] = useState("");
+  const [organiserEmail, setOrganiserEmail] = useState("");
   const [verificationStatus, setVerificationStatus] = useState("unverified");
   const [accountStatus, setAccountStatus] = useState("active");
   const [rating, setRating] = useState(0);
@@ -277,6 +282,9 @@ export default function OrganiserProfile() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [resetBusy, setResetBusy] = useState(false);
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const [passwordModalError, setPasswordModalError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
@@ -303,6 +311,7 @@ export default function OrganiserProfile() {
         setUpiId(row.upi_id ?? "");
         setUpiQrPath(row.upi_qr_path ?? null);
         setMobile(row.mobile ?? "");
+        setOrganiserEmail(row.email ?? "");
         setVerificationStatus(row.verification_status ?? "unverified");
         setAccountStatus(row.account_status ?? "active");
 
@@ -389,6 +398,60 @@ export default function OrganiserProfile() {
     } finally {
       setBusy(false);
       pickingMediaRef.current = false;
+    }
+  }
+
+  const organiserEmailClean = organiserEmail.trim().toLowerCase();
+  const authEmailClean = (session?.user?.email ?? "").trim().toLowerCase();
+  const registeredEmail =
+    organiserEmailClean && (!authEmailClean || organiserEmailClean === authEmailClean)
+      ? organiserEmailClean
+      : "";
+  const emailMismatch = Boolean(
+    organiserEmailClean && authEmailClean && organiserEmailClean !== authEmailClean,
+  );
+
+  async function sendPasswordUpdateLink() {
+    if (resetBusy) return;
+    setPasswordModalError(null);
+    setStatusMessage(null);
+    setError(null);
+    if (emailMismatch) {
+      setPasswordModalError(
+        "Your registered organiser email does not match your login email. Please contact admin.",
+      );
+      return;
+    }
+    if (!registeredEmail) {
+      setPasswordModalError("No registered organiser email address was found for this account.");
+      return;
+    }
+    setResetBusy(true);
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timeoutId = setTimeout(
+          () => reject(new Error("Request timed out. Please check your connection and try again.")),
+          15000,
+        );
+      });
+      const result = await Promise.race([
+        invoke<{ email: string; sent: boolean }>("set-password", {
+          action: "request_self",
+        }),
+        timeoutPromise,
+      ]);
+      setPasswordModalOpen(false);
+      setStatusMessage(
+        `Password setup link sent to ${result.email || registeredEmail}. Open the link from your email to set a new password.`,
+      );
+    } catch (err) {
+      setPasswordModalError(
+        err instanceof Error ? err.message : "Could not send password setup link.",
+      );
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+      setResetBusy(false);
     }
   }
 
@@ -611,6 +674,7 @@ export default function OrganiserProfile() {
               <View style={s.infoGrid}>
                 <InfoRow label="Display Name" value={name.trim() || "Not set"} />
                 <InfoRow label="Business Name" value={business.trim() || "Not set"} />
+                <InfoRow label="Registered Email" value={registeredEmail || "Not set"} />
                 <InfoRow label="Contact Number" value={mobile.trim() || "Not added"} />
                 <InfoRow label="Public City" value={cityDisplay || "Not set"} />
                 <InfoRow label="Description" value={description.trim() || "Not added"} />
@@ -758,6 +822,34 @@ export default function OrganiserProfile() {
               </View>
             </CollapsibleSectionCard>
 
+            {/* Update Password */}
+            <Pressable
+              onPress={() => {
+                setPasswordModalError(null);
+                setPasswordModalOpen(true);
+              }}
+              style={({ pressed }) => [s.securityCard, pressed && { opacity: 0.85 }]}
+              accessibilityRole="button"
+              accessibilityLabel="Update Password"
+            >
+              <View style={s.cardIconBadge}>
+                <KeyRound size={16} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={s.cardTitle}>Update Password</Text>
+                <Text style={s.cardSub} numberOfLines={1}>
+                  {registeredEmail
+                    ? `Send setup link to ${registeredEmail}`
+                    : "Send a setup link to your registered email"}
+                </Text>
+              </View>
+              <ChevronRight
+                size={16}
+                strokeWidth={2}
+                color={homeTheme.colors.PRIMARY_PURPLE}
+              />
+            </Pressable>
+
             {/* Log Out */}
             <Pressable
               onPress={() => void signOut().then(() => router.replace("/login"))}
@@ -780,6 +872,76 @@ export default function OrganiserProfile() {
       </Animated.ScrollView>
 
       <OrganiserNavbar backdropOpacity={backdropOpacity} />
+
+      <Modal
+        visible={passwordModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!resetBusy) setPasswordModalOpen(false);
+        }}
+      >
+        <Pressable
+          style={s.modalBackdrop}
+          onPress={() => {
+            if (!resetBusy) setPasswordModalOpen(false);
+          }}
+        >
+          <Pressable style={s.modalCard} onPress={() => undefined}>
+            <View style={s.modalIconRow}>
+              <View style={s.cardIconBadge}>
+                <Mail size={16} strokeWidth={2} color={homeTheme.colors.PRIMARY_PURPLE} />
+              </View>
+              <Text style={s.modalTitle}>Update Password</Text>
+            </View>
+            <Text style={s.modalBody}>
+              We&apos;ll send a password setup link to your registered organiser email address. Open
+              that link to set your new password.
+            </Text>
+            <View style={s.modalEmailPill}>
+              <Text style={s.modalEmailText} numberOfLines={1}>
+                {emailMismatch
+                  ? "Email mismatch — contact admin"
+                  : registeredEmail || "No registered email found"}
+              </Text>
+            </View>
+            {passwordModalError ? (
+              <View style={s.errorBanner}>
+                <AlertCircle size={15} strokeWidth={2.2} color="#B42318" />
+                <Text style={s.errorText}>{passwordModalError}</Text>
+              </View>
+            ) : null}
+            <View style={s.modalActionRow}>
+              <Pressable
+                onPress={() => setPasswordModalOpen(false)}
+                disabled={resetBusy}
+                style={({ pressed }) => [
+                  s.modalCancelBtn,
+                  resetBusy && { opacity: 0.6 },
+                  pressed && !resetBusy && { opacity: 0.8 },
+                ]}
+              >
+                <Text style={s.modalCancelBtnText}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => void sendPasswordUpdateLink()}
+                disabled={resetBusy || !registeredEmail}
+                style={({ pressed }) => [
+                  s.modalPrimaryBtn,
+                  (resetBusy || !registeredEmail) && { opacity: 0.6 },
+                  pressed && !resetBusy && registeredEmail && { opacity: 0.9 },
+                ]}
+              >
+                {resetBusy ? (
+                  <ActivityIndicator size="small" color={homeTheme.colors.WHITE} />
+                ) : (
+                  <Text style={s.modalPrimaryBtnText}>Send setup link</Text>
+                )}
+              </Pressable>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       <DeleteAccountModal
         visible={deleteModalOpen}
@@ -1222,6 +1384,101 @@ const s = StyleSheet.create({
     fontFamily: homeTheme.fonts.semibold,
     fontWeight: "600",
     color: homeTheme.colors.PRIMARY_PURPLE,
+  },
+
+  securityCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: homeTheme.colors.WHITE,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    shadowColor: homeTheme.colors.DEEP_PURPLE,
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(37, 33, 45, 0.45)",
+    justifyContent: "center",
+    padding: 20,
+  },
+  modalCard: {
+    backgroundColor: homeTheme.colors.WHITE,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+    padding: 18,
+    gap: 12,
+  },
+  modalIconRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  modalTitle: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontFamily: homeTheme.fonts.bold,
+    color: homeTheme.colors.DEEP_PURPLE,
+  },
+  modalBody: {
+    fontSize: 12.5,
+    lineHeight: 19,
+    fontFamily: homeTheme.fonts.regular,
+    color: homeTheme.colors.SECONDARY_TEXT,
+  },
+  modalEmailPill: {
+    backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  modalEmailText: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: homeTheme.fonts.semibold,
+    color: homeTheme.colors.DEEP_PURPLE,
+  },
+  modalActionRow: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 2,
+  },
+  modalCancelBtn: {
+    flex: 1,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: homeTheme.colors.SOFT_BACKGROUND,
+    borderWidth: 1,
+    borderColor: homeTheme.colors.BORDER,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalCancelBtnText: {
+    fontSize: 13,
+    fontFamily: homeTheme.fonts.semibold,
+    color: homeTheme.colors.PRIMARY_TEXT,
+  },
+  modalPrimaryBtn: {
+    flex: 1.3,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalPrimaryBtnText: {
+    fontSize: 13,
+    fontFamily: homeTheme.fonts.semibold,
+    color: homeTheme.colors.WHITE,
   },
 
   logoutBtn: {

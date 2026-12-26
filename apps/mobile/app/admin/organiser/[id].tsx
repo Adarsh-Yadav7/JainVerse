@@ -1,7 +1,7 @@
 import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, Share, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { StorageImage } from "@/src/components/StorageImage";
 import {
   AdminEmptyState,
@@ -281,20 +281,19 @@ export default function AdminOrganiserDetailScreen() {
     }
   }
 
-  async function sendSetupLink() {
+  async function sendPasswordResetEmail() {
     if (!id) return;
     setBusy(true);
     setError(null);
+    setMessage(null);
     try {
-      const result = await invoke<{ setup_link: string; email: string }>("create-organiser", {
+      const result = await invoke<{ sent: boolean; email: string }>("create-organiser", {
         action: "reset",
         organiser_id: id,
       });
-      await Share.share({
-        message: `JainVerse organiser setup/reset link for ${result.email}: ${result.setup_link}`,
-      });
+      setMessage(`Password setup link sent to ${result.email}.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not generate setup link.");
+      setError(err instanceof Error ? err.message : "Could not send password reset email.");
     } finally {
       setBusy(false);
     }
@@ -387,11 +386,11 @@ export default function AdminOrganiserDetailScreen() {
             </View>
 
             <AdminButton
-              label="Send password setup link"
+              label="Send password reset email"
               variant="outline"
               size="sm"
               busy={busy}
-              onPress={() => void sendSetupLink()}
+              onPress={() => void sendPasswordResetEmail()}
             />
           </AdminCard>
 

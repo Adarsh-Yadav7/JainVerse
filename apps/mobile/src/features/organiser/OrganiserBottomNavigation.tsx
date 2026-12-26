@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   getTravellerBottomClearance,
+  getTravellerBottomOffset,
   TRAVELLER_TAB_BAR_HEIGHT,
 } from "@/src/features/home/TravellerBottomNavigation";
 import { homeTheme } from "@/src/theme";
@@ -54,7 +55,7 @@ export function OrganiserBottomNavigation({
   navigateToTab,
 }: OrganiserTabBarProps) {
   const insets = useSafeAreaInsets();
-  const bottomOffset = Math.max(insets.bottom - 12, 6);
+  const bottomOffset = getTravellerBottomOffset(insets.bottom);
 
   const visibleRoutes = state.routes.filter(
     (route): route is typeof route & { name: TabKey } =>
@@ -128,7 +129,7 @@ const styles = StyleSheet.create({
   },
   capsule: {
     height: TRAVELLER_TAB_BAR_HEIGHT,
-    borderRadius: 28,
+    borderRadius: 27,
     backgroundColor: homeTheme.colors.WHITE,
     borderWidth: 1,
     borderColor: homeTheme.colors.BORDER,
@@ -158,16 +159,14 @@ const styles = StyleSheet.create({
   },
   tabLabel: {
     fontSize: 11,
-    lineHeight: 13,
+    lineHeight: 15,
   },
   tabLabelActive: {
     fontFamily: homeTheme.fonts.semibold,
-    fontWeight: "600",
     color: homeTheme.colors.PRIMARY_PURPLE,
   },
   tabLabelInactive: {
     fontFamily: homeTheme.fonts.medium,
-    fontWeight: "500",
     color: homeTheme.colors.SECONDARY_TEXT,
   },
 });

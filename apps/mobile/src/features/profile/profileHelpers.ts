@@ -125,7 +125,7 @@ export function computeProfileCompletion(profile: AppProfile | null): ProfileCom
     completedCount,
     totalCount,
     missingFields,
-    isComplete: completedCount === totalCount,
+    isComplete: checks.filter(([label]) => label !== "Profile photo").every(([, ok]) => ok),
   };
 }
 

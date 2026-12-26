@@ -63,7 +63,7 @@ export function AdminScreen({
   const navbarHeight = getTravellerNavbarHeight(insets.top);
   const { backdropOpacity, onScroll } = useTravellerHomeNavbarScroll();
   const bottomPad = inTabs
-    ? getAdminBottomClearance(insets.bottom)
+    ? getAdminBottomClearance(insets.bottom) + 18
     : Math.max(insets.bottom, 16) + 24;
 
   const headerBlock = header ? (

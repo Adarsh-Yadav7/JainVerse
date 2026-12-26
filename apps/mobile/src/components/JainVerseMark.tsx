@@ -40,7 +40,13 @@ export function JainVerseMark({ size = 28 }: Props) {
           strokeLinejoin="round"
         />
       </Svg>
-      <Text style={styles.wordmark}>JainVerse</Text>
+      <Text
+        style={styles.wordmark}
+        numberOfLines={1}
+        textBreakStrategy="simple"
+      >
+        JainVerse
+      </Text>
     </View>
   );
 }
@@ -50,14 +56,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
+    flexShrink: 0,
   },
   wordmark: {
     fontSize: 20,
-    lineHeight: 24,
+    lineHeight: 28,
     fontFamily: homeTheme.fonts.bold,
-    fontWeight: "700",
-    letterSpacing: -0.3,
     color: homeTheme.colors.DEEP_PURPLE,
+    flexShrink: 0,
+    paddingRight: 2,
   },
 });
 

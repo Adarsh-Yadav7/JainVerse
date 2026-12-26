@@ -21,12 +21,16 @@ export { ErrorBoundary } from "expo-router";
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
-  useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     Poppins_400Regular,
     Poppins_500Medium,
     Poppins_600SemiBold,
     Poppins_700Bold,
   });
+
+  if (!fontsLoaded && !fontError) {
+    return null;
+  }
 
   if (!hasSupabaseKey) {
     return (

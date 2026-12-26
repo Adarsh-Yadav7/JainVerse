@@ -29,18 +29,30 @@ import { supabase } from "@/src/lib/supabase";
 import { rpc } from "@/src/services/api";
 import { homeTheme } from "@/src/theme";
 
+function splitFullName(fullName: string | null | undefined): { first: string; last: string } {
+  const trimmed = (fullName ?? "").trim();
+  if (!trimmed) return { first: "", last: "" };
+  const idx = trimmed.indexOf(" ");
+  if (idx === -1) return { first: trimmed, last: "" };
+  return { first: trimmed.slice(0, idx).trim(), last: trimmed.slice(idx + 1).trim() };
+}
+
 export default function CompleteProfileScreen() {
   const { profile, legalStatus, refresh } = useSession();
   if (profile?.role === "traveller" && legalStatus?.onboarding_required) {
     return <Redirect href="/user/legal-consent" />;
   }
   const insets = useSafeAreaInsets();
-  const [name, setName] = useState(profile?.fullName ?? "");
+  const initialName = splitFullName(profile?.fullName);
+  const [firstName, setFirstName] = useState(initialName.first);
+  const [lastName, setLastName] = useState(initialName.last);
   const [email, setEmail] = useState(profile?.email ?? "");
   const [dob, setDob] = useState(
     profile?.dateOfBirth ? isoToDdmmyyyy(profile.dateOfBirth) : "",
   );
   const [cityId, setCityId] = useState<string | null>(profile?.homeCityId ?? null);
+  const [isOtherCity, setIsOtherCity] = useState(false);
+  const [customCityName, setCustomCityName] = useState("");
   const [photo, setPhoto] = useState<string | null>(profile?.photoPath ?? null);
   const [occupationCategory, setOccupationCategory] = useState<OccupationCategory | null>(
     (profile?.occupationCategory as OccupationCategory | null) ?? null,
@@ -65,11 +77,22 @@ export default function CompleteProfileScreen() {
     setBusy(true);
     setError(null);
     try {
-      if (!name.trim()) throw new Error("Full name is required.");
+      if (!firstName.trim()) throw new Error("First name is required.");
+      if (!lastName.trim()) throw new Error("Last name is required.");
+      const fullName = [firstName.trim(), lastName.trim()].filter(Boolean).join(" ");
       const isoDob = ddmmyyyyToIso(dob);
       if (!isoDob) throw new Error("Use a valid date of birth in DD-MM-YYYY format.");
-      if (!cityId) throw new Error("Please select your home city.");
-      if (!photo) throw new Error("Please upload a profile photo to complete your profile.");
+      let effectiveCityId = cityId;
+      if (isOtherCity) {
+        const trimmedCity = customCityName.trim();
+        if (trimmedCity.length < 2) {
+          throw new Error("Please enter your home city name.");
+        }
+        effectiveCityId = await rpc<string>("resolve_user_home_city", {
+          p_city_name: trimmedCity,
+        });
+      }
+      if (!effectiveCityId) throw new Error("Please select your home city.");
       if (!occupationCategory) throw new Error("Please select your occupation category.");
       const catMeta = OCCUPATION_CATEGORIES.find((c) => c.key === occupationCategory);
       if (catMeta?.requiresDetail && !occupationDetail.trim()) {
@@ -77,11 +100,11 @@ export default function CompleteProfileScreen() {
       }
 
       await rpc("complete_user_profile", {
-        p_full_name: name.trim(),
+        p_full_name: fullName,
         p_dob: isoDob,
         p_email: email.trim(),
-        p_home_city_id: cityId,
-        p_photo_path: photo,
+        p_home_city_id: effectiveCityId,
+        p_photo_path: photo || null,
         p_emergency_name: null,
         p_emergency_phone: null,
         p_occupation_category: occupationCategory,
@@ -117,24 +140,38 @@ export default function CompleteProfileScreen() {
             end={{ x: 0.5, y: 1 }}
             style={s.header}
           >
-            <JainVerseMark size={24} />
-            <Text style={s.title}>Complete your profile</Text>
-            <Text style={s.subtitle}>
-              Required before expressing interest in a Trip. Organisers see calculated age, not your full date of birth.
+            <View style={s.headerTopRow}>
+              <JainVerseMark size={20} />
+              <Text style={s.title}>Complete your profile</Text>
+            </View>
+            <Text style={s.subtitle} numberOfLines={2}>
+              Required before expressing interest in a Trip. Organisers only see calculated age.
             </Text>
           </LinearGradient>
 
           <View style={s.body}>
             <View style={s.card}>
-              <View style={s.field}>
-                <Text style={s.label}>Full name *</Text>
-                <TextInput
-                  value={name}
-                  onChangeText={setName}
-                  placeholder="Your full name"
-                  placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
-                  style={s.input}
-                />
+              <View style={s.nameRow}>
+                <View style={[s.field, { flex: 1 }]}>
+                  <Text style={s.label}>First name *</Text>
+                  <TextInput
+                    value={firstName}
+                    onChangeText={setFirstName}
+                    placeholder="First name"
+                    placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
+                    style={s.input}
+                  />
+                </View>
+                <View style={[s.field, { flex: 1 }]}>
+                  <Text style={s.label}>Last name *</Text>
+                  <TextInput
+                    value={lastName}
+                    onChangeText={setLastName}
+                    placeholder="Last name"
+                    placeholderTextColor={homeTheme.colors.SECONDARY_TEXT}
+                    style={s.input}
+                  />
+                </View>
               </View>
 
               <View style={s.field}>
@@ -170,7 +207,18 @@ export default function CompleteProfileScreen() {
                 userId={profile?.userId}
                 cities={cities}
                 cityId={cityId}
-                onChangeCity={setCityId}
+                onChangeCity={(id) => {
+                  setCityId(id);
+                  setIsOtherCity(false);
+                  setCustomCityName("");
+                }}
+                isOtherCity={isOtherCity}
+                onSelectOtherCity={() => {
+                  setIsOtherCity(true);
+                  setCityId(null);
+                }}
+                customCityName={customCityName}
+                onChangeCustomCityName={setCustomCityName}
                 photoPath={photo}
                 onChangePhoto={setPhoto}
                 occupationCategory={occupationCategory}
@@ -221,100 +269,102 @@ const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: "#F6F2FC" },
   scroll: { flex: 1, backgroundColor: homeTheme.colors.SOFT_BACKGROUND },
   header: {
-    paddingHorizontal: 18,
-    paddingTop: 12,
-    paddingBottom: 16,
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 10,
+    gap: 4,
+  },
+  headerTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     gap: 8,
   },
   title: {
     fontFamily: homeTheme.fonts.bold,
-    fontSize: 21,
-    lineHeight: 26,
-    fontWeight: "700",
+    fontSize: 16.5,
+    lineHeight: 22,
     color: homeTheme.colors.DEEP_PURPLE,
-    marginTop: 4,
   },
   subtitle: {
     fontFamily: homeTheme.fonts.regular,
-    fontSize: 12.5,
-    lineHeight: 18,
+    fontSize: 11.5,
+    lineHeight: 15.5,
     color: homeTheme.colors.SECONDARY_TEXT,
   },
   body: {
-    paddingHorizontal: 18,
-    gap: 12,
+    paddingHorizontal: 16,
+    gap: 9,
   },
   card: {
     backgroundColor: homeTheme.colors.WHITE,
-    borderRadius: 16,
+    borderRadius: 13,
     borderWidth: 1,
     borderColor: homeTheme.colors.BORDER,
-    padding: 15,
-    gap: 13,
+    padding: 12,
+    gap: 9,
   },
-  field: { gap: 6 },
+  field: { gap: 4 },
+  nameRow: { flexDirection: "row", gap: 8 },
   label: {
     fontFamily: homeTheme.fonts.semibold,
-    fontSize: 13,
-    fontWeight: "600",
+    fontSize: 12,
     color: homeTheme.colors.PRIMARY_TEXT,
   },
   input: {
-    borderRadius: 12,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: homeTheme.colors.BORDER,
     backgroundColor: "#FAF9FD",
-    paddingHorizontal: 13,
-    paddingVertical: 11,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
     fontFamily: homeTheme.fonts.regular,
-    fontSize: 13.5,
+    fontSize: 12.5,
     color: homeTheme.colors.PRIMARY_TEXT,
   },
   ageHint: {
     fontFamily: homeTheme.fonts.medium,
-    fontSize: 11.5,
+    fontSize: 11,
     color: homeTheme.colors.PRIMARY_PURPLE,
   },
   errorBox: {
     flexDirection: "row",
     alignItems: "flex-start",
-    gap: 8,
+    gap: 6,
     backgroundColor: "#FEF3F2",
-    borderRadius: 12,
-    padding: 12,
+    borderRadius: 10,
+    padding: 9,
     borderWidth: 1,
     borderColor: "#FECDCA",
   },
   errorText: {
     flex: 1,
     fontFamily: homeTheme.fonts.medium,
-    fontSize: 12.5,
+    fontSize: 11.5,
     color: "#B42318",
   },
   primaryBtn: {
-    height: 48,
-    borderRadius: 14,
+    height: 44,
+    borderRadius: 12,
     backgroundColor: homeTheme.colors.PRIMARY_PURPLE,
     alignItems: "center",
     justifyContent: "center",
   },
   primaryBtnText: {
     fontFamily: homeTheme.fonts.semibold,
-    fontSize: 14,
-    fontWeight: "600",
+    fontSize: 13.5,
     color: homeTheme.colors.WHITE,
   },
   secondaryBtn: {
-    height: 44,
-    borderRadius: 12,
+    height: 38,
+    borderRadius: 11,
     backgroundColor: homeTheme.colors.LIGHT_LAVENDER,
     alignItems: "center",
     justifyContent: "center",
   },
   secondaryBtnText: {
     fontFamily: homeTheme.fonts.semibold,
-    fontSize: 13,
-    fontWeight: "600",
+    fontSize: 12.5,
     color: homeTheme.colors.PRIMARY_PURPLE,
   },
 });

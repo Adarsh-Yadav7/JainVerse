@@ -97,7 +97,6 @@ async function loadProfile(userId: string): Promise<AppProfile | null> {
           profile.phone?.trim() &&
           extra?.date_of_birth &&
           extra.home_city_id &&
-          extra.photo_path?.trim() &&
           occComplete,
       ),
     homeCityId: extra?.home_city_id ?? null,
